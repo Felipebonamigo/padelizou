@@ -326,6 +326,20 @@ public class FinalissimaDtn
         return null;
     }
 
+    // ── DESFAZER / REFAZER A TROCA (29/11/2026) ───────────────────────────────────────────
+    public record FinalTrocada(Categoria Dtn, Partida Final, Dupla Original1, Dupla Original2);
+
+    public Task<List<FinalTrocada>> FinaisTrocadasAsync(int torneioId) => throw new NotImplementedException();
+
+    public Task<string?> DesfazerTrocaDaFinalAsync(int torneioId, int finalId) => throw new NotImplementedException();
+
+    public record FinalissimaParaRefazer(Categoria Finalissima, Partida Jogo, Dupla Perdedora1, Dupla Perdedora2, Proposta Atual);
+
+    public Task<List<FinalissimaParaRefazer>> FinalissimasParaRefazerAsync(int torneioId) => throw new NotImplementedException();
+
+    public Task<string?> RefazerFinalissimaAsync(int torneioId, int finalissimaId, int direitaDaPrimeira, int direitaDaSegunda)
+        => throw new NotImplementedException();
+
     // ── SUBSTITUIR DUPLA NA DTN (28/11/2026) ──────────────────────────────────────────────
     //
     // 🗣️ Rafael, no dia do Treta: "tivemos W.O. no módulo preto e elas foram pro DTN como pior
@@ -400,7 +414,8 @@ public class FinalissimaDtn
     public record LinhaDoTrofeu(Decisivo Decisivo, bool PodeEscolher);
     public record Painel(IReadOnlyList<Pendente> Pendentes, IReadOnlyList<LinhaDoTrofeu> Trofeus,
         IReadOnlyDictionary<int, string> Nomes, IReadOnlyList<FinalParaTrocar>? FinaisParaTrocar = null,
-        IReadOnlyList<Substituivel>? Substituiveis = null);
+        IReadOnlyList<Substituivel>? Substituiveis = null, IReadOnlyList<FinalTrocada>? FinaisTrocadas = null,
+        IReadOnlyList<FinalissimaParaRefazer>? FinalissimasParaRefazer = null);
 
     public async Task<Painel?> PainelAsync(int torneioId, int? jogadorLogadoId, bool ehOrganizador)
     {

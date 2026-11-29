@@ -308,6 +308,86 @@ public class TretaFinalissimaTests
         Assert.False(await c.Ctx.Categorias.AnyAsync(x => x.PapelDaChave == ChaveDtn.Finalissima));
     }
 
+    // ── Refazer a troca (29/11/2026) ─────────────────────────────────────────────────────
+    //
+    // 🗣️ Rafael, depois da Finalíssima do Treta: "nos meninos eu troquei certo e ficou ao
+    // contrário" e "eu preciso voltar na parte de selecionar as duplas". Criada a Finalíssima, o
+    // card sumia e não havia como escolher de novo quem joga na direita. Até o jogo ser
+    // finalizado, quem organiza refaz a escolha: o MESMO jogo (hora, quadra) com as duplas
+    // remontadas, e os palpites do confronto que deixou de existir saem.
+
+    private static async Task<(Dupla Pb, Dupla Pv, Categoria Finalissima, Partida Jogo)> CriarAFinalissimaAsync(Cenario c)
+    {
+        var (pb, pv) = await FecharAsFinaisDtnAsync(c);
+        await c.Servico().CriarAsync(c.Torneio.Id, c.Branco.Id, pb.Jogador1Id, pv.Jogador1Id, c.Robo());
+        c.Ctx.ChangeTracker.Clear();
+        var finalissima = await c.Ctx.Categorias.AsNoTracking().SingleAsync(x => x.PapelDaChave == ChaveDtn.Finalissima);
+        var jogo = await c.Ctx.Partidas.AsNoTracking().SingleAsync(p => p.CategoriaId == finalissima.Id);
+        return (pb, pv, finalissima, jogo);
+    }
+
+    [Fact]
+    public async Task Organizador_refaz_a_Finalissima_no_mesmo_jogo_e_os_palpites_saem()
+    {
+        var c = Montar();
+        using var _ = c.Ctx;
+        var (pb, pv, finalissima, jogo) = await CriarAFinalissimaAsync(c);
+        c.Ctx.PalpitesPartida.Add(new PalpitePartida { PartidaId = jogo.Id, JogadorId = c.Organizador.Id, DuplaEscolhidaId = jogo.Dupla1Id });
+        await c.Ctx.SaveChangesAsync();
+        c.Ctx.ChangeTracker.Clear();
+
+        // Escolheu errado na criação: no Branco quem joga na direita é o jogador 2.
+        await TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id)
+            .RefazerFinalissima(c.Torneio.Id, finalissima.Id, pb.Jogador2Id!.Value, pv.Jogador1Id);
+        c.Ctx.ChangeTracker.Clear();
+
+        var depois = await c.Ctx.Partidas.Include(p => p.Dupla1).Include(p => p.Dupla2).SingleAsync(p => p.CategoriaId == finalissima.Id);
+        Assert.Equal(jogo.Id, depois.Id);
+        var pares = new[] { (depois.Dupla1.Jogador1Id, depois.Dupla1.Jogador2Id), (depois.Dupla2.Jogador1Id, depois.Dupla2.Jogador2Id) };
+        // E₁ + D₂ × E₂ + D₁, agora com o jogador 1 do Branco na esquerda.
+        Assert.Contains((pb.Jogador1Id, (int?)pv.Jogador1Id), pares);
+        Assert.Contains((pv.Jogador2Id!.Value, (int?)pb.Jogador2Id), pares);
+        Assert.Equal(2, await c.Ctx.Duplas.CountAsync(d => d.CategoriaId == finalissima.Id));
+        Assert.False(await c.Ctx.PalpitesPartida.AnyAsync(p => p.PartidaId == jogo.Id));
+    }
+
+    [Fact]
+    public async Task Finalissima_finalizada_nao_refaz_e_quem_nao_organiza_nao_refaz()
+    {
+        var c = Montar();
+        using var _ = c.Ctx;
+        var (pb, pv, finalissima, jogo) = await CriarAFinalissimaAsync(c);
+
+        Assert.IsType<ForbidResult>(await TestInfra.NovoTorneiosController(c.Ctx, pb.Jogador1Id)
+            .RefazerFinalissima(c.Torneio.Id, finalissima.Id, pb.Jogador2Id!.Value, pv.Jogador1Id));
+
+        await FinalizarAsync(c, jogo, jogo.Dupla1Id);
+        Assert.NotNull(await c.Servico().RefazerFinalissimaAsync(c.Torneio.Id, finalissima.Id, pb.Jogador2Id!.Value, pv.Jogador1Id));
+        Assert.Empty(await c.Servico().FinalissimasParaRefazerAsync(c.Torneio.Id));
+
+        var antes = await c.Ctx.Duplas.AsNoTracking().FirstAsync(d => d.Id == jogo.Dupla1Id);
+        Assert.Equal(pb.Jogador2Id, antes.Jogador1Id);
+    }
+
+    [Fact]
+    public async Task O_card_traz_a_Finalissima_pra_refazer_com_a_escolha_atual()
+    {
+        var c = Montar();
+        using var _ = c.Ctx;
+        var (pb, pv, finalissima, _) = await CriarAFinalissimaAsync(c);
+
+        var painel = await c.Servico().PainelAsync(c.Torneio.Id, c.Organizador.Id, ehOrganizador: true);
+
+        var refazer = Assert.Single(painel!.FinalissimasParaRefazer!);
+        Assert.Equal(finalissima.Id, refazer.Finalissima.Id);
+        Assert.Equal(pb.Jogador1Id, refazer.Atual.DireitaDaPrimeira);
+        Assert.Equal(pv.Jogador1Id, refazer.Atual.DireitaDaSegunda);
+        Assert.True(painel.Nomes.ContainsKey(pb.Jogador2Id!.Value));
+
+        var doAtleta = await c.Servico().PainelAsync(c.Torneio.Id, pb.Jogador1Id, ehOrganizador: false);
+        Assert.True(doAtleta?.FinalissimasParaRefazer == null || doAtleta.FinalissimasParaRefazer.Count == 0);
+    }
+
     // ── O troféu ─────────────────────────────────────────────────────────────────────────
 
     private static async Task<(Categoria Finalissima, Dupla Venceu, Dupla Perdeu)> JogarAFinalissimaAsync(Cenario c)
@@ -819,5 +899,79 @@ public class FinalDtnTrocadaDoModuloSemParTests
         var sub = Assert.Single(painel!.Substituiveis!);
         Assert.Contains(sub.NaDtn, d => d.Id == bye.Id);
         Assert.Contains(sub.DoModulo, d => d.Id == fora.Id);
+    }
+    // ── Desfazer a troca (29/11/2026) ────────────────────────────────────────────────────
+    //
+    // 🗣️ Rafael, depois da final do Preto: "nas meninas eles trocaram e ao vivo destrocaram" —
+    // a troca foi feita no sistema, mas na quadra jogaram as duplas originais. Trocada a final,
+    // o card sumia e não havia volta. Até a final ser finalizada, quem organiza desfaz: o MESMO
+    // jogo volta às duplas originais, o card de trocar reaparece, e os palpites saem.
+
+    private static async Task<(FinalissimaDtn.FinalParaTrocar Antes, Jogador Org, DbPadelContext Ctx, Torneio Torneio)> TrocadaAsync()
+    {
+        var (ctx, torneio, _, org) = await PretoNaFinalDtnAsync();
+        var antes = (await new FinalissimaDtn(ctx).FinaisParaTrocarAsync(torneio.Id)).Single();
+        await TestInfra.NovoTorneiosController(ctx, org.Id)
+            .TrocarParceirosDaFinalDtn(torneio.Id, antes.Final.Id, antes.Dupla1.Jogador1Id, antes.Dupla2.Jogador1Id);
+        ctx.ChangeTracker.Clear();
+        return (antes, org, ctx, torneio);
+    }
+
+    [Fact]
+    public async Task Organizador_desfaz_a_troca_e_a_final_volta_as_duplas_originais()
+    {
+        var (antes, org, ctx, torneio) = await TrocadaAsync();
+        using var _c = ctx;
+        var trocada = await ctx.Partidas.AsNoTracking().FirstAsync(p => p.Id == antes.Final.Id);
+        ctx.PalpitesPartida.Add(new PalpitePartida { PartidaId = trocada.Id, JogadorId = org.Id, DuplaEscolhidaId = trocada.Dupla2Id });
+        await ctx.SaveChangesAsync();
+        ctx.ChangeTracker.Clear();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).DesfazerTrocaDaFinalDtn(torneio.Id, antes.Final.Id);
+        ctx.ChangeTracker.Clear();
+
+        var depois = await ctx.Partidas.AsNoTracking().FirstAsync(p => p.Id == antes.Final.Id);
+        Assert.Equal(new[] { antes.Dupla1.Id, antes.Dupla2.Id }.OrderBy(x => x), new[] { depois.Dupla1Id, depois.Dupla2Id }.OrderBy(x => x));
+        Assert.False(await ctx.PalpitesPartida.AnyAsync(p => p.PartidaId == antes.Final.Id));
+        // As mistas saem da categoria, e o card de trocar volta.
+        Assert.False(await ctx.Duplas.AnyAsync(d => d.Id == trocada.Dupla1Id || d.Id == trocada.Dupla2Id));
+        Assert.Single(await new FinalissimaDtn(ctx).FinaisParaTrocarAsync(torneio.Id));
+        Assert.Empty(await new FinalissimaDtn(ctx).FinaisTrocadasAsync(torneio.Id));
+    }
+
+    [Fact]
+    public async Task Final_trocada_ja_finalizada_nao_desfaz_e_quem_nao_organiza_nao_desfaz()
+    {
+        var (antes, org, ctx, torneio) = await TrocadaAsync();
+        using var _c = ctx;
+        var intruso = TestInfra.NovoJogador(999);
+        ctx.Jogadores.Add(intruso);
+        await ctx.SaveChangesAsync();
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.ForbidResult>(await TestInfra.NovoTorneiosController(ctx, intruso.Id)
+            .DesfazerTrocaDaFinalDtn(torneio.Id, antes.Final.Id));
+
+        var final = await ctx.Partidas.FirstAsync(p => p.Id == antes.Final.Id);
+        var mista = final.Dupla1Id;
+        final.Status = "Finalizada";
+        final.VencedorId = final.Dupla1Id;
+        await ctx.SaveChangesAsync();
+        ctx.ChangeTracker.Clear();
+
+        Assert.NotNull(await new FinalissimaDtn(ctx).DesfazerTrocaDaFinalAsync(torneio.Id, antes.Final.Id));
+        Assert.Equal(mista, (await ctx.Partidas.AsNoTracking().FirstAsync(p => p.Id == antes.Final.Id)).Dupla1Id);
+    }
+
+    [Fact]
+    public async Task O_card_traz_a_final_trocada_pra_desfazer()
+    {
+        var (antes, org, ctx, torneio) = await TrocadaAsync();
+        using var _c = ctx;
+
+        var painel = await new FinalissimaDtn(ctx).PainelAsync(torneio.Id, org.Id, ehOrganizador: true);
+
+        var trocada = Assert.Single(painel!.FinaisTrocadas!);
+        Assert.Equal(antes.Final.Id, trocada.Final.Id);
+        Assert.Equal(new[] { antes.Dupla1.Id, antes.Dupla2.Id }.OrderBy(x => x), new[] { trocada.Original1.Id, trocada.Original2.Id }.OrderBy(x => x));
     }
 }

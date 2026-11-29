@@ -189,6 +189,34 @@ namespace Padelizou.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
+        // Desfaz a troca da final DTN do módulo sem par: o jogo volta às duplas originais (Services/FinalissimaDtn).
+        public async Task<IActionResult> DesfazerTrocaDaFinalDtn(int id, int finalId)
+        {
+            if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
+
+            var erro = await new FinalissimaDtn(_context).DesfazerTrocaDaFinalAsync(id, finalId);
+            if (erro != null) TempData["Erro"] = erro;
+            else TempData["Sucesso"] = "Troca desfeita: a final voltou às duplas originais.";
+            return RedirectToAction("Details", new { id });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
+        // Refaz a escolha de quem joga na direita na Finalíssima já criada (Services/FinalissimaDtn).
+        public async Task<IActionResult> RefazerFinalissima(int id, int finalissimaId, int direitaDaPrimeira, int direitaDaSegunda)
+        {
+            if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
+
+            var erro = await new FinalissimaDtn(_context).RefazerFinalissimaAsync(id, finalissimaId, direitaDaPrimeira, direitaDaSegunda);
+            if (erro != null) TempData["Erro"] = erro;
+            else TempData["Sucesso"] = "Finalíssima com as duplas refeitas.";
+            return RedirectToAction("Details", new { id });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
         // Troca na mão a dupla da DTN (ex.: quem deu W.O. nos grupos) — Services/FinalissimaDtn.
         public async Task<IActionResult> SubstituirDuplaNaDtn(int id, int copiaId, int duplaDoModuloId)
         {
