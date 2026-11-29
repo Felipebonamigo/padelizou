@@ -347,7 +347,13 @@ public class FinalissimaDtn
                 .Where(d => d.CategoriaId == dtn.Id).ToListAsync();
             if (naDtn.Count == 0) continue;
             var jaJogaram = await JaJogaramAsync(dtn.Id);
-            var trocaveis = naDtn.Where(d => !jaJogaram.Contains(d.Id)).ToList();
+            // Com a final DTN já criada, cópia que não está em jogo nenhum saiu da chave — é a dupla
+            // original de uma final com os parceiros trocados (🗣️ Rafael, 29/11, print do card).
+            var jogos = await _context.Partidas.AsNoTracking().Where(p => p.CategoriaId == dtn.Id)
+                .Select(p => new { p.Fase, p.Dupla1Id, p.Dupla2Id }).ToListAsync();
+            var emJogo = jogos.SelectMany(p => new[] { p.Dupla1Id, p.Dupla2Id }).ToHashSet();
+            bool finalCriada = jogos.Any(p => p.Fase == "Final");
+            var trocaveis = naDtn.Where(d => !jaJogaram.Contains(d.Id) && (!finalCriada || emJogo.Contains(d.Id))).ToList();
             if (trocaveis.Count == 0) continue;
 
             var pares = naDtn.Select(d => (d.Jogador1Id, d.Jogador2Id)).ToHashSet();
