@@ -327,18 +327,148 @@ public class FinalissimaDtn
     }
 
     // ── DESFAZER / REFAZER A TROCA (29/11/2026) ───────────────────────────────────────────
+    //
+    // 🗣️ Rafael, no Treta: "nas meninas eles trocaram e ao vivo destrocaram" e "nos meninos eu
+    // troquei certo e ficou ao contrário" — "eu preciso voltar na parte de selecionar as duplas".
+    // Feita a troca, o card sumia e não havia volta. Até o jogo ser FINALIZADO (a mesma régua da
+    // troca), quem organiza:
+    //  • na final DTN do módulo sem par, DESFAZ: o mesmo jogo volta às duplas originais (as cópias
+    //    do módulo) e o card de trocar reaparece, pra trocar de novo ou deixar como está;
+    //  • na Finalíssima já criada, REFAZ a escolha de quem joga na direita: as duas duplas do mesmo
+    //    jogo são remontadas no lugar (hora, quadra e código ficam).
+    // Nos dois, os palpites do jogo saem: apontam pra um confronto que deixou de existir (o mesmo
+    // que o "refazer como previsto" faz no mata-mata, TorneiosController.Chaves).
+
     public record FinalTrocada(Categoria Dtn, Partida Final, Dupla Original1, Dupla Original2);
 
-    public Task<List<FinalTrocada>> FinaisTrocadasAsync(int torneioId) => throw new NotImplementedException();
+    public async Task<List<FinalTrocada>> FinaisTrocadasAsync(int torneioId)
+    {
+        var comPar = (await ParesAsync(torneioId)).SelectMany(p => new[] { p.Item1.Id, p.Item2.Id }).ToHashSet();
+        var dtns = await _context.Categorias.AsNoTracking()
+            .Where(c => c.TorneioId == torneioId && c.PapelDaChave == ChaveDtn.Dtn && c.CategoriaDeOrigemId != null)
+            .ToListAsync();
 
-    public Task<string?> DesfazerTrocaDaFinalAsync(int torneioId, int finalId) => throw new NotImplementedException();
+        var lista = new List<FinalTrocada>();
+        foreach (var dtn in dtns.Where(d => !comPar.Contains(d.CategoriaDeOrigemId!.Value)))
+        {
+            var final = await _context.Partidas.AsNoTracking()
+                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador1).Include(p => p.Dupla1).ThenInclude(d => d.Jogador2)
+                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador1).Include(p => p.Dupla2).ThenInclude(d => d.Jogador2)
+                .FirstOrDefaultAsync(p => p.CategoriaId == dtn.Id && p.Fase == "Final"
+                    && p.Status != "Finalizada" && p.VencedorId == null);
+            if (final == null) continue;
 
+            var doModulo = (await _context.Duplas.AsNoTracking()
+                    .Where(d => d.CategoriaId == dtn.CategoriaDeOrigemId!.Value)
+                    .Select(d => new { d.Jogador1Id, d.Jogador2Id }).ToListAsync())
+                .Select(d => (d.Jogador1Id, d.Jogador2Id)).ToHashSet();
+            bool ehCopia(Dupla d) => doModulo.Contains((d.Jogador1Id, d.Jogador2Id));
+            if (ehCopia(final.Dupla1) && ehCopia(final.Dupla2)) continue; // não foi trocada
+
+            // As originais: as cópias da DTN formadas só pelos quatro atletas da final.
+            var quatro = new[] { final.Dupla1.Jogador1Id, final.Dupla1.Jogador2Id ?? 0,
+                                 final.Dupla2.Jogador1Id, final.Dupla2.Jogador2Id ?? 0 }.ToHashSet();
+            var originais = (await _context.Duplas.AsNoTracking().Include(d => d.Jogador1).Include(d => d.Jogador2)
+                    .Where(d => d.CategoriaId == dtn.Id && d.Id != final.Dupla1Id && d.Id != final.Dupla2Id
+                             && d.Jogador2Id != null)
+                    .OrderBy(d => d.Id).ToListAsync())
+                .Where(d => ehCopia(d) && quatro.Contains(d.Jogador1Id) && quatro.Contains(d.Jogador2Id!.Value))
+                .ToList();
+            if (originais.Count != 2) continue;
+            var juntas = new[] { originais[0].Jogador1Id, originais[0].Jogador2Id!.Value,
+                                 originais[1].Jogador1Id, originais[1].Jogador2Id!.Value }.ToHashSet();
+            if (!juntas.SetEquals(quatro)) continue;
+
+            lista.Add(new FinalTrocada(dtn, final, originais[0], originais[1]));
+        }
+        return lista;
+    }
+
+    // Devolve o motivo da recusa, ou null quando desfez. Quem chama já conferiu que é organizador.
+    public async Task<string?> DesfazerTrocaDaFinalAsync(int torneioId, int finalId)
+    {
+        var alvo = (await FinaisTrocadasAsync(torneioId)).FirstOrDefault(f => f.Final.Id == finalId);
+        if (alvo == null) return "Essa final não está trocada, ou já foi finalizada.";
+
+        var final = await _context.Partidas.FirstAsync(p => p.Id == finalId);
+        var mistas = new[] { final.Dupla1Id, final.Dupla2Id };
+        final.Dupla1Id = alvo.Original1.Id;
+        final.Dupla2Id = alvo.Original2.Id;
+        // A dupla que sacava era uma das mistas, que somem.
+        if (final.DuplaSacandoId is int sacando && mistas.Contains(sacando)) final.DuplaSacandoId = null;
+
+        _context.PalpitesPartida.RemoveRange(
+            await _context.PalpitesPartida.Where(p => p.PartidaId == finalId).ToListAsync());
+        await _context.SaveChangesAsync();
+
+        // As mistas só existiam pra esta final; fora dela, sobrariam na categoria. Se trocar de
+        // novo, TrocarFinalAsync cria outras.
+        _context.Duplas.RemoveRange(await _context.Duplas.Where(d => mistas.Contains(d.Id)).ToListAsync());
+        await _context.SaveChangesAsync();
+        return null;
+    }
+
+    // `Atual` = quem joga na direita hoje, em cada perdedora — o que o formulário traz marcado.
     public record FinalissimaParaRefazer(Categoria Finalissima, Partida Jogo, Dupla Perdedora1, Dupla Perdedora2, Proposta Atual);
 
-    public Task<List<FinalissimaParaRefazer>> FinalissimasParaRefazerAsync(int torneioId) => throw new NotImplementedException();
+    public async Task<List<FinalissimaParaRefazer>> FinalissimasParaRefazerAsync(int torneioId)
+    {
+        var finalissimas = await _context.Categorias.AsNoTracking()
+            .Where(c => c.TorneioId == torneioId && c.PapelDaChave == ChaveDtn.Finalissima && c.CategoriaDeOrigemId != null)
+            .ToListAsync();
+        if (finalissimas.Count == 0) return new List<FinalissimaParaRefazer>();
+        var pares = await ParesAsync(torneioId);
 
-    public Task<string?> RefazerFinalissimaAsync(int torneioId, int finalissimaId, int direitaDaPrimeira, int direitaDaSegunda)
-        => throw new NotImplementedException();
+        var lista = new List<FinalissimaParaRefazer>();
+        foreach (var f in finalissimas)
+        {
+            var jogo = await _context.Partidas.AsNoTracking()
+                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador1).Include(p => p.Dupla1).ThenInclude(d => d.Jogador2)
+                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador1).Include(p => p.Dupla2).ThenInclude(d => d.Jogador2)
+                .FirstOrDefaultAsync(p => p.CategoriaId == f.Id && p.Fase == "Final"
+                    && p.Status != "Finalizada" && p.VencedorId == null);
+            if (jogo == null) continue;
+
+            var par = pares.FirstOrDefault(p => p.Item1.Id == f.CategoriaDeOrigemId);
+            if (par.Item1 == null) continue;
+            var p1 = await PerdedoraDaFinalDtnAsync(par.Item1.Id);
+            var p2 = await PerdedoraDaFinalDtnAsync(par.Item2.Id);
+            if (p1 == null || p2 == null) continue;
+
+            // Na Finalíssima o jogador 2 de cada dupla é quem joga na direita (CriarAsync).
+            var direitas = new[] { jogo.Dupla1.Jogador2Id, jogo.Dupla2.Jogador2Id };
+            int DireitaHoje(Dupla perdedora, int chute) =>
+                direitas.Contains(perdedora.Jogador1Id) ? perdedora.Jogador1Id
+                : perdedora.Jogador2Id is int j2 && direitas.Contains(j2) ? j2 : chute;
+            var proposta = ProporTroca(p1, p2);
+            var atual = new Proposta(DireitaHoje(p1, proposta.DireitaDaPrimeira),
+                                     DireitaHoje(p2, proposta.DireitaDaSegunda), proposta.Certa);
+            lista.Add(new FinalissimaParaRefazer(f, jogo, p1, p2, atual));
+        }
+        return lista;
+    }
+
+    // Devolve o motivo da recusa, ou null quando refez. Quem chama já conferiu que é organizador.
+    public async Task<string?> RefazerFinalissimaAsync(int torneioId, int finalissimaId, int direitaDaPrimeira, int direitaDaSegunda)
+    {
+        var alvo = (await FinalissimasParaRefazerAsync(torneioId)).FirstOrDefault(f => f.Finalissima.Id == finalissimaId);
+        if (alvo == null) return "Essa Finalíssima já foi finalizada, ou não existe.";
+        if (!Joga(alvo.Perdedora1, direitaDaPrimeira) || !Joga(alvo.Perdedora2, direitaDaSegunda))
+            return "Escolha, em cada dupla, um dos dois atletas pra jogar na direita.";
+
+        var (nova1, nova2) = Montar(alvo.Perdedora1, direitaDaPrimeira, alvo.Perdedora2, direitaDaSegunda);
+        var dupla1 = await _context.Duplas.FirstAsync(d => d.Id == alvo.Jogo.Dupla1Id);
+        var dupla2 = await _context.Duplas.FirstAsync(d => d.Id == alvo.Jogo.Dupla2Id);
+        dupla1.Jogador1Id = nova1.Esquerda;
+        dupla1.Jogador2Id = nova1.Direita;
+        dupla2.Jogador1Id = nova2.Esquerda;
+        dupla2.Jogador2Id = nova2.Direita;
+
+        _context.PalpitesPartida.RemoveRange(
+            await _context.PalpitesPartida.Where(p => p.PartidaId == alvo.Jogo.Id).ToListAsync());
+        await _context.SaveChangesAsync();
+        return null;
+    }
 
     // ── SUBSTITUIR DUPLA NA DTN (28/11/2026) ──────────────────────────────────────────────
     //
@@ -426,11 +556,14 @@ public class FinalissimaDtn
         var pendentes = ehOrganizador ? await PendentesAsync(torneioId) : new List<Pendente>();
         var finaisParaTrocar = ehOrganizador ? await FinaisParaTrocarAsync(torneioId) : new List<FinalParaTrocar>();
         var substituiveis = ehOrganizador ? await SubstituiveisAsync(torneioId) : new List<Substituivel>();
+        var finaisTrocadas = ehOrganizador ? await FinaisTrocadasAsync(torneioId) : new List<FinalTrocada>();
+        var paraRefazer = ehOrganizador ? await FinalissimasParaRefazerAsync(torneioId) : new List<FinalissimaParaRefazer>();
         var trofeus = (await DecisivosAsync(torneioId))
             .Select(d => new LinhaDoTrofeu(d, ehOrganizador
                 || (jogadorLogadoId is int eu && d.Vencedores.Contains(eu) && d.Categoria.TrofeuDtnJogadorId == null)))
             .ToList();
-        if (pendentes.Count == 0 && trofeus.Count == 0 && finaisParaTrocar.Count == 0 && substituiveis.Count == 0) return null;
+        if (pendentes.Count == 0 && trofeus.Count == 0 && finaisParaTrocar.Count == 0 && substituiveis.Count == 0
+            && finaisTrocadas.Count == 0 && paraRefazer.Count == 0) return null;
 
         var ids = pendentes.SelectMany(p => new[] { p.Perdedora1.Jogador1Id, p.Perdedora1.Jogador2Id ?? 0,
                                                     p.Perdedora2.Jogador1Id, p.Perdedora2.Jogador2Id ?? 0 })
@@ -438,11 +571,15 @@ public class FinalissimaDtn
             .Concat(trofeus.Select(t => t.Decisivo.Categoria.TrofeuDtnJogadorId ?? 0))
             .Concat(finaisParaTrocar.SelectMany(f => new[] { f.Dupla1.Jogador1Id, f.Dupla1.Jogador2Id ?? 0,
                                                             f.Dupla2.Jogador1Id, f.Dupla2.Jogador2Id ?? 0 }))
+            .Concat(finaisTrocadas.SelectMany(f => new[] { f.Original1.Jogador1Id, f.Original1.Jogador2Id ?? 0,
+                                                          f.Original2.Jogador1Id, f.Original2.Jogador2Id ?? 0 }))
+            .Concat(paraRefazer.SelectMany(f => new[] { f.Perdedora1.Jogador1Id, f.Perdedora1.Jogador2Id ?? 0,
+                                                       f.Perdedora2.Jogador1Id, f.Perdedora2.Jogador2Id ?? 0 }))
             .Where(id => id > 0).Distinct().ToList();
         var nomes = await _context.Jogadores.AsNoTracking()
             .Where(j => ids.Contains(j.Id))
             .ToDictionaryAsync(j => j.Id, j => j.NomeNaTela);
 
-        return new Painel(pendentes, trofeus, nomes, finaisParaTrocar, substituiveis);
+        return new Painel(pendentes, trofeus, nomes, finaisParaTrocar, substituiveis, finaisTrocadas, paraRefazer);
     }
 }
