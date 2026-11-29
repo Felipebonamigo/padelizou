@@ -760,6 +760,24 @@ public class FinalDtnTrocadaDoModuloSemParTests
         Assert.Equal(antes.Jogador1Id, (await ctx.Duplas.AsNoTracking().FirstAsync(d => d.Id == semi.Dupla1Id)).Jogador1Id);
     }
 
+    // 🗣️ Rafael, 29/11, print do card: "Sai: Elisa Gewehr & Fernanda Momo" — dupla que já tinha
+    // saído da final do Preto quando os parceiros foram trocados (a final virou Candice/Elisa ×
+    // Fernanda/Cássia). Com a final DTN criada, cópia que não está em jogo nenhum já saiu da chave.
+    [Fact]
+    public async Task Depois_da_troca_da_final_as_duplas_originais_nao_aparecem_pra_substituir()
+    {
+        var (ctx, torneio, _, org) = await PretoNaFinalDtnAsync();
+        using var _c = ctx;
+        var paraTrocar = (await new FinalissimaDtn(ctx).FinaisParaTrocarAsync(torneio.Id)).Single();
+        await TestInfra.NovoTorneiosController(ctx, org.Id)
+            .TrocarParceirosDaFinalDtn(torneio.Id, paraTrocar.Final.Id, paraTrocar.Dupla1.Jogador1Id, paraTrocar.Dupla2.Jogador1Id);
+        ctx.ChangeTracker.Clear();
+
+        var naDtn = (await new FinalissimaDtn(ctx).SubstituiveisAsync(torneio.Id)).SelectMany(s => s.NaDtn).Select(d => d.Id);
+        Assert.DoesNotContain(paraTrocar.Dupla1.Id, naDtn);
+        Assert.DoesNotContain(paraTrocar.Dupla2.Id, naDtn);
+    }
+
     [Fact]
     public async Task Dupla_que_ja_esta_na_DTN_nao_entra_de_novo()
     {

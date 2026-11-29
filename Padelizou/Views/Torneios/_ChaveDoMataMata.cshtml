@@ -93,9 +93,11 @@
 
     var jogoFinal = fases.Count > 0 && fases[^1].Nome == "Final"
         ? fases[^1].Vagas.FirstOrDefault()?.Jogo : null;
-    var campea = jogoFinal is { Status: "Finalizada", VencedorId: not null }
-        ? (jogoFinal.VencedorId == jogoFinal.Dupla1Id ? jogoFinal.Dupla1 : jogoFinal.Dupla2)
-        : null;
+    // Treta: na chave DTN quem fecha o quadro é quem PERDEU a final (🗣️ Rafael, 29/11: "aqui quem
+    // ganha é quem perde kkk"). O Details avisa pelo ViewData["ChaveInvertida"].
+    bool invertida = ViewData["ChaveInvertida"] is true;
+    string rotuloDoFim = invertida ? "Leva o DTN" : "Campeão";
+    var campea = Padelizou.Services.ChaveDtn.QuemFechaAChave(jogoFinal, invertida);
 
     // A legenda do caminho pintado só aparece pra quem tem caminho — pra todo mundo que
     // abre o quadro deslogado (ou torcendo), ela seria uma frase sobre nada.
@@ -316,7 +318,7 @@
         }
         @* O troféu fecha o caminho, na altura da final. *@
         <div class="pdz-chd-rodada pdz-chd-rodada-trofeu">
-            <div class="pdz-chd-cab">Campeão</div>
+            <div class="pdz-chd-cab">@rotuloDoFim</div>
             <div class="pdz-chd-grade" style="--pdz-chd-linhas:1">
                 <div class="pdz-chd-celula" style="grid-row:1">
                     <span class="pdz-chd-liga pdz-chd-liga-reta"></span>
@@ -325,13 +327,13 @@
                         {
                             <img src="~/image/pnatinha-feliz-recorte.webp" asp-append-version="true" alt=""
                                  width="96" height="100" class="rounded-3" />
-                            <div class="fw-bold mt-1" style="color: var(--pdz-ink);">Campeão</div>
+                            <div class="fw-bold mt-1" style="color: var(--pdz-ink);">@rotuloDoFim</div>
                             <div class="fw-bold" style="color: var(--padel-green);">@NomeCompletoDaDupla(campea)</div>
                         }
                         else
                         {
                             <i class="bi bi-trophy-fill" style="font-size: 2rem; color: #e0a800;"></i>
-                            <div class="fw-bold mt-1" style="color: var(--pdz-ink);">Campeão</div>
+                            <div class="fw-bold mt-1" style="color: var(--pdz-ink);">@rotuloDoFim</div>
                             <div class="text-muted small">Aguardando...</div>
                         }
                     </div>

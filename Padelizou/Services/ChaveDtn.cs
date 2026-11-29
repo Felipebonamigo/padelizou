@@ -26,6 +26,14 @@ public static class ChaveDtn
     public static bool EhDtn(Categoria? categoria) => categoria?.PapelDaChave == Dtn;
     public static bool EhFinalissima(Categoria? categoria) => categoria?.PapelDaChave == Finalissima;
 
+    // Quem o quadro destaca no fim da chave: o campeão — ou, na DTN, quem PERDEU a final.
+    public static Dupla? QuemFechaAChave(Partida? final, bool invertida)
+    {
+        if (final is not { Status: "Finalizada", VencedorId: not null }) return null;
+        bool dupla1Venceu = final.VencedorId == final.Dupla1Id;
+        return dupla1Venceu != invertida ? final.Dupla1 : final.Dupla2;
+    }
+
     // QUEM VAI PRO DTN, na ordem do PIOR pro melhor.
     //
     // De cada grupo (ranking completo, do 1º ao último — ClassificacaoDeGrupos.Ordenar), os
