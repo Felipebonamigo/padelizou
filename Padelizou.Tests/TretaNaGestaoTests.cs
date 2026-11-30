@@ -18,6 +18,7 @@ public class TretaNaGestaoTests
     {
         var ctx = TestInfra.NovoContexto();
         var (torneio, a, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 0, status: "Inscrições Abertas");
+        torneio.ForaDoRanking = true; torneio.TieBreakNaPenultima = true; // Treta (o DTN só vale nele)
         var b = new Categoria { Nome = "Verde", Codigo = "VD", TorneioId = torneio.Id };
         var c = new Categoria { Nome = "Preto", Codigo = "PT", TorneioId = torneio.Id };
         ctx.Categorias.AddRange(b, c);

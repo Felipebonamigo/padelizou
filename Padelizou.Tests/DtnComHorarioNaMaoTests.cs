@@ -24,6 +24,7 @@ public class DtnComHorarioNaMaoTests
         torneio.QuantidadeQuadras = 2;
         torneio.TempoPrevistoPartidaMinutos = 30;
         torneio.ForaDoRanking = true;
+        torneio.TieBreakNaPenultima = true; // Treta (o DTN só vale nele)
         ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Q1" });
         ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Q2" });
         cat.QuantidadeGrupos = 2;

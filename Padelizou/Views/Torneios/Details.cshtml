@@ -59,6 +59,8 @@
     // Mesmo mecanismo do card ao vivo (ver _JogosDoTorneio): quem muda é o HTML do chip, não só
     // a posição no CSS — o selo nasce DENTRO da moldura da foto.
     var chipComSelo = new ViewDataDictionary(ViewData) { ["EscudoComoSelo"] = true };
+    // Opções do Treta (DTN, Finalíssima, nº de grupos, folga pela campanha) só no Treta (30/11/2026).
+    bool torneioEhTreta = Padelizou.Services.TrocaDoTipoDoTorneio.EhTreta(Model, Model.Categorias);
     var pontosTimes = ViewBag.PontosTimes as List<PontosTimeTorneioVM> ?? new List<PontosTimeTorneioVM>();
     // Quem está olhando a página. Usado pra mostrar o botão de desistir só na própria
     // inscrição — nos cards dos outros ele seria um botão de tirar gente do torneio.
@@ -5312,7 +5314,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
 
                                         @* TRETA (TRETA.md): quantos dos últimos de cada grupo vão pro DTN, e com
                                            que categoria esta faz a Finalíssima. Não vale pra DTN/Finalíssima. *@
-                                        @if (cat.PapelDaChave == null && !cat.DeTimes && !cat.ChaveDireta)
+                                        @if (torneioEhTreta && cat.PapelDaChave == null && !cat.DeTimes && !cat.ChaveDireta)
                                         {
                                             <form asp-controller="Torneios" asp-action="ConfigurarDtnDaCategoria" method="post"
                                                   class="d-flex gap-1 align-items-center flex-wrap">
@@ -5336,7 +5338,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
 
                                         @* QUANTOS GRUPOS NO SORTEIO (27/11/2026, Services/SorteioDosGrupos). Só antes
                                            do sorteio da categoria; vazio = a regra de sempre (grupos de 3). *@
-                                        @if (!cat.DeTimes && !cat.ChaveDireta && cat.PapelDaChave == null
+                                        @if (torneioEhTreta && !cat.DeTimes && !cat.ChaveDireta && cat.PapelDaChave == null
                                              && (cat.GruposTorneio == null || cat.GruposTorneio.Count == 0))
                                         {
                                             <form asp-controller="Torneios" asp-action="DefinirQuantidadeDeGrupos" method="post"
@@ -5348,7 +5350,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                 <button type="submit" class="btn btn-sm btn-outline-secondary">Salvar nº de grupos</button>
                                             </form>
                                         }
-                                        else if (!cat.DeTimes && !cat.ChaveDireta && cat.PapelDaChave == null)
+                                        else if (torneioEhTreta && !cat.DeTimes && !cat.ChaveDireta && cat.PapelDaChave == null)
                                         {
                                             @* 🗣️ Rafael: "não tava dando pra editar" — o campo sumia sem dizer por quê. *@
                                             <span class="small text-muted" title="Pra mudar o nº de grupos: Recolher as Chaves → Desfazer e Sortear de Novo">
@@ -7191,7 +7193,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         @* ═══ FOLGA PROS MELHORES 1ºs, PELA CAMPANHA (27/11/2026) ═══════════════
                            Services/AberturaPelaCampanha. Vale depois da aprovação também (a regra age
                            quando os grupos fecham); some quando o mata-mata da categoria nasce. *@
-                        @if (ViewBag.PodeAprovarChaves == true && categoria.GruposTorneio.Count > 0 && !chaveJaComecou
+                        @if (torneioEhTreta && ViewBag.PodeAprovarChaves == true && categoria.GruposTorneio.Count > 0 && !chaveJaComecou
                              && categoria.PapelDaChave == null)
                         {
                             bool pelaCampanha = Padelizou.Services.AberturaPelaCampanha.Ligada(categoria);

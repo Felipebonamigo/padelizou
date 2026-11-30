@@ -48,6 +48,7 @@ public class QuantosGruposNoSorteioTests
         torneio.DataFim = sabado.AddDays(1);
         torneio.QuantidadeQuadras = 2;
         torneio.TempoPrevistoPartidaMinutos = 30;
+        torneio.ForaDoRanking = true; torneio.TieBreakNaPenultima = true; // Treta (nº de grupos só vale nele)
         ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Quadra 1" });
         ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Quadra 2" });
         cat.QuantidadeGrupos = grupos;

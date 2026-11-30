@@ -41,6 +41,17 @@ public static class TrocaDoTipoDoTorneio
         return formato;
     }
 
+    // As opções do Treta (DTN, Finalíssima, nº de grupos, folga pela campanha) só valem aqui.
+    // 🗣️ Felipe, 30/11: "os torneios padrões não deveriam ter sido mexidos". Treta = DTN ligado em
+    // alguma categoria, chave DTN/Finalíssima já montada, ou o preset (fora do ranking + tie no 5x5).
+    public static bool EhTreta(Torneio torneio, IEnumerable<Categoria> categorias)
+    {
+        var lista = categorias.ToList();
+        return TipoAtual(torneio, lista) == Treta
+            || lista.Any(c => c.PapelDaChave != null)
+            || (torneio.ForaDoRanking && torneio.TieBreakNaPenultima);
+    }
+
     private static string FormatoDe(string tipo) => tipo == Treta ? FormatoDoTorneio.Padrao : tipo;
 
     // Nulo = pode. `categorias` são TODAS as do torneio (inclusive DTN/Finalíssima já nascidas).
