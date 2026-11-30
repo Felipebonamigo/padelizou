@@ -1,0 +1,117 @@
+name: Banco
+
+# Roda UM script SQL commitado em infra/sql/ no banco de dev ou prod, pela mesma chave SSH do
+# Deploy. 🗣️ Felipe, 30/11/2026: "eu quero que você possa fazer tudo sem mim" — leitura e escrita.
+#
+# ⚠️ O REPOSITÓRIO É PÚBLICO, e o log deste workflow também. O que o psql imprime, qualquer um
+# lê. A trava (infra/sql/trava.js) recusa script que cite CPF, e-mail, telefone, senha, token,
+# Asaas, Pix, endereço ou use "*". Ver infra/sql/README.md.
+#
+#   leitura/<nome>.sql — de qualquer branch; o banco abre a transação em modo SÓ LEITURA.
+#   escrita/<nome>.sql — só do main (passou por PR e CI); antes, um pg_dump do banco inteiro em
+#                        /var/backups/padelizou-deploy/sql-antes-de-*; roda numa transação única
+#                        (erro no meio desfaz tudo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      ambiente:
+        description: "Onde rodar"
+        required: true
+        type: choice
+        options: [dev, prod]
+      script:
+        description: "Caminho dentro de infra/sql (ex.: leitura/opcoes-do-treta-fora-do-treta.sql)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: banco-${{ inputs.ambiente }}
+
+jobs:
+  rodar:
+    name: ${{ inputs.script }} → ${{ inputs.ambiente }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.ambiente }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # O caminho vira nome de arquivo no servidor: só passa no formato fechado da trava.
+      - name: Conferir o script
+        env:
+          SCRIPT: ${{ inputs.script }}
+          REF: ${{ github.ref }}
+        run: |
+          node infra/sql/trava.js "$SCRIPT"
+          case "$SCRIPT" in
+            escrita/*)
+              if [ "$REF" != "refs/heads/main" ]; then
+                echo "ERRO: script de escrita só roda do main (passou por PR e CI)."
+                exit 1
+              fi ;;
+          esac
+          echo "==> infra/sql/$SCRIPT"
+          cat "infra/sql/$SCRIPT"
+
+      - name: Preparar o acesso ao VPS
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          if [ -n "$KNOWN_HOSTS" ]; then
+            printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -t ed25519,rsa "$VPS_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          fi
+          [ -s ~/.ssh/known_hosts ] || { echo "ERRO: sem a chave pública do servidor."; exit 1; }
+
+      - name: Rodar
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER || 'root' }}
+          AMBIENTE: ${{ inputs.ambiente }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          case "$AMBIENTE" in
+            prod) BANCO="db_padel" ;;
+            dev)  BANCO="db_padel_dev" ;;
+            *) echo "ERRO: ambiente inválido"; exit 1 ;;
+          esac
+          NOME=$(basename "$SCRIPT" .sql)
+
+          if [ "${SCRIPT%%/*}" = "escrita" ]; then
+            # Cópia do banco ANTES, no servidor. Fica ao lado das cópias do deploy, com prefixo
+            # próprio pra não entrar na conta das 10 dele; guarda as 10 últimas.
+            REMOTO=$(cat <<EOS
+          set -euo pipefail
+          cd /tmp
+          D=/var/backups/padelizou-deploy
+          mkdir -p "\$D"
+          C="\$D/sql-antes-de-${NOME}_${AMBIENTE}_\$(date +%Y%m%d_%H%M%S).sql.gz"
+          sudo -u postgres pg_dump ${BANCO} | gzip > "\$C"
+          echo "==> Cópia antes: \$C (\$(du -h "\$C" | cut -f1))"
+          ls -1t "\$D"/sql-antes-de-*_${AMBIENTE}_*.sql.gz | tail -n +11 | xargs -r rm -f
+          sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 --pset pager=off --single-transaction -d ${BANCO}
+          EOS
+          )
+          else
+            REMOTO=$(cat <<EOS
+          cd /tmp
+          sudo -u postgres env PGOPTIONS='-c default_transaction_read_only=on' psql -X -v ON_ERROR_STOP=1 --pset pager=off -d ${BANCO}
+          EOS
+          )
+          fi
+
+          # O comando remoto vai em base64 (sem briga de aspas); o SQL vai pela entrada do ssh, que
+          # o bash remoto deixa pro psql.
+          B64=$(printf '%s' "$REMOTO" | base64 -w0)
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o ConnectTimeout=15 \
+              "$VPS_USER@$VPS_HOST" "bash -c \"\$(echo $B64 | base64 -d)\"" < "infra/sql/$SCRIPT"
