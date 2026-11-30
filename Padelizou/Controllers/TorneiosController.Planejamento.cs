@@ -114,6 +114,13 @@ namespace Padelizou.Controllers
                 Plano = plano,
                 JogosDoTorneio = reais,
                 JogosJaSorteados = sorteados,
+                // 🗣️ Mila (Er): "as oitavas da 4ª vão ser sábado à noite ou domingo de manhã?" —
+                // pelo MESMO encaixe do sorteio, com os horários gravados do torneio.
+                PreviaPorFase = !sorteados && torneio.Formato == FormatoDoTorneio.Padrao && !torneio.SemHorarioPrevisto
+                    ? PreviaPorFase.Montar(torneio, quadrasReais.Count > 0
+                        ? quadrasReais.Select(q => q.Nome).ToList()
+                        : Enumerable.Range(1, Math.Max(1, torneio.QuantidadeQuadras)).Select(i => $"Quadra {i}").ToList())
+                    : null,
                 Simulando = simulando,
                 SoLeitura = !await EhOrganizadorAsync(id, jogadorId),
                 // ⚠️ SÓ PELO QUE O "APLICAR" DE FATO GRAVA. Quadras são botão de SIMULAÇÃO
