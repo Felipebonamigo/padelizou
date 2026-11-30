@@ -93,6 +93,61 @@
             </form>
         }
 
+        @* Desfazer / refazer a troca (29/11/2026) — até o jogo ser finalizado; os palpites do jogo saem. *@
+        @foreach (var t in Model.FinaisTrocadas ?? Array.Empty<Padelizou.Services.FinalissimaDtn.FinalTrocada>())
+        {
+            <form asp-action="DesfazerTrocaDaFinalDtn" asp-route-id="@t.Dtn.TorneioId" method="post" class="mb-4"
+                  data-confirmar-titulo="Desfazer a troca da final?"
+                  data-confirmar="A final volta a ser @t.Original1.NomeDeExibicao × @t.Original2.NomeDeExibicao, no mesmo horário e quadra. Os palpites desse jogo saem."
+                  data-confirmar-ok="Desfazer">
+                <input type="hidden" name="finalId" value="@t.Final.Id" />
+                <div class="fw-semibold mb-1">Final da @t.Dtn.Nome — parceiros trocados</div>
+                <p class="small text-muted mb-2">
+                    Hoje: @t.Final.Dupla1.NomeDeExibicao × @t.Final.Dupla2.NomeDeExibicao.
+                    Desfazendo, volta a ser @t.Original1.NomeDeExibicao × @t.Original2.NomeDeExibicao — e dá pra trocar de novo.
+                </p>
+                <button type="submit" class="btn btn-sm btn-outline-dark">Desfazer a troca</button>
+            </form>
+        }
+
+        @foreach (var r in Model.FinalissimasParaRefazer ?? Array.Empty<Padelizou.Services.FinalissimaDtn.FinalissimaParaRefazer>())
+        {
+            var d1 = r.Perdedora1;
+            var d2 = r.Perdedora2;
+            <form asp-action="RefazerFinalissima" asp-route-id="@r.Finalissima.TorneioId" method="post" class="mb-4"
+                  data-confirmar-titulo="Refazer a Finalíssima?"
+                  data-confirmar="O jogo continua no mesmo horário e quadra; mudam as duplas. Os palpites desse jogo saem."
+                  data-confirmar-ok="Refazer">
+                <input type="hidden" name="finalissimaId" value="@r.Finalissima.Id" />
+                <div class="fw-semibold mb-1">@r.Finalissima.Nome — refazer a troca</div>
+                <p class="small text-muted mb-2">
+                    Hoje: @r.Jogo.Dupla1.NomeDeExibicao × @r.Jogo.Dupla2.NomeDeExibicao.
+                    Troca quem joga na <strong>direita</strong> (direita com direita): escolha de novo em cada dupla que perdeu o DTN.
+                </p>
+                <div class="row g-2 mb-2">
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small mb-1">Direita — @d1.NomeDeExibicao</label>
+                        <select name="direitaDaPrimeira" class="form-select form-select-sm">
+                            @foreach (var j in new[] { d1.Jogador1Id, d1.Jogador2Id ?? d1.Jogador1Id }.Distinct())
+                            {
+                                <option value="@j" selected="@(j == r.Atual.DireitaDaPrimeira)">@Nome(j)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small mb-1">Direita — @d2.NomeDeExibicao</label>
+                        <select name="direitaDaSegunda" class="form-select form-select-sm">
+                            @foreach (var j in new[] { d2.Jogador1Id, d2.Jogador2Id ?? d2.Jogador1Id }.Distinct())
+                            {
+                                <option value="@j" selected="@(j == r.Atual.DireitaDaSegunda)">@Nome(j)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-dark">Refazer a troca</button>
+            </form>
+        }
+
         @* Substituir dupla na DTN (28/11/2026) — ex.: quem deu W.O. nos grupos. Só quem ainda não jogou na DTN. *@
         @foreach (var sub in Model.Substituiveis ?? Array.Empty<Padelizou.Services.FinalissimaDtn.Substituivel>())
         {
