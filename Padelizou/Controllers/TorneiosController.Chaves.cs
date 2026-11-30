@@ -660,8 +660,32 @@ namespace Padelizou.Controllers
                 .Include(p => p.Dupla2).ThenInclude(d => d.GrupoTorneio)
                 .Where(p => p.TorneioId == id)
                 .ToListAsync();
-            ViewBag.EliminatoriasNoMesmoHorario = await EliminatoriasNoMesmoHorarioAsync(
-                id, gradeComGente, await ProjetarProximasFasesAsync(id, gradeComGente));
+            var projetados = await ProjetarProximasFasesAsync(id, gradeComGente);
+            ViewBag.EliminatoriasNoMesmoHorario = await EliminatoriasNoMesmoHorarioAsync(id, gradeComGente, projetados);
+
+            // O mata-mata PREVISTO no "não pode jogar" de uma dupla que pode chegar nele (30/11/2026,
+            // Services/ImpedimentoNaPrevia). Só aviso: 🗣️ Felipe, *"nesse primeiro momento não pode ter
+            // horário livre na quadra, apenas avise"* — a grade não muda por isso.
+            var janelas = JanelasDeImpedimento.PorDupla(torneio, duplas);
+            ViewBag.ImpedimentoNaPrevia = ImpedimentoNaPrevia.Possiveis(duplas
+                .Where(d => janelas.ContainsKey(d.Id))
+                .Select(d =>
+                {
+                    var categoria = torneio.Categorias.First(c => c.Id == d.CategoriaId).Nome;
+                    var turno = AlteracaoDeImpedimento.TurnoAtual(d);
+                    var rotulo = turno == TurnoDoImpedimento.Nenhum
+                        ? "não pode jogar"
+                        : AlteracaoDeImpedimento.Rotulo(turno)
+                          + (d.HorariosDoOrganizador.Any(h => !h.PodeJogar) ? " + não pode jogar" : "");
+                    return new ImpedimentoNaPrevia.Dupla(d.NomeDeExibicao, rotulo, janelas[d.Id],
+                        RecortarProjecaoDoJogador(projetados, gradeComGente, d.Jogador1Id)
+                            .Where(j => j.Categoria == categoria)
+                            .SelectMany(j => j.Horario is DateTime quando
+                                ? new[] { new EliminatoriasNoMesmoHorario.Jogo(j.Categoria, j.FaseNumerada,
+                                    quando, DuracaoDaPartida.Tempo(torneio, j.Fase), Real: false) }
+                                : Array.Empty<EliminatoriasNoMesmoHorario.Jogo>())
+                            .ToList());
+                }));
 
             return View(AuditoriaDaGrade.Conferir(torneio, jogos, duplas, sedesDaConferencia));
         }

@@ -106,4 +106,22 @@ public class PreviaPorFaseTests
         Assert.Contains("Model.PreviaPorFase", view);
         Assert.Contains("PreviaPorFase.Montar(", controller);
     }
+
+    // 🗣️ Felipe, com o print da 3ª Etapa (27 linhas): *"coloque um botão filtro que vem minimizado,
+    // que possa filtrar por categoria, por dia e por fase"*.
+    [Fact]
+    public void A_previa_tem_filtro_recolhido_por_categoria_dia_e_fase()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, ".github", "workflows"))) dir = dir.Parent;
+        var view = TestInfra.SemComentarios(File.ReadAllText(Path.Combine(
+            dir?.FullName ?? throw new DirectoryNotFoundException(), "Padelizou", "Views", "Torneios", "Planejamento.cshtml")));
+
+        int i = view.IndexOf("<details class=\"pdz-filtro-previa", StringComparison.Ordinal);
+        Assert.True(i >= 0, "não achei o filtro da prévia");
+        Assert.DoesNotContain(" open", view.Substring(i, view.IndexOf('>', i) - i));
+        foreach (var campo in new[] { "data-filtro=\"categoria\"", "data-filtro=\"dia\"", "data-filtro=\"fase\"" })
+            Assert.Contains(campo, view);
+        Assert.Contains("data-dias=", view);
+    }
 }
