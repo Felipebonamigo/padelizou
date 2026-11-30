@@ -557,6 +557,50 @@
             <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
                 <i class="bi bi-diagram-3"></i> Prévia por fase
             </div>
+            @* 🔎 O FILTRO, RECOLHIDO (30/11/2026). 🗣️ Felipe, com as 27 linhas da 3ª Etapa: *"coloque um
+               botão filtro que vem minimizado, que possa filtrar por categoria, por dia e por fase"*.
+               Só esconde linha na tela — a conta é a mesma. "Dia" pega a fase que TOCA o dia (grupos
+               de sexta a sábado aparecem nos dois). *@
+            @{
+                var diasDaPrevia = previaPorFase
+                    .SelectMany(l => l.De is DateTime de && l.Ate is DateTime ate
+                        ? Enumerable.Range(0, (ate.Date - de.Date).Days + 1).Select(n => de.Date.AddDays(n))
+                        : Enumerable.Empty<DateTime>())
+                    .Distinct().OrderBy(d => d).ToList();
+            }
+            <details class="pdz-filtro-previa px-3 pt-2">
+                <summary class="small fw-semibold" style="cursor: pointer;"><i class="bi bi-funnel"></i> Filtrar</summary>
+                <div class="row g-2 py-2">
+                    <div class="col-sm-4">
+                        <select class="form-select form-select-sm" data-filtro="categoria" aria-label="Categoria">
+                            <option value="">Todas as categorias</option>
+                            @foreach (var c in previaPorFase.Select(l => l.Categoria).Distinct())
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <select class="form-select form-select-sm" data-filtro="dia" aria-label="Dia">
+                            <option value="">Todos os dias</option>
+                            @foreach (var d in diasDaPrevia)
+                            {
+                                <option value="@d.ToString("yyyy-MM-dd")">@d.ToString("ddd dd/MM", ptBr)</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <select class="form-select form-select-sm" data-filtro="fase" aria-label="Fase">
+                            <option value="">Todas as fases</option>
+                            @foreach (var f in previaPorFase.Select(l => l.Fase).Distinct()
+                                         .OrderBy(f => f == Padelizou.Services.PreviaPorFase.Grupos ? -1 : Padelizou.Services.OrdemDasFases.Posto(f)))
+                            {
+                                <option value="@f">@f</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </details>
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                     <thead>
@@ -571,7 +615,11 @@
                     <tbody>
                     @foreach (var linha in previaPorFase)
                     {
-                        <tr>
+                        var diasDaLinha = linha.De is DateTime deLinha && linha.Ate is DateTime ateLinha
+                            ? string.Join(' ', Enumerable.Range(0, (ateLinha.Date - deLinha.Date).Days + 1)
+                                .Select(n => deLinha.Date.AddDays(n).ToString("yyyy-MM-dd")))
+                            : "";
+                        <tr data-categoria="@linha.Categoria" data-fase="@linha.Fase" data-dias="@diasDaLinha">
                             <td class="fw-bold">@linha.Categoria</td>
                             <td>@linha.Fase</td>
                             <td class="text-center">@linha.Jogos</td>
@@ -589,6 +637,23 @@
                 impedimento de horário das duplas nem categoria de times — muda com novas inscrições.
             </div>
         </div>
+        <script>
+            (function () {
+                var card = document.getElementById('previa-por-fase');
+                var filtros = card.querySelectorAll('[data-filtro]');
+                function aplicar() {
+                    var quer = {};
+                    filtros.forEach(function (f) { quer[f.dataset.filtro] = f.value; });
+                    card.querySelectorAll('tbody tr').forEach(function (tr) {
+                        var serve = (!quer.categoria || tr.dataset.categoria === quer.categoria)
+                            && (!quer.fase || tr.dataset.fase === quer.fase)
+                            && (!quer.dia || tr.dataset.dias.split(' ').indexOf(quer.dia) >= 0);
+                        tr.hidden = !serve;
+                    });
+                }
+                filtros.forEach(function (f) { f.addEventListener('change', aplicar); });
+            })();
+        </script>
     }
 
     @* ── O QUE DÁ PRA GRAVAR ───────────────────────────────────────────────────────────── *@
