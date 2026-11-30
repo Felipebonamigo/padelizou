@@ -26,6 +26,9 @@ public static class ChaveDtn
     public static bool EhDtn(Categoria? categoria) => categoria?.PapelDaChave == Dtn;
     public static bool EhFinalissima(Categoria? categoria) => categoria?.PapelDaChave == Finalissima;
 
+    // DTN e Finalíssima: o fim do quadro é de quem PERDEU (🗣️ Rafael, 29 e 30/11).
+    public static bool QuadroInvertido(Categoria? categoria) => EhDtn(categoria) || EhFinalissima(categoria);
+
     // Quem o quadro destaca no fim da chave: o campeão — ou, na DTN, quem PERDEU a final.
     public static Dupla? QuemFechaAChave(Partida? final, bool invertida)
     {

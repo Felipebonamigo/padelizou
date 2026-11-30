@@ -27,6 +27,15 @@ public class QuemLevaADtnNoQuadroTests
     public void Final_por_acabar_nao_destaca_ninguem() =>
         Assert.Null(ChaveDtn.QuemFechaAChave(Final("AoVivo"), invertida: true));
 
+    // 🗣️ Rafael, 30/11, print da Finalíssima: "só está finalíssima ainda marca o ganhador como
+    // campeão". Na Finalíssima também quem perde é quem disputa o troféu DTN.
+    [Theory]
+    [InlineData(ChaveDtn.Dtn, true)]
+    [InlineData(ChaveDtn.Finalissima, true)]
+    [InlineData(null, false)]
+    public void DTN_e_Finalissima_destacam_quem_perdeu(string? papel, bool invertido) =>
+        Assert.Equal(invertido, ChaveDtn.QuadroInvertido(new Categoria { PapelDaChave = papel }));
+
     [Fact]
     public void O_quadro_usa_a_regra_e_escreve_DTN_na_chave_invertida()
     {
@@ -37,6 +46,6 @@ public class QuemLevaADtnNoQuadroTests
 
         Assert.Contains("ChaveDtn.QuemFechaAChave(jogoFinal, invertida)", quadro);
         Assert.Contains("invertida ? \"Leva o DTN\" : \"Campeão\"", quadro);
-        Assert.Contains("[\"ChaveInvertida\"]", details);
+        Assert.Contains("[\"ChaveInvertida\"] = Padelizou.Services.ChaveDtn.QuadroInvertido(categoria)", details);
     }
 }

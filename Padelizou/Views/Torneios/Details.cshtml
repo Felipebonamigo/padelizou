@@ -7743,7 +7743,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                        categoria e, com id repetido, as fichas do celular pulavam
                                        pro painel escondido da primeira. Ver
                                        FichasDaChaveLevamARodadaCertaTests. *@
-                                    <partial name="_ChaveDoMataMata" view-data='@(new ViewDataDictionary(ViewData) { ["ChaveInvertida"] = categoria.PapelDaChave == Padelizou.Services.ChaveDtn.Dtn })'
+                                    <partial name="_ChaveDoMataMata" view-data='@(new ViewDataDictionary(ViewData) { ["ChaveInvertida"] = Padelizou.Services.ChaveDtn.QuadroInvertido(categoria) })'
                                              model="(Padelizou.Services.QuadroDoMataMata.DaPrevia(rodadasProjetadas), (IReadOnlyDictionary<int, Padelizou.Services.ProximasFasesDaChave.JogoQueVem>?)previstosDoQuadro, new List<Padelizou.Models.Dupla>(), categoria.Id)" />
                                 }
                             }
@@ -7788,7 +7788,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     }
                                 }
 
-                                <partial name="_ChaveDoMataMata" view-data='@(new ViewDataDictionary(ViewData) { ["ChaveInvertida"] = categoria.PapelDaChave == Padelizou.Services.ChaveDtn.Dtn })'
+                                <partial name="_ChaveDoMataMata" view-data='@(new ViewDataDictionary(ViewData) { ["ChaveInvertida"] = Padelizou.Services.ChaveDtn.QuadroInvertido(categoria) })'
                                          model="(quadroDeVerdade, (IReadOnlyDictionary<int, Padelizou.Services.ProximasFasesDaChave.JogoQueVem>?)previstosDaChave, byesDaCategoria, categoria.Id)" />
                             }
                         </div>
