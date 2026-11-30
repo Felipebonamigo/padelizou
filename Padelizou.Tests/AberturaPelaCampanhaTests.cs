@@ -34,6 +34,7 @@ public class AberturaPelaCampanhaTests
         ctx.Jogadores.Add(org);
         var torneio = new Torneio
         {
+            TieBreakNaPenultima = true, // Treta (a folga pela campanha só vale nele)
             Nome = "Treta", Codigo = "TRETA", Status = "Fase de Grupos", ForaDoRanking = true,
             DataInicio = Sabado.AddHours(9), DataFim = Sabado.AddDays(1),
             HoraInicioDoDia = new TimeSpan(9, 0, 0), HoraInicioDiasSeguintes = new TimeSpan(9, 0, 0),

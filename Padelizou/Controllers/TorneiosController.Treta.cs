@@ -45,6 +45,15 @@ namespace Padelizou.Controllers
             return RedirectToAction("Details", new { id });
         }
     
+        // As opções do Treta não gravam em torneio comum (🗣️ Felipe, 30/11). Ver TrocaDoTipoDoTorneio.EhTreta.
+        private async Task<bool> TorneioEhTretaAsync(int? torneioId)
+        {
+            var torneio = await _context.Torneios.AsNoTracking().FirstOrDefaultAsync(t => t.Id == torneioId);
+            if (torneio == null) return false;
+            var categorias = await _context.Categorias.AsNoTracking().Where(c => c.TorneioId == torneioId).ToListAsync();
+            return TrocaDoTipoDoTorneio.EhTreta(torneio, categorias);
+        }
+
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
@@ -53,6 +62,12 @@ namespace Padelizou.Controllers
             var categoria = await _context.Categorias.FirstOrDefaultAsync(c => c.Id == categoriaId);
             if (categoria == null) return NotFound();
             if (!await EhOrganizadorAsync(categoria.TorneioId, ObterJogadorIdLogado() ?? 0)) return Forbid();
+
+            if (!await TorneioEhTretaAsync(categoria.TorneioId))
+            {
+                TempData["Erro"] = "Isso é do torneio Treta — troque o tipo do torneio pra Treta antes.";
+                return RedirectToAction("Details", new { id = categoria.TorneioId });
+            }
 
             // A DTN e a Finalíssima não têm DTN própria.
             if (categoria.PapelDaChave != null)
@@ -116,6 +131,12 @@ namespace Padelizou.Controllers
             var categoria = await _context.Categorias.FirstOrDefaultAsync(c => c.Id == categoriaId && c.TorneioId == id);
             if (categoria == null) return NotFound();
 
+            if (!await TorneioEhTretaAsync(categoria.TorneioId))
+            {
+                TempData["Erro"] = "Isso é do torneio Treta — troque o tipo do torneio pra Treta antes.";
+                return RedirectToAction("Details", new { id = categoria.TorneioId });
+            }
+
             bool mataMataNasceu = await _context.Partidas.AnyAsync(p => p.CategoriaId == categoriaId
                 && !(p.Fase == "Fase de Grupos" || p.Fase.StartsWith("Grupo ")));
             if (mataMataNasceu)
@@ -147,6 +168,12 @@ namespace Padelizou.Controllers
 
             IActionResult Voltar() => RedirectToAction("Details", "Torneios",
                 new { id = categoria.TorneioId }, fragment: $"categoria-{categoria.Id}");
+
+            if (!await TorneioEhTretaAsync(categoria.TorneioId))
+            {
+                TempData["Erro"] = "Isso é do torneio Treta — troque o tipo do torneio pra Treta antes.";
+                return Voltar();
+            }
 
             if (categoria.DeTimes || categoria.PapelDaChave != null || categoria.ChaveDireta)
             {
