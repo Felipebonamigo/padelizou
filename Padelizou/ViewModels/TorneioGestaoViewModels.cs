@@ -228,6 +228,10 @@ public class PlanejamentoDeQuadrasVM
     public int JogosDoTorneio { get; set; }
     public bool JogosJaSorteados { get; set; }
 
+    // EM QUE DIA E HORA CAI CADA FASE DE CADA CATEGORIA, antes do sorteio (Services/PreviaPorFase).
+    // Nula depois do sorteio — aí a grade de verdade está na aba Jogos — e em torneio sem relógio.
+    public List<Padelizou.Services.PreviaPorFase.Linha>? PreviaPorFase { get; set; }
+
     // O total do plano veio da URL, e não do torneio: a tela precisa dizer isso em voz alta,
     // senão o organizador leva pra reunião um número que ele mesmo inventou achando que era o
     // do sistema.

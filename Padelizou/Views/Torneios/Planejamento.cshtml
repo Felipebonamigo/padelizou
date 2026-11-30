@@ -547,6 +547,50 @@
     </div>
 </form>
 
+    @* ── PRÉVIA POR FASE (30/11/2026) ────────────────────────────────────────────────────
+       🗣️ Mila (Er Padel): *"se as oitavas vão ser no sábado à noite ou vai cair domingo de manhã"*.
+       O Dia a dia conta jogos por DIA; aqui é cada FASE de cada categoria, pelo mesmo encaixe
+       do sorteio (Services/PreviaPorFase). Só antes do sorteio: depois, a aba Jogos é a resposta. *@
+    @if (Model.PreviaPorFase is { Count: > 0 } previaPorFase)
+    {
+        <div class="card shadow-sm mb-3" id="previa-por-fase">
+            <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
+                <i class="bi bi-diagram-3"></i> Prévia por fase
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr class="small text-muted">
+                            <th>Categoria</th>
+                            <th>Fase</th>
+                            <th class="text-center">Jogos</th>
+                            <th>De</th>
+                            <th>Até</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var linha in previaPorFase)
+                    {
+                        <tr>
+                            <td class="fw-bold">@linha.Categoria</td>
+                            <td>@linha.Fase</td>
+                            <td class="text-center">@linha.Jogos</td>
+                            <td>@(linha.De?.ToString("ddd dd/MM HH:mm", ptBr) ?? "sem horário")</td>
+                            <td>@(linha.Ate?.ToString("ddd dd/MM HH:mm", ptBr) ?? "")</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <div class="card-footer small text-muted">
+                Pelas duplas inscritas hoje e pelos horários <strong>gravados</strong> do torneio, na mesma
+                ordem do sorteio (todos os grupos, depois cada fase, finais por último). "De" e "Até" são a
+                hora em que o primeiro e o último jogo da fase <strong>começam</strong>. Não enxerga
+                impedimento de horário das duplas nem categoria de times — muda com novas inscrições.
+            </div>
+        </div>
+    }
+
     @* ── O QUE DÁ PRA GRAVAR ───────────────────────────────────────────────────────────── *@
     @if (!Model.SoLeitura)
     {
