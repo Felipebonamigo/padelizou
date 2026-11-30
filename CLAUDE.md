@@ -198,3 +198,8 @@ declare "funciona" sem rodar a suíte.
 Ver `infra/vps/README.md`. Resumo: PR → CI verde → merge no `main` → o `ci.yml` publica um
 release `build-N-sha7` → workflow `Deploy` (GitHub Actions → Deploy → Run workflow) instala
 em `dev` ou `prod` via SSH, com rollback automático se o `/healthz` não responder 200.
+
+**Banco de dev/prod**: não há acesso direto desta sessão. Commite um script em
+`infra/sql/leitura/` ou `infra/sql/escrita/` e dispare o workflow **Banco** (ver
+`infra/sql/README.md`). O repositório é **público**: o log também — nunca puxe CPF, e-mail,
+telefone, senha ou token (a trava recusa). Escrita só do `main`, com cópia do banco antes.
