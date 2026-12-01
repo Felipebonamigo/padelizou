@@ -97,7 +97,7 @@ public class EstatisticasService : IEstatisticasService
     // torneio que conta — as duplas delas são cópias das do módulo (ver Services/ChaveDtn).
     // Quem tem a categoria na mão pergunta por aqui, e não pelo torneio.
     public static bool CategoriaContaNoRanking(Categoria? categoria) =>
-        categoria?.PapelDaChave == null && ContaNoRanking(categoria?.Torneio);
+        categoria?.PapelDaChave == null && categoria?.ForaDoRanking != true && ContaNoRanking(categoria?.Torneio);
 
     // A mesma pergunta quando a consulta trouxe só os CAMPOS, e não o torneio inteiro — é o
     // caso de quem projeta (`.Select`) pra não carregar entidade à toa.
@@ -125,6 +125,7 @@ public class EstatisticasService : IEstatisticasService
              && d.Categoria.Torneio.TimeExclusivoId == null
              && !d.Categoria.Torneio.ForaDoRanking
              && d.Categoria.PapelDaChave == null
+             && !d.Categoria.ForaDoRanking
              && d.Categoria.Torneio.Formato != FormatoDoTorneio.Americano
              && d.Categoria.Torneio.Formato != FormatoDoTorneio.AmericanoDeDuplas;
 
@@ -1334,6 +1335,7 @@ public class EstatisticasService : IEstatisticasService
                 Restrito = d.Categoria.Torneio.Restrito,
                 ForaDoRanking = d.Categoria.Torneio.ForaDoRanking,
                 d.Categoria.PapelDaChave,
+                CategoriaForaDoRanking = d.Categoria.ForaDoRanking,
                 TimeExclusivoId = d.Categoria.Torneio.TimeExclusivoId,
                 Formato = d.Categoria.Torneio.Formato,
                 Status = d.Categoria.Torneio.Status,
@@ -1359,7 +1361,7 @@ public class EstatisticasService : IEstatisticasService
         return new ResumoJogadorVM
         {
             Pontos = participacoes
-                .Where(p => ContaNoRanking(p.Restrito, p.TimeExclusivoId, p.Formato, p.ForaDoRanking) && p.PapelDaChave == null)
+                .Where(p => ContaNoRanking(p.Restrito, p.TimeExclusivoId, p.Formato, p.ForaDoRanking) && p.PapelDaChave == null && !p.CategoriaForaDoRanking)
                 .Sum(p => PontosDoTorneio.Pontos(
                     p.UltimaFase, duplasPorCategoria.GetValueOrDefault(p.CategoriaId), p.Status)),
 
@@ -1452,6 +1454,7 @@ public class EstatisticasService : IEstatisticasService
                      && d.Categoria.Torneio.TimeExclusivoId == null
                      && !d.Categoria.Torneio.ForaDoRanking
                      && d.Categoria.PapelDaChave == null
+                     && !d.Categoria.ForaDoRanking
                      && (d.Jogador1Id == jogadorId || d.Jogador2Id == jogadorId))
             .Select(d => new
             {
@@ -1709,6 +1712,7 @@ public class EstatisticasService : IEstatisticasService
                 Restrito = d.Categoria.Torneio.Restrito,
                 ForaDoRanking = d.Categoria.Torneio.ForaDoRanking,
                 d.Categoria.PapelDaChave,
+                CategoriaForaDoRanking = d.Categoria.ForaDoRanking,
                 TimeExclusivoId = d.Categoria.Torneio.TimeExclusivoId,
                 Formato = d.Categoria.Torneio.Formato,
                 Status = d.Categoria.Torneio.Status,
@@ -1741,7 +1745,7 @@ public class EstatisticasService : IEstatisticasService
             Titulos: participacoes.Count(p => p.UltimaFase == "Campeao"),
             Finais: participacoes.Count(p => p.UltimaFase == "Final"),
             Pontos: participacoes
-                .Where(p => ContaNoRanking(p.Restrito, p.TimeExclusivoId, p.Formato, p.ForaDoRanking) && p.PapelDaChave == null)
+                .Where(p => ContaNoRanking(p.Restrito, p.TimeExclusivoId, p.Formato, p.ForaDoRanking) && p.PapelDaChave == null && !p.CategoriaForaDoRanking)
                 .Sum(p => PontosDoTorneio.Pontos(
                     p.UltimaFase, duplasPorCategoria.GetValueOrDefault(p.CategoriaId), p.Status)),
             MelhorPosicao: melhorPosicao,

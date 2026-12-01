@@ -127,6 +127,19 @@ namespace Padelizou.Controllers
                     // Em que clube a categoria joga — o par do `ClubeId` da quadra logo acima.
                     // Os dois viajam ou nenhum viaja: metade da divisão é pior que nenhuma.
                     ClubeId = c.ClubeId,
+                    // A REGRA PRÓPRIA da categoria (01/12/2026, Models/Categoria) é estrutura.
+                    SetsGruposProprio = c.SetsGruposProprio,
+                    GamesGruposProprio = c.GamesGruposProprio,
+                    PontosTieBreakGruposProprio = c.PontosTieBreakGruposProprio,
+                    SetsMataMataProprio = c.SetsMataMataProprio,
+                    GamesMataMataProprio = c.GamesMataMataProprio,
+                    PontosTieBreakMataMataProprio = c.PontosTieBreakMataMataProprio,
+                    SetsFinalProprio = c.SetsFinalProprio,
+                    GamesFinalProprio = c.GamesFinalProprio,
+                    PontosTieBreakFinalProprio = c.PontosTieBreakFinalProprio,
+                    ForaDoRanking = c.ForaDoRanking,
+                    TodosContraTodos = c.TodosContraTodos,
+                    // HorariosPreferidos NÃO viaja: tem data, e a edição nova nasce sem datas.
                 };
                 _context.Categorias.Add(categoriaNova);
                 categoriaNovaDaAntiga[c.Id] = categoriaNova;
