@@ -1224,6 +1224,8 @@ public partial class RoboDoChaveamento
     // restrição sumiria em silêncio justamente no caminho que agenda as fases seguintes.
     private async Task<ConcentracaoDeJogos.Concentracoes> ConcentracaoAsync(Torneio torneio) =>
         ConcentracaoDeJogos.De(torneio, await _context.Duplas
+            // A CATEGORIA junto: as faixas preferidas dela (Categoria.HorariosPreferidos) moram lá.
+            .Include(d => d.Categoria)
             .Where(d => d.Categoria.TorneioId == torneio.Id)
             .ToListAsync());
 
