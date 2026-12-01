@@ -118,6 +118,9 @@ public static class ConcentracaoDeJogos
         podeJogar.AddRange(dupla.HorariosDoOrganizador
             .Where(h => h.PodeJogar && h.Fim > h.Inicio)
             .Select(h => (h.Inicio, h.Fim)));
+        // E as faixas da CATEGORIA (01/12/2026, Categoria.HorariosPreferidos): *"tentar colocar esses
+        // jogos entre os horários"* vale pra toda dupla dela, pela mesma porta e com a mesma folga.
+        podeJogar.AddRange(HorariosPreferidosDaCategoria.Ler(dupla.Categoria?.HorariosPreferidos));
         if (podeJogar.Count == 0) yield break;
 
         var cursor = inicio.Date - Horizonte;
@@ -203,6 +206,8 @@ public static class ConcentracaoDeJogos
             // O "pode jogar entre" do organizador também diz até onde a grade precisa ir.
             foreach (var h in dupla.HorariosDoOrganizador.Where(h => h.PodeJogar && h.Fim > h.Inicio))
                 if (maisTarde == null || h.Fim > maisTarde) maisTarde = h.Fim;
+            foreach (var (_, fim) in HorariosPreferidosDaCategoria.Ler(dupla.Categoria?.HorariosPreferidos))
+                if (maisTarde == null || fim > maisTarde) maisTarde = fim;
 
             if (dupla.ConcentrarJogosEm is not TurnoDeConcentracao turno
                 || turno == TurnoDeConcentracao.Nenhuma) continue;
