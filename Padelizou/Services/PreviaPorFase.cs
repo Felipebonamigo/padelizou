@@ -70,7 +70,9 @@ public static class PreviaPorFase
 
             // Os tamanhos dos grupos pela MESMA régua da previsão e do sorteio: grupos pedidos
             // pelo organizador (SorteioDosGrupos) ou a de sempre, de 3 com o resto em grupos de 2.
-            var tamanhos = c.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, duplas)
+            var tamanhos = c.TodosContraTodos
+                ? new List<int> { duplas }
+                : c.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, duplas)
                 ? SorteioDosGrupos.EmGrupos(Enumerable.Range(0, duplas).ToList(), pedidos).Select(g => g.Count).ToList()
                 : TamanhosPadrao(duplas);
 
@@ -83,7 +85,7 @@ public static class PreviaPorFase
                         Jogo(c, $"Grupo {(char)('A' + g)}", doGrupo[a], doGrupo[b]);
                 classificados += Math.Min(vagas, tamanhos[g]);
             }
-            MataMata(c, classificados);
+            if (!c.TodosContraTodos) MataMata(c, classificados);
         }
 
         if (jogos.Count == 0) return new List<Linha>();

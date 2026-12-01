@@ -57,6 +57,14 @@ public partial class RoboDoChaveamento
         // Antes de tudo porque os caminhos do Principal abaixo têm cada um o seu `return`.
         await MontarChaveDtnSeOsGruposFecharamAsync(categoria, torneioId, partidasDeGrupo);
 
+        // TODOS CONTRA TODOS (01/12/2026): não há mata-mata — fechado o ÚLTIMO jogo, o 1º da tabela
+        // é o campeão (vitórias → saldo de games → games a favor, a régua de ClassificacaoDeGrupos).
+        if (categoria.TodosContraTodos)
+        {
+            await CoroarTodosContraTodosAsync(categoria, torneioId, partidasDeGrupo);
+            return;
+        }
+
         // ── O AVANÇO PARCIAL DOS GRUPOS (11/09/2026) ─────────────────────────────────────
         // 🗣️ Felipe: *"quando um grupo finalizar os 3 jogos, já coloque eles para a próxima fase
         // conforme a classificação, não precisa necessariamente terminar todos os jogos dos
@@ -443,6 +451,36 @@ public partial class RoboDoChaveamento
     //
     // A regra agora é a do formato: vence quem fez mais games, e só há partida extra se DOIS
     // OU MAIS empatarem na liderança (ver Services/FimDoAmericano).
+    private async Task CoroarTodosContraTodosAsync(Categoria categoria, int? torneioId, List<Partida> partidasDeGrupo)
+    {
+        if (partidasDeGrupo.Count == 0 || partidasDeGrupo.Any(p => p.Status != "Finalizada")) return;
+
+        var duplas = categoria.GruposTorneio.SelectMany(g => g.Duplas).DistinctBy(d => d.Id).ToList();
+        if (duplas.Count == 0) return;
+
+        var pontos = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
+            new List<IReadOnlyList<Dupla>> { duplas }, partidasDeGrupo, _estatisticas.ObterPontosPorJogadorAsync);
+        var campeao = ClassificacaoDeGrupos.Ordenar(duplas, partidasDeGrupo, pontos).First().Dupla;
+
+        // Uma vez só: reprocessar a categoria (jogo reaberto e fechado de novo) troca o carimbo.
+        foreach (var d in duplas.Where(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao && d.Id != campeao.Id))
+            d.UltimaFase = null;
+        campeao.UltimaFase = CampeoesDoTorneio.FaseDeCampeao;
+        await _context.SaveChangesAsync();
+
+        // atalho: sem a campanha do Padelímetro (bônus de campeão) que a final do mata-mata aplica
+        // em EncerramentoDaPartida — a categoria de regra própria nasce fora do ranking (decisão do
+        // Felipe, 01/12/2026). Saída se um dia contar: chamar AplicarCampanhaAsync dali, depois deste.
+        // A mesma régua da final do mata-mata: o torneio só fecha quando não sobra jogo em nenhuma.
+        if (torneioId is int id
+            && !await _context.Partidas.AnyAsync(p => p.TorneioId == id && p.Status != "Finalizada")
+            && await _context.Torneios.FindAsync(id) is { } torneio)
+        {
+            torneio.Status = "Finalizado";
+            await _context.SaveChangesAsync();
+        }
+    }
+
     public async Task MontarFinalDoAmericanoAsync(int categoriaId, int? torneioId)
     {
         if (torneioId == null) return;
@@ -994,7 +1032,8 @@ public partial class RoboDoChaveamento
                 .Select(c => new { Origem = c.CategoriaDeOrigemId!.Value, c.Id })
                 .ToDictionaryAsync(x => x.Origem, x => (int?)x.Id);
 
-            foreach (var categoria in aindaEmGrupos.Where(c => c.GruposTorneio.Count > 0))
+            // Todos contra todos não tem fase nenhuma depois dos grupos pra projetar.
+            foreach (var categoria in aindaEmGrupos.Where(c => c.GruposTorneio.Count > 0 && !c.TodosContraTodos))
             {
                 // ⚠️ O ranking do desempate de grupo, e ele vai TAMBÉM pra view: o
                 // `ClassificadosJaConhecidos.De` é síncrono e a prévia da chave o chama de

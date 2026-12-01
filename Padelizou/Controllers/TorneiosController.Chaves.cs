@@ -225,7 +225,13 @@ namespace Padelizou.Controllers
                 // QUANTOS GRUPOS, quando o organizador disse (Services/SorteioDosGrupos, 27/11/2026):
                 // a mesma régua de faixas, em N grupos. Número que não fecha (menos de 2 duplas
                 // por grupo) cai na regra de sempre em vez de travar o sorteio.
-                if (categoria.QuantidadeGrupos is int quantosGrupos && SorteioDosGrupos.Valido(quantosGrupos, n))
+                // TODOS CONTRA TODOS (01/12/2026, Categoria.TodosContraTodos): um grupo só, com todo
+                // mundo — e o robô não monta mata-mata nenhum depois dele.
+                if (categoria.TodosContraTodos)
+                {
+                    gruposDeDuplas.Add(duplasOrdenadas);
+                }
+                else if (categoria.QuantidadeGrupos is int quantosGrupos && SorteioDosGrupos.Valido(quantosGrupos, n))
                 {
                     gruposDeDuplas.AddRange(SorteioDosGrupos.EmGrupos(duplasOrdenadas, quantosGrupos));
                 }
@@ -867,6 +873,7 @@ namespace Padelizou.Controllers
             {
                 if (categoria.CruzamentoDoMataMata != null) continue;
                 if (categoria.GruposTorneio.Count == 0) continue;
+                if (categoria.TodosContraTodos) continue;   // não tem mata-mata pra congelar
 
                 var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
                 var desenho = CruzamentoDoMataMata.Padrao(
@@ -2587,15 +2594,19 @@ namespace Padelizou.Controllers
                 // fechada que o sorteio deixa de fora. Num cenário com uma sozinha e uma na espera
                 // os dois erros se cancelavam — foi assim que a suíte ficou verde.
                 int daCategoria = categoria.Duplas.Count(d => !ForaDoSorteio.FicaDeFora(d));
-                var (g, jogos) = categoria.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, daCategoria)
-                    ? (pedidos, CategoriaDeTimes.JogosDeGrupo(daCategoria, pedidos))   // o mesmo do sorteio
-                    : PrevisaoDoTorneio.FaseDeGrupos(daCategoria);
+                // Todos contra todos: um grupo de N, N×(N−1)/2 jogos e nenhum mata-mata.
+                var (g, jogos) = categoria.TodosContraTodos
+                    ? (1, daCategoria * (daCategoria - 1) / 2)
+                    : categoria.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, daCategoria)
+                        ? (pedidos, CategoriaDeTimes.JogosDeGrupo(daCategoria, pedidos))   // o mesmo do sorteio
+                        : PrevisaoDoTorneio.FaseDeGrupos(daCategoria);
+                int mataMataDaCategoria = categoria.TodosContraTodos ? 0 : PrevisaoDoTorneio.MataMata(g);
 
                 duplas += daCategoria;
                 grupos += g;
                 jogosDeGrupo += jogos;
-                jogosDeMataMata += PrevisaoDoTorneio.MataMata(g);
-                vagasDeMataMata += PrevisaoDoTorneio.VagasDoMataMata(torneio, PrevisaoDoTorneio.MataMata(g));
+                jogosDeMataMata += mataMataDaCategoria;
+                vagasDeMataMata += PrevisaoDoTorneio.VagasDoMataMata(torneio, mataMataDaCategoria);
             }
 
             int total = jogosDeGrupo + jogosDeMataMata;
