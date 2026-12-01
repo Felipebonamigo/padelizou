@@ -5351,6 +5351,112 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         }
                                     </div>
                                 </div>
+
+                                @* ── REGRA PRÓPRIA DA CATEGORIA (01/12/2026) ─────────────────────────────────
+                                   🗣️ Felipe: "Professor e Aluno" / "Professor e Presidente" — *"como se fosse um
+                                   torneio à parte"*. Recolhida: quase toda categoria segue o torneio, e a linha
+                                   tem que continuar uma linha. Quem grava é TorneiosController.SalvarRegraPropria;
+                                   o que cada campo faz mora em Models/Categoria. *@
+                                @if (!cat.ChaveDireta && cat.PapelDaChave == null)
+                                {
+                                    var regraLigada = cat.TodosContraTodos || cat.ForaDoRanking
+                                        || cat.GamesGruposProprio != null || cat.GamesMataMataProprio != null
+                                        || cat.GamesFinalProprio != null || cat.HorariosPreferidos != null;
+                                    var sorteadaJa = cat.GruposTorneio != null && cat.GruposTorneio.Count > 0;
+                                    var faixasDaCat = Padelizou.Services.HorariosPreferidosDaCategoria.Ler(cat.HorariosPreferidos);
+                                    var diasDoTorneio = Model.DataInicio is DateTime iniCat
+                                        ? Enumerable.Range(0, Math.Max(1, ((Model.DataFim ?? iniCat).Date - iniCat.Date).Days + 1))
+                                            .Select(n => iniCat.Date.AddDays(n)).ToList()
+                                        : new List<DateTime>();
+                                    <details class="pdz-regra-propria mt-2">
+                                        <summary class="small fw-semibold" style="cursor: pointer;">
+                                            <i class="bi bi-sliders"></i> Regra própria@(regraLigada ? " (ligada)" : "")
+                                        </summary>
+                                        <form asp-controller="Torneios" asp-action="SalvarRegraPropria" method="post" class="mt-2 small">
+                                            <input type="hidden" name="categoriaId" value="@cat.Id" />
+
+                                            <div class="d-flex flex-wrap gap-3 mb-2">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="todosContraTodos" value="true"
+                                                           id="tct-@cat.Id" checked="@cat.TodosContraTodos" disabled="@sorteadaJa" />
+                                                    <label class="form-check-label" for="tct-@cat.Id">
+                                                        Todos contra todos <span class="text-muted">(sem mata-mata; campeão = mais vitórias, depois saldo de games)</span>
+                                                    </label>
+                                                </div>
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="foraDoRanking" value="true"
+                                                           id="fdr-@cat.Id" checked="@cat.ForaDoRanking" disabled="@sorteadaJa" />
+                                                    <label class="form-check-label" for="fdr-@cat.Id">Fora do ranking</label>
+                                                </div>
+                                            </div>
+                                            @if (sorteadaJa)
+                                            {
+                                                @* Desabilitado não vai no POST: estes dois mandam o valor atual. *@
+                                                <input type="hidden" name="todosContraTodos" value="@(cat.TodosContraTodos ? "true" : "false")" />
+                                                <input type="hidden" name="foraDoRanking" value="@(cat.ForaDoRanking ? "true" : "false")" />
+                                                <p class="text-muted mb-2"><i class="bi bi-lock-fill"></i> Formato e ranking ficam como estão depois do sorteio.</p>
+                                            }
+
+                                            <p class="fw-semibold mb-1">Pontuação <span class="fw-normal text-muted">(games vazio = segue o torneio)</span></p>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm align-middle mb-2" style="max-width: 460px;">
+                                                    <thead><tr class="text-muted"><th>Fase</th><th>Sets</th><th>Games</th><th>Tie-break até</th></tr></thead>
+                                                    <tbody>
+                                                        <tr>
+                                                            <td>Grupos</td>
+                                                            <td><input type="number" name="setsGrupos" min="1" max="5" value="@cat.SetsGruposProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesGrupos" min="1" max="15" value="@cat.GamesGruposProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbGrupos" min="0" max="15" value="@cat.PontosTieBreakGruposProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>Mata-mata <span class="text-muted">(até a semi)</span></td>
+                                                            <td><input type="number" name="setsMataMata" min="1" max="5" value="@cat.SetsMataMataProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesMataMata" min="1" max="15" value="@cat.GamesMataMataProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbMataMata" min="0" max="15" value="@cat.PontosTieBreakMataMataProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>Final</td>
+                                                            <td><input type="number" name="setsFinal" min="1" max="5" value="@cat.SetsFinalProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesFinal" min="1" max="15" value="@cat.GamesFinalProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbFinal" min="0" max="15" value="@cat.PontosTieBreakFinalProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+
+                                            <p class="fw-semibold mb-1">Tentar colocar os jogos entre os horários
+                                                <span class="fw-normal text-muted">(vale na fase de grupos e cede se a grade apertar)</span></p>
+                                            @if (diasDoTorneio.Count == 0)
+                                            {
+                                                <p class="text-muted">Marque as datas do torneio pra escolher os horários.</p>
+                                            }
+                                            else
+                                            {
+                                                @* As faixas gravadas e mais duas linhas em branco — linha sem as duas horas é ignorada. *@
+                                                var linhasDeFaixa = faixasDaCat.Select(f => ((DateTime?)f.Inicio, (DateTime?)f.Fim))
+                                                    .Concat(Enumerable.Repeat(((DateTime?)null, (DateTime?)null), 2)).ToList();
+                                                foreach (var (faixaIni, faixaFim) in linhasDeFaixa)
+                                                {
+                                                    <div class="d-flex flex-wrap gap-1 align-items-center mb-1">
+                                                        <select name="faixaDia" class="form-select form-select-sm" style="width: auto;" aria-label="Dia">
+                                                            @foreach (var dia in diasDoTorneio)
+                                                            {
+                                                                <option value="@dia.ToString("yyyy-MM-dd")" selected="@(faixaIni?.Date == dia)">@dia.ToString("ddd dd/MM", new System.Globalization.CultureInfo("pt-BR"))</option>
+                                                            }
+                                                        </select>
+                                                        <input type="time" name="faixaDe" value="@(faixaIni?.ToString("HH:mm"))" class="form-control form-control-sm" style="width: 110px;" aria-label="De" />
+                                                        <span class="text-muted">até</span>
+                                                        <input type="time" name="faixaAte" value="@(faixaFim?.ToString("HH:mm"))" class="form-control form-control-sm" style="width: 110px;" aria-label="Até" />
+                                                    </div>
+                                                }
+                                            }
+
+                                            <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3 mt-2">
+                                                <i class="bi bi-check-lg"></i> Salvar regra própria
+                                            </button>
+                                        </form>
+                                    </details>
+                                }
                             </li>
                         }
                     </ul>
@@ -5384,15 +5490,15 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         <p class="small text-muted mb-0">Todas as categorias do catálogo já estão neste torneio.</p>
                     }
 
-                    @* CATEGORIA COM NOME PRÓPRIO (25/11/2026) — só em torneio fora do ranking:
-                       o ranking por categoria agrupa pelo nome. Ver AdicionarCategoriaComNomeProprio. *@
-                    @if (Model.ForaDoRanking)
-                    {
+                    @* CATEGORIA COM NOME PRÓPRIO (25/11/2026). Desde 01/12/2026 também em torneio que
+                       conta: lá ela nasce FORA do ranking (o ranking agrupa pelo nome). Ver
+                       AdicionarCategoriaComNomeProprio. *@
+                    @{
                         <form asp-controller="Torneios" asp-action="AdicionarCategoriaComNomeProprio" method="post"
                               class="d-flex gap-2 flex-wrap align-items-center mt-2">
                             <input type="hidden" name="torneioId" value="@Model.Id" />
                             <input type="text" name="nome" maxlength="50" required class="form-control form-control-sm"
-                                   style="max-width: 260px;" placeholder="Categoria com nome próprio (ex.: Branco)" />
+                                   style="max-width: 260px;" placeholder="@(Model.ForaDoRanking ? "Categoria com nome próprio (ex.: Branco)" : "Nome próprio (ex.: Professor e Aluno) — fora do ranking")" />
                             <input type="number" name="limiteDuplas" min="1" class="form-control form-control-sm"
                                    style="width: 120px;" placeholder="Vagas" title="Limite de duplas (opcional)" />
                             <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3">
