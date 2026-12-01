@@ -209,6 +209,35 @@ public class DuplicarTorneioTests
         Assert.Equal(2, equipe.Count);
     }
 
+    // A CATEGORIA COM REGRA PRÓPRIA (01/12/2026) viaja pra próxima edição: a cópia é campo a campo,
+    // e campo novo esquecido aqui some calado — a "Professor e Aluno" voltaria a valer 9 games.
+    [Fact]
+    public async Task A_regra_propria_da_categoria_vai_junto_pra_proxima_edicao()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, organizador, _) = MontarTorneioCompleto(ctx);
+        categoria.SetsGruposProprio = 1; categoria.GamesGruposProprio = 4; categoria.PontosTieBreakGruposProprio = 7;
+        categoria.SetsMataMataProprio = 1; categoria.GamesMataMataProprio = 6; categoria.PontosTieBreakMataMataProprio = 7;
+        categoria.SetsFinalProprio = 2; categoria.GamesFinalProprio = 6; categoria.PontosTieBreakFinalProprio = 10;
+        categoria.ForaDoRanking = true;
+        categoria.TodosContraTodos = true;
+        // Horário preferido tem DATA, e a edição nova nasce sem datas — não viaja.
+        categoria.HorariosPreferidos = "2026-12-05T20:00/2026-12-05T23:00";
+        ctx.SaveChanges();
+
+        var redirect = Assert.IsType<RedirectToActionResult>(
+            await TestInfra.NovoTorneiosController(ctx, organizador.Id).Duplicar(torneio.Id));
+        var novoId = (int)redirect.RouteValues!["id"]!;
+        var nova = Assert.Single(ctx.Categorias.Where(c => c.TorneioId == novoId));
+
+        Assert.Equal((1, 4, 7), (nova.SetsGruposProprio, nova.GamesGruposProprio, nova.PontosTieBreakGruposProprio));
+        Assert.Equal((1, 6, 7), (nova.SetsMataMataProprio, nova.GamesMataMataProprio, nova.PontosTieBreakMataMataProprio));
+        Assert.Equal((2, 6, 10), (nova.SetsFinalProprio, nova.GamesFinalProprio, nova.PontosTieBreakFinalProprio));
+        Assert.True(nova.ForaDoRanking);
+        Assert.True(nova.TodosContraTodos);
+        Assert.Null(nova.HorariosPreferidos);
+    }
+
     [Fact]
     public async Task So_organizador_DESTE_torneio_duplica()
     {

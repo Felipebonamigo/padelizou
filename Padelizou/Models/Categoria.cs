@@ -182,4 +182,37 @@ public partial class Categoria
     // dupla vencedora escolheu, em consenso, entre os dois perdedores.
     public int? TrofeuDtnJogadorId { get; set; }
     public virtual Jogador? TrofeuDtnJogador { get; set; }
+
+    // ---- CATEGORIA COM REGRA PRÓPRIA (01/12/2026) ----
+    // 🗣️ Felipe: "Professor e Aluno" / "Professor e Presidente" — *"como se fosse um torneio à parte
+    // [...] o número de games e sets será específico para essa categoria"*. Três blocos, como o
+    // torneio: GRUPOS, MATA-MATA (até a semifinal) e FINAL. O GAMES é o interruptor de cada bloco
+    // (o molde de Torneio.GamesSoDaFinal e Partida.GamesDoJogo): nulo = segue o torneio. Quem traduz
+    // é Services/FormatoDaPartida — o único lugar que diz quantos games vale um jogo.
+    public int? SetsGruposProprio { get; set; }
+    public int? GamesGruposProprio { get; set; }
+    public int? PontosTieBreakGruposProprio { get; set; }
+    public int? SetsMataMataProprio { get; set; }
+    public int? GamesMataMataProprio { get; set; }
+    public int? PontosTieBreakMataMataProprio { get; set; }
+    public int? SetsFinalProprio { get; set; }
+    public int? GamesFinalProprio { get; set; }
+    public int? PontosTieBreakFinalProprio { get; set; }
+
+    // A categoria "de zoeira" fora do ranking num torneio que conta. A régua do torneio é
+    // Torneio.ForaDoRanking; esta é a da categoria, lida nos mesmos lugares
+    // (EstatisticasService.CategoriaContaNoRanking e DuplaContaNoRanking).
+    public bool ForaDoRanking { get; set; }
+
+    // TODOS CONTRA TODOS (PR 2 da regra própria): o sorteio monta UM grupo com todas as duplas e
+    // não há mata-mata — campeão é quem tem mais vitórias, e no empate o saldo de games (a régua
+    // de ClassificacaoDeGrupos). Falso = o chaveamento de sempre (grupos e mata-mata).
+    public bool TodosContraTodos { get; set; }
+
+    // 🗣️ Felipe: *"tentar colocar esses jogos entre os horários"* (PR 3). As faixas em que a
+    // categoria PREFERE jogar, como o "pode jogar entre" das duplas: cede no aperto, nunca deixa
+    // jogo sem horário. Texto `yyyy-MM-ddTHH:mm/yyyy-MM-ddTHH:mm;...` na própria categoria pelo
+    // mesmo motivo de Torneio.HorariosPorDia: tabela filha pediria um Include em cada leitura.
+    [System.ComponentModel.DataAnnotations.StringLength(1000)]
+    public string? HorariosPreferidos { get; set; }
 }

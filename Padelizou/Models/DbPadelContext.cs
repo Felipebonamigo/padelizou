@@ -1478,6 +1478,13 @@ public partial class DbPadelContext : DbContext
         });
         modelBuilder.Entity<Dupla>().Navigation(d => d.HorariosDoOrganizador).AutoInclude();
 
+        // O JOGO SEMPRE TRAZ A CATEGORIA (01/12/2026): a categoria pode ter regra própria de games
+        // (Categoria.GamesGruposProprio...), e o FormatoDaPartida.De(torneio, partida) a lê do jogo.
+        // Sem isto, um jogo lido sem Include cairia calado no formato do torneio — a Mesa deixaria
+        // marcar até 9 numa categoria de 4. São ~25 chamadores; um Include esquecido em qualquer um
+        // seria esse defeito. (CategoriaComRegraPropriaTests.Jogo_lido_do_banco_traz_a_categoria_sozinho)
+        modelBuilder.Entity<Partida>().Navigation(p => p.Categoria).AutoInclude();
+
         modelBuilder.Entity<PagamentoManualDoJogador>(entity =>
         {
             entity.HasKey(e => new { e.DuplaId, e.JogadorId });
