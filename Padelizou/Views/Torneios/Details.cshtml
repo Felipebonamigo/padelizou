@@ -7635,7 +7635,16 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     .ToDictionary(g => g.Key, g => g.ToList());
                             }
 
-                            @if (!fasesPresentes.Any())
+                            @if (categoria.TodosContraTodos)
+                            {
+                                @* TODOS CONTRA TODOS (01/12/2026): não há mata-mata pra prever. *@
+                                <div class="alert alert-light border small mb-3">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                    <strong>Todos contra todos</strong> — não tem mata-mata. Campeã é a dupla com mais
+                                    vitórias; no empate, o melhor saldo de games.
+                                </div>
+                            }
+                            else if (!fasesPresentes.Any())
                             {
                                 @* Prévia por COLOCAÇÃO. "Ainda não começou" é verdade e é
                                    inútil: quem está jogando a última rodada do grupo quer
