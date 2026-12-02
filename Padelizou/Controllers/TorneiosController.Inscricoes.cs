@@ -833,10 +833,20 @@ namespace Padelizou.Controllers
             var torneio = await _context.Torneios.FindAsync(torneioId);
             if (torneio == null) return NotFound();
 
+            // DEPOIS DO SORTEIO TAMBÉM (02/12/2026): a grade não é refeita — os jogos DESTA dupla que
+            // caírem no impedimento trocam de horário com outro jogo (Services/TrocaPeloImpedimento).
+            // O limite passa a ser a dupla já ter entrado em quadra.
             bool jaSorteou = await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId);
-            if (AlteracaoDeImpedimento.MotivoParaOrganizadorNaoAlterar(dupla, torneio, jaSorteou, turno) is { } motivo)
+            bool jaEntrouEmQuadra = await _context.Partidas.AnyAsync(p =>
+                (p.Dupla1Id == duplaId || p.Dupla2Id == duplaId) && p.Status != "Agendada");
+            if (AlteracaoDeImpedimento.MotivoParaOrganizadorNaoAlterar(dupla, torneio, jaSorteou: false, turno) is { } motivo)
             {
                 TempData["Erro"] = motivo;
+                return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
+            }
+            if (jaEntrouEmQuadra)
+            {
+                TempData["Erro"] = "Esta dupla já entrou em quadra — o impedimento não muda mais. Se ela não puder jogar, registre W.O. no jogo.";
                 return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
             }
 
@@ -848,7 +858,35 @@ namespace Padelizou.Controllers
 
             var diferenca = AlteracaoDeImpedimento.QuantoMudaOValor(dupla, torneio, turno);
             AlteracaoDeImpedimento.Aplicar(dupla, torneio, turno, meuId, DateTime.Now);
-            await _context.SaveChangesAsync();
+
+            string trocaDaGrade = "";
+            if (jaSorteou)
+            {
+                var duplasDoTorneio = await _context.Duplas
+                    .Include(d => d.HorariosDoOrganizador)
+                    .Where(d => d.Categoria.TorneioId == torneioId)
+                    .ToListAsync();
+                var jogos = await _context.Partidas.Where(p => p.TorneioId == torneioId).ToListAsync();
+                var resultado = TrocaPeloImpedimento.Resolver(jogos, duplaId,
+                    JanelasDeImpedimento.PorDupla(torneio, duplasDoTorneio),
+                    RoboDoChaveamento.OcupantesPorDupla(duplasDoTorneio),
+                    j => DuracaoDaPartida.Tempo(torneio, j.Fase));
+
+                var horariosMudados = AvisoDeHorarioMudado.Capturar(_context, torneioId);
+                await _context.SaveChangesAsync();
+                AnotarHorariosMudados(torneio, horariosMudados);
+
+                if (resultado.Trocas.Count > 0)
+                    trocaDaGrade += " " + string.Join(" ", resultado.Trocas.Select(t =>
+                        $"O jogo {t.Movido.Codigo} foi pra {t.Movido.HorarioPrevisto:dd/MM HH:mm}, trocando com o {t.Par.Codigo} (agora {t.Par.HorarioPrevisto:dd/MM HH:mm})."));
+                if (resultado.SemTroca.Count > 0)
+                    trocaDaGrade += " ⚠️ Não achei troca pra " + string.Join(", ", resultado.SemTroca.Select(j => $"{j.Codigo} ({j.HorarioPrevisto:dd/MM HH:mm})"))
+                        + " — continua dentro do impedimento; ajuste em Trocar horários na aba Jogos.";
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+            }
 
             // Diferente do jogador (que avisa só o PARCEIRO, porque ele mesmo já sabe): aqui
             // foi o organizador quem mexeu por fora, então os DOIS da dupla precisam saber.
@@ -875,6 +913,7 @@ namespace Padelizou.Controllers
                      + (dupla.Pago ? " — já está paga, veja se cabe estorno." : "."),
                 _ => $"Impedimento alterado para \"{AlteracaoDeImpedimento.Rotulo(turno)}\". O valor não muda.",
             };
+            TempData["Sucesso"] += trocaDaGrade;
             return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
         }
 
