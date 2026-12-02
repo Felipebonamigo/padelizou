@@ -2140,9 +2140,11 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                     </form>
                                                 }
 
-                                                @if (semSorteio)
-                                                {
+                                                @* O impedimento vale também depois do sorteio: o servidor troca só os jogos
+                                                   desta dupla com outro jogo (Services/TrocaPeloImpedimento). *@
+                                                @{
                                                     var turnoDaDupla = Padelizou.Services.AlteracaoDeImpedimento.TurnoAtual(dupla);
+                                                }
                                                     <form asp-controller="Torneios" asp-action="AlterarImpedimentoOrganizador" method="post"
                                                           class="d-flex gap-2 align-items-center flex-wrap" data-manter-posicao>
                                                         <input type="hidden" name="duplaId" value="@dupla.Id" />
@@ -2156,8 +2158,14 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                             }
                                                         </select>
                                                         <button type="submit" class="btn btn-sm btn-outline-primary">Salvar</button>
+                                                        @if (!semSorteio)
+                                                        {
+                                                            <small class="text-muted d-block w-100">Com as chaves sorteadas, os jogos desta dupla que caírem no impedimento trocam de horário com outro jogo.</small>
+                                                        }
                                                     </form>
 
+                                                @if (semSorteio)
+                                                {
                                                     <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
                                                           data-confirmar-tom="perigo"
                                                           data-confirmar-titulo="Excluir do torneio?"
@@ -2172,7 +2180,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                 else
                                                 {
                                                     <div class="text-muted">
-                                                        As chaves já foram sorteadas: excluir, mudar de categoria e o impedimento
+                                                        As chaves já foram sorteadas: excluir e mudar de categoria
                                                         ficam travados. Se a dupla não puder jogar, registre W.O. no jogo.
                                                     </div>
                                                 }
