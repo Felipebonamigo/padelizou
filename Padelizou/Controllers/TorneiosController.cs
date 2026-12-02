@@ -904,8 +904,9 @@ namespace Padelizou.Controllers
             ViewBag.OrganizadorPodeInscrever = ehOrganizadorDeVerdade
                 && torneio.Status != "Inscrições Abertas"
                 && !Padelizou.Services.CancelamentoDoTorneio.EstaCancelado(torneio.Status)
-                && torneio.Status != "Finalizado"
-                && !await _context.Partidas.AnyAsync(p => p.TorneioId == id);
+                // Depois do sorteio também (02/12/2026): a inscrição pede a confirmação de refazer a
+                // chave da categoria, e o servidor recusa se um jogo dela já começou.
+                && torneio.Status != "Finalizado";
 
             // Quem enxerga o botão do grupo no WhatsApp: quem está inscrito e quem cuida do
             // torneio. Fica AQUI, e não na view, porque é uma decisão de quem-pode — a view só

@@ -484,7 +484,7 @@ namespace Padelizou.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RemoverDupla(int duplaId)
+        public async Task<IActionResult> RemoverDupla(int duplaId, bool refazerChave = false)
         {
             var dupla = await _context.Duplas.Include(d => d.Categoria).FirstOrDefaultAsync(d => d.Id == duplaId);
             if (dupla == null) return NotFound();
@@ -500,16 +500,44 @@ namespace Padelizou.Controllers
             // encerrar as inscrições os organizadores podem [...] remover duplas"* — e *"a exclusão de dupla é
             // somente antes de começar os jogos"*. Com jogo criado, tirar a dupla deixaria grupo e grade
             // furados: daí pra frente é refazer o chaveamento da categoria, ou W.O. quando o torneio já começou.
-            if (await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId))
+            //
+            // DEPOIS DO SORTEIO (parte 2, 02/12/2026): só com `refazerChave` — o organizador confirmou
+            // o aviso de que a chave da CATEGORIA será sorteada de novo (Services/ChaveDaCategoria).
+            // As outras categorias não mudam.
+            bool jaSorteou = await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId);
+            var chave = new ChaveDaCategoria(_context, _estatisticas);
+            if (jaSorteou)
             {
-                TempData["Erro"] = "As chaves já foram sorteadas — excluir esta dupla agora exige refazer o "
-                    + "chaveamento da categoria. Depois que os jogos começam, quem não puder jogar leva W.O.";
-                return RedirectToAction("Details", new { id = torneioId });
+                if (!refazerChave)
+                {
+                    TempData["Erro"] = "As chaves já foram sorteadas — excluir esta dupla agora exige refazer o "
+                        + "chaveamento da categoria. Depois que os jogos começam, quem não puder jogar leva W.O.";
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                if (await chave.PorQueNaoRefazAsync(dupla.Categoria) is { } motivo)
+                {
+                    TempData["Erro"] = motivo;
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                // Os jogos saem ANTES da dupla: a partida aponta pra ela.
+                await chave.LimparAsync(dupla.Categoria);
             }
 
+            int categoriaId = dupla.CategoriaId;
             await TirarDuplaDoTorneioAsync(dupla, torneio,
                 $"O organizador removeu sua inscrição em {torneio.Nome}. Se foi engano, fale com ele.",
                 MotivoDaSaida.RemovidoPeloOrganizador, jogadorId);
+
+            if (jaSorteou)
+            {
+                if (await chave.SortearDeNovoAsync(torneioId, categoriaId) is { } erro)
+                {
+                    TempData["Erro"] = $"Inscrito removido, mas a chave não foi sorteada de novo: {erro}";
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                TempData["Sucesso"] = "Inscrito removido e a chave da categoria foi sorteada de novo. Confira os grupos e os horários.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
 
             TempData["Sucesso"] = "Inscrito removido do torneio.";
             return RedirectToAction("Details", new { id = torneioId });
