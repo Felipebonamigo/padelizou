@@ -267,4 +267,34 @@ public class GradeNuncaPassaDoFimDoTorneioTests
             "Padelizou", "Views", "Torneios", "Planejamento.cshtml"));
         Assert.Contains("else if (Model.JogosSemHorario > 0)", tela);
     }
+
+    // A ABA DO TORNEIO DIZIA "CABE" COM A TELA CHEIA DIZENDO "NÃO CABE" (02/12/2026).
+    // 🗣️ Felipe, com os dois prints da 3ª Etapa EPT: *"e aqui cada lugar fala uma coisa"* — a aba
+    // "Planejamento de quadras" somava vagas (90 pra 88: "Cabe — termina domingo 19:40") e o
+    // planejador, olhando a grade, dizia "Não cabe: 3 jogos ficaram sem horário". A aba tem que
+    // fazer a MESMA pergunta à grade.
+    [Fact]
+    public async Task Depois_do_sorteio_a_aba_do_torneio_diz_o_mesmo_nao_cabe_do_planejador()
+    {
+        var (ctx, torneio, org) = await TorneioAsync(9, Quinta.AddDays(1), "2026-11-13=18:00-18:00");
+        torneio.HorariosPorDia = "2026-11-13=18:00-18:10";
+        torneio.QuantidadeQuadras = 2;
+        ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Quadra B" });
+        await ctx.SaveChangesAsync();
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+
+        var planejador = (Padelizou.ViewModels.PlanejamentoDeQuadrasVM)Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(
+            await TestInfra.NovoTorneiosController(ctx, org.Id).Planejamento(torneio.Id)).Model!;
+        Assert.True(planejador.JogosSemHorario > 0);
+
+        var aba = TestInfra.NovoTorneiosController(ctx, org.Id);
+        await aba.Details(torneio.Id, null, null);
+        Assert.Equal(planejador.JogosSemHorario, (int?)aba.ViewBag.PlanejamentoSemHorario);
+
+        var tela = TestInfra.SemComentarios(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..",
+            "Padelizou", "Views", "Torneios", "Details.cshtml")));
+        int cabe = tela.IndexOf("Cabe — o último jogo termina", StringComparison.Ordinal);
+        Assert.True(cabe > 0);
+        Assert.Contains("PlanejamentoSemHorario", tela[Math.Max(0, cabe - 1500)..cabe]);
+    }
 }
