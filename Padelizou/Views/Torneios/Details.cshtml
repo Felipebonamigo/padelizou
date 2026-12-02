@@ -7141,6 +7141,15 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         de quadra, ou passar a <strong>@plano.QuadrasNecessarias quadras</strong>.
                     </div>
                 }
+                else if (ViewBag.PlanejamentoSemHorario is int semHorarioNaGrade && semHorarioNaGrade > 0)
+                {
+                    <div class="alert alert-danger py-2 px-3 mt-3">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <strong>Não cabe: @semHorarioNaGrade @(semHorarioNaGrade == 1 ? "jogo ficou" : "jogos ficaram") sem horário na grade.</strong>
+                        Somando as vagas parece caber, mas as eliminatórias esperam a rodada anterior acabar.
+                        Abra o planejador pra ajustar.
+                    </div>
+                }
                 else if (plano.UltimoJogoTermina != null)
                 {
                     <div class="alert alert-success py-2 px-3 mt-3">

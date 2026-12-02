@@ -984,6 +984,14 @@ namespace Padelizou.Controllers
                 // esta página é a mais pesada do site e um planejador existe pra ser girado.
                 ViewBag.PlanejamentoResumo = await ResumoDoPlanejamentoAsync(torneio);
 
+                // A MESMA pergunta que o planejador faz à grade depois do sorteio — senão a aba diz
+                // "Cabe" (soma de vagas) com a tela cheia dizendo "Não cabe" (🗣️ Felipe, 02/12/2026:
+                // "cada lugar fala uma coisa"). Mesmas condições de TorneiosController.Planejamento.
+                var (_, sorteadosNaAba) = await JogosDoTorneioAsync(torneio);
+                ViewBag.PlanejamentoSemHorario = sorteadosNaAba && !torneio.SemHorarioPrevisto
+                    ? await JogosSemHorarioNaGradeAsync(id)
+                    : 0;
+
                 // Quantas camisetas de cada tamanho (o que vai pro fornecedor). Só com o brinde ligado.
                 if (torneio.OfereceCamiseta)
                     ViewBag.ResumoDeCamisetas = await CamisetaDeBrinde.ResumoAsync(_context, id);
