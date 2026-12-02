@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Padelizou.Models;
 using Padelizou.Services;
 using static Padelizou.Services.ProximasFasesDaChave;
@@ -124,5 +125,52 @@ public class FinalDepoisDosGruposTests
         var achado = Assert.Single(achados, a => a.Regra == AuditoriaDaGrade.FaseForaDeOrdem);
         Assert.Contains("Final", achado.Descricao);
         Assert.Contains("06/12 às 08:50", achado.Descricao);
+    }
+
+    // ⚠️ E QUANDO A ORDEM ENTRE CATEGORIAS CEDE (11/11/2026), A FINAL NÃO CEDE JUNTO.
+    // 🗣️ Felipe, refeito o sorteio do torneio 32: *"continuou igual"* — a Final da 4ª às 21h20 de
+    // sábado e jogos de grupo no domingo de manhã. Com a ordem inteira, nove jogos de grupo no
+    // domingo seguravam TODO o mata-mata e não cabia até 18h50; a prévia então refazia SEM barreira
+    // nenhuma entre categorias, e a final voltava pro sábado. Cede a ordem das outras fases; a
+    // final continua depois do último jogo de grupo. Mesmo cenário do teste de 11/11
+    // (GradeNuncaPassaDoFimDoTorneioTests.Mata_mata_de_quem_acabou_os_grupos_nao_espera...).
+    [Fact]
+    public async Task Quando_a_ordem_entre_categorias_cede_a_final_continua_depois_do_ultimo_grupo()
+    {
+        var sabado = new DateTime(2026, 11, 14);
+        var ctx = TestInfra.NovoContexto();
+        var (torneio, _, org) = TestInfra.MontarTorneio(ctx, 6);
+        torneio.DataInicio = sabado;
+        torneio.DataFim = sabado.AddDays(1);
+        torneio.HoraInicioDoDia = new TimeSpan(10, 0, 0);
+        torneio.HoraInicioDiasSeguintes = new TimeSpan(10, 0, 0);
+        torneio.HoraFimDoDia = new TimeSpan(21, 0, 0);
+        torneio.HorariosPorDia = $"{sabado.AddDays(1):yyyy-MM-dd}=10:00-11:40";
+        torneio.QuantidadeQuadras = 1;
+        torneio.TempoPrevistoPartidaMinutos = 50;
+        ctx.Quadras.Add(new Quadra { TorneioId = torneio.Id, Nome = "Quadra A" });
+        var outra = new Categoria { Nome = "Outra", Codigo = "OUT", Torneio = torneio };
+        ctx.Categorias.Add(outra);
+        for (int i = 0; i < 3; i++)
+        {
+            var j1 = TestInfra.NovoJogador(700 + i * 2); var j2 = TestInfra.NovoJogador(701 + i * 2);
+            ctx.Jogadores.AddRange(j1, j2);
+            ctx.Duplas.Add(new Dupla { Categoria = outra, Jogador1 = j1, Jogador2 = j2,
+                ImpedimentoSabadoManha = i == 0, ImpedimentoSabadoTarde = i == 0 });
+        }
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(torneio.Id, avisarJogadores: false);
+
+        var ultimoGrupo = ctx.Partidas.AsNoTracking()
+            .Where(p => p.TorneioId == torneio.Id && p.HorarioPrevisto != null).AsEnumerable()
+            .Where(p => FasesTorneio.EhFaseDeGrupos(p.Fase)).Max(p => p.HorarioPrevisto!.Value);
+        var finais = ctx.ReservasDeHorario.AsNoTracking()
+            .Where(r => r.Categoria.TorneioId == torneio.Id && r.Fase == "Final").ToList();
+
+        Assert.NotEmpty(finais);
+        Assert.All(finais, f => Assert.True(f.Horario > ultimoGrupo,
+            $"Final prometida pra {f.Horario:ddd dd/MM HH:mm}, antes do jogo de grupo de {ultimoGrupo:ddd dd/MM HH:mm}"));
     }
 }

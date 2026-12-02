@@ -688,8 +688,17 @@ public static class ProximasFasesDaChave
             // ⚠️ SEM `+ duração`: é o horário do último jogo do posto anterior, e não a rodada
             // seguinte a ele — no minuto em que aquele jogo roda ainda sobra quadra. Mesma escolha
             // de LevasDaGrade, e pelo mesmo pedido: *"a menos que fique horario vazio"*.
-            if (ordemEntreCategorias
-                && horario is DateTime abre && fimDoPostoAnterior is DateTime barreira && barreira > abre)
+            //
+            // ⚠️ SEM A ORDEM ENTRE CATEGORIAS (o plano B de 11/11), A FINAL AINDA ESPERA O ÚLTIMO JOGO
+            // DE GRUPO (02/12/2026): *"a final nunca pode ser antes de jogo de grupo"*. Cede a ordem
+            // das outras fases, não esta.
+            var barreiraDaVez = ordemEntreCategorias
+                ? fimDoPostoAnterior
+                : posto == OrdemDasFases.PostoDaFinal
+                    && OrdemDasFases.UltimoJogoDeGrupo(reaisPorPosto.Concat(emitidos)) is DateTime ultimoGrupo
+                        ? Seguinte(ultimoGrupo)
+                        : null;
+            if (horario is DateTime abre && barreiraDaVez is DateTime barreira && barreira > abre)
                 horario = barreira;
 
             // O jogo mais tarde da rodada, reservado ou não: é dele que a rodada seguinte abre.

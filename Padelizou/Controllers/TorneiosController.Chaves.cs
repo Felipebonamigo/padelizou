@@ -155,6 +155,9 @@ namespace Padelizou.Controllers
             foreach (var modulo in torneio.Categorias.Where(c => c.DuplasNoDtnPorGrupo > 0 && c.PapelDaChave == null).ToList())
                 await ChaveDtn.GarantirCategoriaAsync(_context, modulo);
 
+            // ── O MATA-MATA NÃO CABE? O JOGO DE GRUPO SOBE (02/12/2026, Services/SubidaDosGrupos) ──
+            await SubirGruposSeFaltarHorarioAsync(torneio, sedesDoTorneio);
+
             // ── E DEPOIS, PELA GRADE DE VERDADE ────────────────────────────────────────────
             // A conta de vagas não enxerga que a final espera a semifinal, nem a dupla presa a um
             // turno. Se a grade sorteada (jogos + prévia do mata-mata) deixou jogo sem hora, a mesma
@@ -168,6 +171,27 @@ namespace Padelizou.Controllers
             }
 
             return ParaAsChaves(torneio.Id);
+        }
+
+        // 🗣️ *"nao pode ficar jogo sem horario"*: se a grade (jogos + prévia) deixou jogo sem hora, o
+        // jogo de grupo do último dia sobe pra uma vaga livre de um dia antes — dentro do impedimento,
+        // se não houver outra. Grava se melhorou; senão, desfaz.
+        private async Task SubirGruposSeFaltarHorarioAsync(Torneio torneio, SedesDoTorneio sedes)
+        {
+            if (!PrecisaDeHorario(torneio)) return;
+            var partidas = await _context.Partidas.Where(p => p.TorneioId == torneio.Id).ToListAsync();
+
+            async Task<int> SemHorario()
+            {
+                var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
+                return partidas.Count(p => p.Status == "Agendada" && p.HorarioPrevisto == null)
+                    + projecao.Jogos.Count(j => j.Horario == null);
+            }
+
+            var subidos = await SubidaDosGrupos.SubirAsync(torneio, partidas,
+                OcupantesPorDupla(torneio), await QuadrasDoTorneioAsync(torneio.Id),
+                JanelasDeImpedimento.PorDupla(torneio), sedes, SemHorario);
+            if (subidos > 0) await _context.SaveChangesAsync();
         }
 
         // A pergunta "cabe?" só faz sentido com prazo (`DataFim`) e com horário de verdade: no "por
@@ -1245,6 +1269,7 @@ namespace Padelizou.Controllers
             // Depois do SaveChanges de propósito: a promessa sai da grade JÁ remarcada, não da
             // que estava no ar um instante atrás.
             await _context.SaveChangesAsync();
+            await SubirGruposSeFaltarHorarioAsync(torneio, await SedesAsync(torneio.Id));
             await GravarAGradePrevistaAsync(torneio);
             await _context.SaveChangesAsync();
 
