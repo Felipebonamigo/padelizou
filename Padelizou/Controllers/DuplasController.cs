@@ -267,7 +267,14 @@ namespace Padelizou.Controllers
             }
 
             var torneio = await _context.Torneios.FindAsync(torneioId);
-            if (torneio == null || torneio.Status != "Inscrições Abertas")
+            // O ORGANIZADOR inscreve também com as inscrições encerradas, até o sorteio (02/12/2026, 🗣️
+            // Felipe: *"depois que encerrar as inscrições os organizadores podem [...] adicionar duplas"*).
+            // Cancelado e finalizado continuam fechados pra todo mundo.
+            bool organizadorAntesDoSorteio = torneio != null
+                && !CancelamentoDoTorneio.EstaCancelado(torneio.Status) && torneio.Status != "Finalizado"
+                && !await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId)
+                && await UsuarioEhOrganizadorAsync(torneioId);
+            if (torneio == null || (torneio.Status != "Inscrições Abertas" && !organizadorAntesDoSorteio))
             {
                 TempData["Erro"] = "As inscrições deste torneio não estão mais abertas.";
                 return RedirectToAction("Details", "Torneios", new { id = torneioId });

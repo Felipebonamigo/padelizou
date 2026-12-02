@@ -108,7 +108,9 @@ public class ImpedimentoNaTelaTests
         // existirem em algum canto do arquivo, a quarta tela nasce copiando dali.
         var fonte = Fonte();
 
-        Assert.Equal(3, Regex.Matches(fonte, @"TurnosDoTorneio\.Oferecidos\(").Count);
+        // 4 desde 02/12/2026: o "Alterar/excluir esta dupla" do card de Inscritos é a quarta
+        // tela, e lê a mesma lista.
+        Assert.Equal(4, Regex.Matches(fonte, @"TurnosDoTorneio\.Oferecidos\(").Count);
         Assert.Contains("TurnosDoTorneio.OferecidosParaConcentrar(", fonte);
 
         Assert.DoesNotMatch(new Regex(@"<option value=""@Padelizou\.Services\.TurnoDoImpedimento\."),
