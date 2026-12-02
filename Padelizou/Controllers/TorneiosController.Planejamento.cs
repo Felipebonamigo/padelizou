@@ -107,6 +107,8 @@ namespace Padelizou.Controllers
                 ? await JogosSemHorarioNaGradeAsync(id)
                 : 0;
 
+            var novaQuadra = PlanejamentoDeQuadras.SugerirProximaQuadra(quadrasReais);
+
             return View(new PlanejamentoDeQuadrasVM
             {
                 Torneio = torneio,
@@ -117,9 +119,10 @@ namespace Padelizou.Controllers
                 // 🗣️ Mila (Er): "as oitavas da 4ª vão ser sábado à noite ou domingo de manhã?" —
                 // pelo MESMO encaixe do sorteio, com os horários gravados do torneio.
                 PreviaPorFase = !sorteados && torneio.Formato == FormatoDoTorneio.Padrao && !torneio.SemHorarioPrevisto
-                    ? PreviaPorFase.Montar(torneio, quadrasReais.Count > 0
+                    ? PreviaPorFase.Montar(TorneioDaSimulacao(torneio, botoes), quadrasReais.Count > 0
                         ? quadrasReais.Select(q => q.Nome).ToList()
-                        : Enumerable.Range(1, Math.Max(1, torneio.QuantidadeQuadras)).Select(i => $"Quadra {i}").ToList())
+                        : Enumerable.Range(1, Math.Max(1, torneio.QuantidadeQuadras)).Select(i => $"Quadra {i}").ToList(),
+                        await SedesAsync(id))
                     : null,
                 Simulando = simulando,
                 SoLeitura = !await EhOrganizadorAsync(id, jogadorId),
@@ -138,6 +141,19 @@ namespace Padelizou.Controllers
                 Limites = botoes.Limites,
                 Aberturas = botoes.Aberturas,
                 Quadras = quadrasReais,
+                // O "Rende" de cada quadra pela MESMA conta do plano (02/12/2026: era a janela corrida,
+                // noite inclusive — 60 jogos onde cabem 41).
+                // Por DIA ("7 · 19 · 15"); o total é a soma. Toda quadra, com janela ou sem.
+                RendePorDiaDaQuadra = quadrasReais.ToDictionary(q => q.Id, q => RendeNoPlano(q)),
+                RendeDaNovaQuadra = RendeNoPlano(new Quadra
+                {
+                    DisponivelDe = novaQuadra.De ?? JanelaDoTorneioInteiro(torneio).De,
+                    DisponivelAte = novaQuadra.Ate ?? JanelaDoTorneioInteiro(torneio).Ate,
+                }).Sum(),
+                // A terceira saída do "Faltam": as quadras que fecham cedo no último dia, até quando.
+                EstenderUltimoDia = PlanejamentoDeQuadras.EstenderUltimoDia(plano, quadrasReais, botoes.Duracao),
+                // A query da tela, pra salvar/remover quadra voltar pra MESMA simulação.
+                QueryDaSimulacao = Request?.QueryString.Value ?? "",
                 Clubes = await _context.Clubes.ParaEscolher().ToListAsync(),
                 NomeDoClubeDoTorneio = await _context.Clubes
                     .Where(c => c.Id == torneio.ClubeId).Select(c => c.Nome).FirstOrDefaultAsync()
@@ -145,8 +161,16 @@ namespace Padelizou.Controllers
                 MaximoDeQuadras = MaximoDeQuadrasDoTorneio,
                 AberturaDoTorneio = JanelaDoTorneioInteiro(torneio).De,
                 FechamentoDoTorneio = JanelaDoTorneioInteiro(torneio).Ate,
-                NovaQuadra = PlanejamentoDeQuadras.SugerirProximaQuadra(quadrasReais),
+                NovaQuadra = novaQuadra,
             });
+
+            // O "Rende" de uma quadra pela MESMA conta do plano (02/12/2026: era a janela corrida,
+            // noite inclusive — 60 jogos onde cabem 41).
+            List<int> RendeNoPlano(Quadra q) => PlanejamentoDeQuadras.VagasDaQuadraPorDia(
+                botoes.DataInicio.Add(botoes.Abre), botoes.AbreSeguintes, botoes.Fecha, q, botoes.Duracao,
+                botoes.Ate ?? (q.DisponivelAte ?? JanelaDoTorneioInteiro(torneio).Ate).Date,
+                PlanejamentoDeQuadras.LerLimites(botoes.Limites),
+                PlanejamentoDeQuadras.LerLimites(botoes.Aberturas));
         }
 
         // ── A TABELA DE QUADRAS (09/09/2026) ─────────────────────────────────────────────
@@ -177,7 +201,7 @@ namespace Padelizou.Controllers
         [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> SalvarQuadraDoPlanejamento(
-            int id, int? quadraId, string? nome, int? clubeId, DateTime? de, DateTime? ate)
+            int id, int? quadraId, string? nome, int? clubeId, DateTime? de, DateTime? ate, string? voltar = null)
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
@@ -266,13 +290,13 @@ namespace Padelizou.Controllers
                 ? $"Quadra \"{nomeLimpo}\" adicionada — o torneio agora tem {quadras.Count}."
                 : $"Quadra \"{nomeLimpo}\" atualizada.";
 
-            return RedirectToAction(nameof(Planejamento), new { id });
+            return VoltarAoPlanejamento(id, voltar);
         }
 
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RemoverQuadraDoPlanejamento(int id, int quadraId)
+        public async Task<IActionResult> RemoverQuadraDoPlanejamento(int id, int quadraId, string? voltar = null)
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
@@ -302,7 +326,70 @@ namespace Padelizou.Controllers
             await _context.SaveChangesAsync();
 
             TempData["Sucesso"] = $"Quadra \"{alvo.Nome}\" removida — o torneio agora tem {quadras.Count - 1}.";
-            return RedirectToAction(nameof(Planejamento), new { id });
+            return VoltarAoPlanejamento(id, voltar);
+        }
+
+        // DE VOLTA PRA MESMA SIMULAÇÃO (02/12/2026). 🗣️ Felipe: *"ela não se comunica entre os
+        // componentes"* — salvar uma quadra jogava fora o que estava girado (outra duração, outro
+        // domingo). O formulário da quadra manda a query da tela (`voltar`) e a volta é pra ela.
+        // ⚠️ Só uma QUERY desta mesma página: começa com "?" e não carrega quebra de linha — nada que
+        // vire endereço de fora (o destino é sempre Planejamento/{id}).
+        private IActionResult VoltarAoPlanejamento(int id, string? voltar)
+        {
+            if (string.IsNullOrEmpty(voltar) || !voltar.StartsWith('?') || voltar.IndexOfAny(new[] { '\r', '\n', '#' }) >= 0
+                || Url.Action(nameof(Planejamento), new { id }) is not { } pagina)
+                return RedirectToAction(nameof(Planejamento), new { id });
+            return Redirect(pagina + voltar);
+        }
+
+        // A FAIXA DE CADA DIA, do jeito que a tela manda (`yyyy-MM-dd=HH:mm;...`) pro jeito que o
+        // torneio grava (Torneio.HorariosPorDia). Usada pelo Aplicar E pela Prévia por fase, que
+        // segue a simulação (02/12/2026) — duas cópias dariam duas grades diferentes na mesma tela.
+        // Só vira faixa própria o dia que DIFERE do padrão: um dia que veio igual não é gravado,
+        // senão mudar o padrão depois não o alcançaria.
+        private static (string? Texto, string? Erro) FaixasPorDia(DateTime primeiroDia, TimeSpan abre,
+            TimeSpan abreSeguintes, TimeSpan fecha, string? aberturas, string? limites)
+        {
+            var abrePorDia = PlanejamentoDeQuadras.LerLimites(aberturas);
+            var fechaPorDia = PlanejamentoDeQuadras.LerLimites(limites);
+            var faixas = new Dictionary<DateTime, HorarioDoDia.Faixa>();
+
+            foreach (var dia in abrePorDia.Keys.Union(fechaPorDia.Keys).OrderBy(d => d))
+            {
+                var padraoAbre = dia == primeiroDia ? abre : abreSeguintes;
+                var abreDia = abrePorDia.TryGetValue(dia, out var a) ? a : padraoAbre;
+                var fechaDia = fechaPorDia.TryGetValue(dia, out var f) ? f : fecha;
+
+                // ⚠️ FRONTEIRA DE CONFIANÇA, a mesma da hora limite geral do Aplicar.
+                if (fechaDia <= abreDia)
+                    return (null, $"{dia:dd/MM}: o último jogo precisa começar depois da abertura do dia ({abreDia:hh\\:mm}).");
+
+                if (abreDia != padraoAbre || fechaDia != fecha)
+                    faixas[dia] = new HorarioDoDia.Faixa(abreDia, fechaDia);
+            }
+
+            return (HorarioDoDia.Escrever(faixas), null);
+        }
+
+        // O TORNEIO COMO A TELA ESTÁ SIMULANDO (02/12/2026): uma CÓPIA solta, fora do EF, com os
+        // horários dos campos — pra Prévia por fase contar a mesma grade que o Dia a dia mostra.
+        // ⚠️ Cópia, e não o próprio torneio com os campos trocados: o rastreador gravaria a
+        // simulação no primeiro SaveChanges da requisição.
+        private Torneio TorneioDaSimulacao(Torneio torneio, BotoesDoPlanejamento b)
+        {
+            var simulado = (Torneio)_context.Entry(torneio).CurrentValues.ToObject();
+            simulado.DataInicio = b.DataInicio.Date.Add(b.Abre);
+            simulado.HoraInicioDoDia = b.Abre;
+            simulado.HoraInicioDiasSeguintes = b.AbreSeguintes;
+            simulado.HoraFimDoDia = b.Fecha;
+            simulado.TempoPrevistoPartidaMinutos = b.Duracao;
+            simulado.DataFim = b.Ate;
+            // Dia com faixa inválida (fecha antes de abrir) fica sem faixa — a simulação aceita, o
+            // Aplicar é que recusa.
+            simulado.HorariosPorDia = FaixasPorDia(b.DataInicio.Date, b.Abre, b.AbreSeguintes, b.Fecha,
+                b.Aberturas, b.Limites).Texto;
+            foreach (var categoria in torneio.Categorias) simulado.Categorias.Add(categoria);
+            return simulado;
         }
 
         private IActionResult Recusar(int id, string motivo)
@@ -364,7 +451,8 @@ namespace Padelizou.Controllers
             // `porDia` = a tela mandou a tabela (mesmo sem nenhum dia próprio, o que LIMPA as
             // faixas); sem ele e sem os textos — aba aberta antes deste deploy — as faixas FICAM.
             string? aberturas = null, string? limites = null, bool? porDia = null,
-            Dictionary<string, string>? abertura = null, Dictionary<string, string>? limite = null)
+            Dictionary<string, string>? abertura = null, Dictionary<string, string>? limite = null,
+            DateTime? ate = null)
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
@@ -390,6 +478,15 @@ namespace Padelizou.Controllers
                 return RedirectToAction(nameof(Planejamento), new { id });
             }
 
+            // O ÚLTIMO DIA (02/12/2026, 🗣️ Felipe: *"pode gravar a data final junto"*). Antes do
+            // primeiro dia é erro de digitação — e gravar faria o torneio acabar antes de começar.
+            var primeiroDiaDoTorneio = (dataInicio ?? torneio.DataInicio)?.Date;
+            if (ate is DateTime ultimoDia && primeiroDiaDoTorneio is DateTime primeiro && ultimoDia.Date < primeiro)
+            {
+                TempData["Erro"] = $"O último dia ({ultimoDia:dd/MM}) não pode ser antes do primeiro ({primeiro:dd/MM}).";
+                return RedirectToAction(nameof(Planejamento), new { id });
+            }
+
             // ── A FAIXA DE CADA DIA ─────────────────────────────────────────────────────────
             // Só vira faixa própria o dia que DIFERE do padrão: um dia que veio igual não é
             // gravado, senão mudar o padrão depois não o alcançaria.
@@ -409,33 +506,18 @@ namespace Padelizou.Controllers
             string? horariosPorDia = torneio.HorariosPorDia;
             if (aberturas != null || limites != null || porDia == true)
             {
-                var primeiroDia = (dataInicio ?? torneio.DataInicio ?? DateTime.Today).Date;
-                var abrePorDia = PlanejamentoDeQuadras.LerLimites(aberturas);
-                var fechaPorDia = PlanejamentoDeQuadras.LerLimites(limites);
-                var faixas = new Dictionary<DateTime, HorarioDoDia.Faixa>();
-
-                foreach (var dia in abrePorDia.Keys.Union(fechaPorDia.Keys).OrderBy(d => d))
+                var (texto, erro) = FaixasPorDia((dataInicio ?? torneio.DataInicio ?? DateTime.Today).Date,
+                    abre, abreSeguintes, fecha, aberturas, limites);
+                if (erro != null)
                 {
-                    var padraoAbre = dia == primeiroDia ? abre : abreSeguintes;
-                    var abreDia = abrePorDia.TryGetValue(dia, out var a) ? a : padraoAbre;
-                    var fechaDia = fechaPorDia.TryGetValue(dia, out var f) ? f : fecha;
-
-                    // ⚠️ FRONTEIRA DE CONFIANÇA, a mesma da hora limite geral logo acima.
-                    if (fechaDia <= abreDia)
-                    {
-                        TempData["Erro"] = $"{dia:dd/MM}: o último jogo precisa começar depois da abertura do dia "
-                            + $"({abreDia:hh\\:mm}).";
-                        return RedirectToAction(nameof(Planejamento), new { id });
-                    }
-
-                    if (abreDia != padraoAbre || fechaDia != fecha)
-                        faixas[dia] = new HorarioDoDia.Faixa(abreDia, fechaDia);
+                    TempData["Erro"] = erro;
+                    return RedirectToAction(nameof(Planejamento), new { id });
                 }
-
-                horariosPorDia = HorarioDoDia.Escrever(faixas);
+                horariosPorDia = texto;
             }
 
             if (dataInicio != null) torneio.DataInicio = dataInicio.Value.Date;
+            if (ate is DateTime novoUltimoDia) torneio.DataFim = novoUltimoDia.Date;
             torneio.HorariosPorDia = horariosPorDia;
             torneio.HoraInicioDoDia = abre;
             torneio.HoraInicioDiasSeguintes = abreSeguintes;

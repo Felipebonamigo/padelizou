@@ -23,7 +23,7 @@ public static class PreviaPorFase
 
     public sealed record Linha(string Categoria, string Fase, int Jogos, DateTime? De, DateTime? Ate);
 
-    public static List<Linha> Montar(Torneio torneio, IReadOnlyList<string> quadras)
+    public static List<Linha> Montar(Torneio torneio, IReadOnlyList<string> quadras, SedesDoTorneio? sedes = null)
     {
         var jogos = new List<Partida>();
         var ocupantes = new Dictionary<int, int[]>();
@@ -95,7 +95,9 @@ public static class PreviaPorFase
         var nomes = torneio.Categorias.ToDictionary(c => c.Id, c => c.Nome);
 
         LevasDaGrade.Encaixar(torneio, jogos, torneio.AberturaDaGrade, Array.Empty<Partida>(),
-            new LevasDaGrade.Restricoes(ocupantes, quadras));
+            // As SEDES vão junto (02/12/2026): sem elas a prévia abria as quadras o dia inteiro e
+            // encaixava jogo no domingo depois das 19h40, com o "Faltam 4 jogos" logo acima.
+            new LevasDaGrade.Restricoes(ocupantes, quadras, Sedes: sedes));
 
         return jogos
             .GroupBy(j => (j.CategoriaId, Fase: FasesTorneio.EhFaseDeGrupos(j.Fase) ? Grupos : j.Fase ?? ""))

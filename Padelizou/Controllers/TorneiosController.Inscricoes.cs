@@ -1084,8 +1084,7 @@ namespace Padelizou.Controllers
             }
             await _context.SaveChangesAsync();
 
-            var cabem = SedesDoTorneio.JogosQueCabemNaJanela(
-                quadras.Count, de, ate, torneio.TempoPrevistoPartidaMinutos);
+            var cabem = SedesDoTorneio.JogosQueCabemNaJanela(torneio, quadras.Count, de, ate);
 
             TempData["Sucesso"] = cabem is int quantos
                 ? $"{quadras.Count} quadra(s) disponíveis de {de:dd/MM HH:mm} a {ate:dd/MM HH:mm} — "

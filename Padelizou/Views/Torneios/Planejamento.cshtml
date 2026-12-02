@@ -99,266 +99,10 @@
         </div>
     }
 
-    @* ⚠️ ESTE AVISO JÁ MENTIU (09/09/2026). Ele nasceu quando a tela inteira era leitura e
-       dizia "mexer nos campos não muda nada no torneio" — mas a tabela de quadras grava na
-       hora, e o "Aplicar" no rodapé grava os horários. 🗣️ Felipe: "é uma mentira, não? pq se
-       coloca lá embaixo para alterar, ele salva essas alterações". Agora o aviso separa as
-       duas metades da tela, que é a informação de que ele precisa antes de mexer em qualquer
-       campo. *@
-    <div class="alert alert-light border small">
-        <div class="d-flex align-items-start gap-2 mb-2">
-            <i class="bi bi-pencil-square fs-5 text-success"></i>
-            <div>
-                <strong>As quadras (logo abaixo) gravam na hora.</strong> Nome, local e horário de cada
-                quadra são do torneio de verdade — cada linha tem o próprio botão de salvar.
-            </div>
-        </div>
-        <div class="d-flex align-items-start gap-2 mb-0">
-            <i class="bi bi-calculator fs-5"></i>
-            <div>
-                <strong>O resto é simulação</strong>, pra responder <em>“quantas quadras e quantos horários
-                eu preciso?”</em> antes de fechar com o clube: gire os campos à vontade que nada muda no
-                torneio — só o botão <strong>Aplicar horários</strong>, no fim da página, grava.
-                <strong>Nenhum dos dois remarca jogo que já tem horário.</strong>
-            </div>
-        </div>
-    </div>
-
-    @* ── AS QUADRAS DE VERDADE ────────────────────────────────────────────────────────────
-       🗣️ Felipe: "crie uma tabela também, para que possa controlar as quadras que estarão
-       disponíveis, se são no mesmo clube ou não, e quais horários elas irão receber (de que
-       horas até que horas, cada quadra)".
-
-       ⚠️ ESTE BLOCO GRAVA, ao contrário de tudo abaixo dele. Cada linha é um <form> próprio
-       (POST por quadra), e o bloco fica FORA do <form method="get"> da simulação de propósito:
-       formulário dentro de formulário é HTML inválido, e o navegador fecharia o de fora no
-       primeiro <form> de dentro — levando junto os botões da simulação.
-
-       Local: o clube do torneio é a opção padrão (grava nulo — a convenção de sempre); os
-       outros vêm do catálogo. Falta um? Ele se cadastra em Pagamentos › Quadras e sedes
-       ("Adicionar clube"), e aparece aqui na volta. *@
-    <div class="card shadow-sm mb-3" id="quadras-do-torneio">
-        <div class="card-header fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2"
-             style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
-            <span><i class="bi bi-grid-3x3-gap"></i> Quadras deste torneio</span>
-            <span class="small fw-normal text-muted">
-                @Model.Quadras.Count de @Model.MaximoDeQuadras · este bloco <strong>grava</strong>
-            </span>
-        </div>
-        <div class="table-responsive">
-            <table class="table table-sm align-middle mb-0">
-                <thead>
-                    <tr class="small text-muted">
-                        <th style="min-width: 160px;">Nome</th>
-                        <th style="min-width: 180px;">Local</th>
-                        <th style="min-width: 190px;">Disponível de</th>
-                        <th style="min-width: 190px;">Último jogo começa até</th>
-                        <th style="min-width: 130px;">Rende</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                @foreach (var quadra in Model.Quadras)
-                {
-                    <tr>
-                        @* Uma linha = um formulário. `form` attribute liga cada campo ao seu
-                           <form> sem aninhar tags dentro da tabela. *@
-                        @{ var formId = $"quadra-{quadra.Id}"; }
-                        <td>
-                            <form method="post" asp-action="SalvarQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" id="@formId" class="d-none"></form>
-                            <input type="hidden" name="quadraId" value="@quadra.Id" form="@formId" />
-                            <input type="text" name="nome" maxlength="60" required class="form-control form-control-sm"
-                                   value="@quadra.Nome" form="@formId" @(Model.SoLeitura ? "disabled" : "") />
-                        </td>
-                        <td>
-                            <select name="clubeId" class="form-select form-select-sm" form="@formId" @(Model.SoLeitura ? "disabled" : "")>
-                                <option value="@Model.Torneio.ClubeId" selected="@(quadra.ClubeId == null || quadra.ClubeId == Model.Torneio.ClubeId)">
-                                    @Model.NomeDoClubeDoTorneio (aqui)
-                                </option>
-                                @foreach (var clube in Model.Clubes.Where(c => c.Id != Model.Torneio.ClubeId))
-                                {
-                                    <option value="@clube.Id" selected="@(quadra.ClubeId == clube.Id)">@clube.Nome</option>
-                                }
-                            </select>
-                        </td>
-                        @* ⚠️ CAMPO VAZIO VIRA O EXPEDIENTE DO TORNEIO, e não fica em branco:
-                           "ficou bastante dado em branco, preencha" (Felipe). Salvar a linha
-                           assim devolve NULO ao banco — SalvarQuadraDoPlanejamento reconhece a
-                           janela do torneio inteiro —, então mostrar não vira gravar. *@
-                        @{
-                            var de = quadra.DisponivelDe ?? Model.AberturaDoTorneio;
-                            var ate = quadra.DisponivelAte ?? Model.FechamentoDoTorneio;
-                            var rende = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(
-                                1, quadra.DisponivelDe, quadra.DisponivelAte, Model.Duracao);
-                        }
-                        <td>
-                            <input type="datetime-local" name="de" class="form-control form-control-sm" form="@formId"
-                                   value="@de.ToString("yyyy-MM-dd\\THH:mm")" @(Model.SoLeitura ? "disabled" : "") />
-                        </td>
-                        <td>
-                            <input type="datetime-local" name="ate" class="form-control form-control-sm" form="@formId"
-                                   value="@ate.ToString("yyyy-MM-dd\\THH:mm")" @(Model.SoLeitura ? "disabled" : "") />
-                        </td>
-                        @* O número com que o organizador raciocina ("vão ser 12 jogos"), e a
-                           hora em que a quadra de fato vaga — que é a pergunta seguinte dele. *@
-                        <td class="small">
-                            @if (rende is int jogosDaQuadra)
-                            {
-                                <span class="fw-bold">@jogosDaQuadra @(jogosDaQuadra == 1 ? "jogo" : "jogos")</span>
-                                <br />
-                                <span class="text-muted">vaga @ate.AddMinutes(Model.Duracao).ToString("HH:mm")</span>
-                            }
-                            else
-                            {
-                                <span class="text-muted">torneio inteiro</span>
-                            }
-                        </td>
-                        <td class="text-nowrap">
-                            @if (!Model.SoLeitura)
-                            {
-                                <button type="submit" form="@formId" class="btn btn-sm btn-outline-primary rounded-pill px-3">
-                                    <i class="bi bi-check2"></i> Salvar
-                                </button>
-                                <form method="post" asp-action="RemoverQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" class="d-inline"
-                                      onsubmit="return confirm('Remover a quadra @quadra.Nome?');">
-                                    <input type="hidden" name="quadraId" value="@quadra.Id" />
-                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Remover">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                            }
-                        </td>
-                    </tr>
-                }
-                @if (!Model.SoLeitura && Model.Quadras.Count < Model.MaximoDeQuadras)
-                {
-                    <tr style="background-color: var(--pdz-surface-alt);">
-                        <td>
-                            <form method="post" asp-action="SalvarQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" id="quadra-nova" class="d-none"></form>
-                            @* Tudo já preenchido a partir da ÚLTIMA quadra: nome numerado, mesmo
-                               local, mesma janela. É como se cadastra a Radar 2 depois da Radar 1
-                               (Services/PlanejamentoDeQuadras.SugerirProximaQuadra). *@
-                            <input type="text" name="nome" maxlength="60" required class="form-control form-control-sm"
-                                   value="@Model.NovaQuadra.Nome" form="quadra-nova" />
-                        </td>
-                        <td>
-                            <select name="clubeId" class="form-select form-select-sm" form="quadra-nova">
-                                <option value="@Model.Torneio.ClubeId" selected="@(Model.NovaQuadra.ClubeId == null)">
-                                    @Model.NomeDoClubeDoTorneio (aqui)
-                                </option>
-                                @foreach (var clube in Model.Clubes.Where(c => c.Id != Model.Torneio.ClubeId))
-                                {
-                                    <option value="@clube.Id" selected="@(Model.NovaQuadra.ClubeId == clube.Id)">@clube.Nome</option>
-                                }
-                            </select>
-                        </td>
-                        <td>
-                            <input type="datetime-local" name="de" class="form-control form-control-sm" form="quadra-nova"
-                                   value="@((Model.NovaQuadra.De ?? Model.AberturaDoTorneio).ToString("yyyy-MM-dd\\THH:mm"))" />
-                        </td>
-                        <td>
-                            <input type="datetime-local" name="ate" class="form-control form-control-sm" form="quadra-nova"
-                                   value="@((Model.NovaQuadra.Ate ?? Model.FechamentoDoTorneio).ToString("yyyy-MM-dd\\THH:mm"))" />
-                        </td>
-                        <td class="small text-muted">—</td>
-                        <td class="text-nowrap">
-                            <button type="submit" form="quadra-nova" class="btn btn-sm btn-success rounded-pill px-3">
-                                <i class="bi bi-plus-circle"></i> Adicionar
-                            </button>
-                        </td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        </div>
-        <div class="card-footer small text-muted">
-            <strong>“Último jogo começa até”</strong> é a hora do último jogo, e ele entra na conta: das
-            <strong>8:00 às 12:10</strong> com jogos de 50 min saem 6 rodadas — 8:00, 8:50, 9:40, 10:30,
-            11:20 e 12:10 — que em 2 quadras são <strong>12 jogos</strong>, e a quadra vaga às 13:00.
-            <br />
-            Deixar a janela igual ao expediente do torneio é o mesmo que <strong>sem limite</strong>: a
-            quadra vale o torneio inteiro e acompanha uma eventual mudança de data.
-            Mudou quadra depois do sorteio? Use <strong>Refazer grade</strong>, na aba de jogos.
-        </div>
-    </div>
-
-<form method="get" asp-action="Planejamento" asp-route-id="@Model.Torneio.Id" id="simulacao-do-planejamento">
-
-    @* ── OS BOTÕES ─────────────────────────────────────────────────────────────────────── *@
-    <div class="card shadow-sm mb-3">
-        <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
-            <i class="bi bi-sliders"></i> O que você tem
-        </div>
-        <div class="card-body">
-            <div class="row g-3">
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Começa em</label>
-                    <input type="date" name="dataInicio" class="form-control"
-                           value="@Model.DataInicio.ToString("yyyy-MM-dd")" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Abre no 1º dia</label>
-                    <input type="time" name="horaInicio" class="form-control" value="@Hora(Model.HoraInicio)" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Abre nos demais</label>
-                    <input type="time" name="horaSeguintes" class="form-control" value="@Hora(Model.HoraSeguintes)" />
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Último jogo começa até</label>
-                    <input type="time" name="horaFim" class="form-control" value="@Hora(Model.HoraFim)" />
-                    <div class="form-text small">Hora de <strong>começar</strong>, não de terminar.</div>
-                </div>
-
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Duração do jogo</label>
-                    <div class="input-group">
-                        <input type="number" name="duracao" min="10" max="240" class="form-control" value="@Model.Duracao" />
-                        <span class="input-group-text">min</span>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Último dia de quadra</label>
-                    <input type="date" name="ate" class="form-control" value="@(Model.Ate?.ToString("yyyy-MM-dd"))" />
-                    <div class="form-text small">Vazio = sem prazo.</div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="form-label small fw-bold mb-1">Jogos</label>
-                    <input type="number" name="jogos" min="0" max="2000" class="form-control" value="@Model.Jogos" />
-                    <div class="form-text small">
-                        @if (Model.JogosDoTorneio > 0)
-                        {
-                            <text>Real: <strong>@Model.JogosDoTorneio</strong>@(Model.JogosJaSorteados ? " (sorteados)" : " (pelas inscrições)")</text>
-                        }
-                        else
-                        {
-                            <text>Ainda não dá pra contar — digite pra simular.</text>
-                        }
-                    </div>
-                </div>
-            </div>
-
-            <div class="d-flex flex-wrap gap-2 mt-3">
-                <button type="submit" class="btn btn-primary rounded-pill px-4">
-                    <i class="bi bi-arrow-repeat"></i> Recalcular
-                </button>
-                <a asp-action="Planejamento" asp-route-id="@Model.Torneio.Id"
-                   class="btn btn-outline-secondary rounded-pill px-3">
-                    <i class="bi bi-arrow-counterclockwise"></i> Voltar ao que o torneio tem
-                </a>
-            </div>
-
-            @if (Model.Simulando)
-            {
-                <div class="alert alert-warning mt-3 mb-0 py-2 px-3 small">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
-                    Você está simulando <strong>@plano.TotalDeJogos jogos</strong>; este torneio tem
-                    <strong>@Model.JogosDoTorneio</strong>. O número da simulação não vale pra mais nada além desta tela.
-                </div>
-            }
-        </div>
-    </div>
-
+    @* ── O RESULTADO, NO TOPO (02/12/2026, mockup aprovado) ────────────────────────────────
+       É a pergunta que trouxe o organizador até aqui ("cabe?"). Os números são os MESMOS do Dia a
+       dia e das quadras logo abaixo — saem do mesmo Plano. *@
+    <div id="resultado-do-planejamento">
     @* ── A RESPOSTA ────────────────────────────────────────────────────────────────────── *@
     @if (plano.DiaSemHoraPraAcabar)
     {
@@ -385,14 +129,31 @@
                     Faltam @plano.Faltam @(plano.Faltam == 1 ? "jogo" : "jogos") pra fechar dentro do prazo
                 </h5>
                 <p class="mb-2">
-                    Nos dias e horários acima cabem <strong>@plano.Vagas @(plano.Vagas == 1 ? "jogo" : "jogos")</strong>
-                    (@plano.Quadras @(plano.Quadras == 1 ? "quadra" : "quadras")), e o torneio tem
-                    <strong>@plano.TotalDeJogos</strong>.
+                    Cabem <strong>@plano.Vagas</strong> dos <strong>@plano.TotalDeJogos</strong> jogos
+                    (@plano.Quadras @(plano.Quadras == 1 ? "quadra" : "quadras"), nos dias e horários logo abaixo).
+                    @if (plano.Dias.LastOrDefault(d => d.QuadrasFecham != null) is { QuadrasFecham: TimeSpan fechaCedo } diaQueFechaCedo)
+                    {
+                        var diaQueAcabaCedo = diaQueFechaCedo.Data.ToString("dddd dd/MM", ptBr);
+                        <text>@(char.ToUpper(diaQueAcabaCedo[0]) + diaQueAcabaCedo[1..]) acaba cedo: as quadras fecham às
+                        <strong>@Hora(fechaCedo)</strong>.</text>
+                    }
                 </p>
                 @* As duas saídas são a MESMA conta vista de dois lados — o organizador escolhe
                    qual delas o clube dele vende. *@
                 <div class="row g-2">
-                    <div class="col-md-6">
+                    @* A TERCEIRA SAÍDA (02/12/2026): ficar mais com as quadras que fecham cedo no último dia
+                       (PlanejamentoDeQuadras.EstenderUltimoDia). Some quando não serve. *@
+                    @if (Model.EstenderUltimoDia is { } estender)
+                    {
+                        <div class="col-md-4">
+                            <div class="p-3 rounded h-100" style="background-color: var(--pdz-surface-alt);">
+                                <div class="fw-bold mb-1"><i class="bi bi-hourglass-split"></i> Estender o último dia</div>
+                                <div class="fs-5 fw-bold">@(estender.Quadras == 1 ? "a quadra" : $"as {estender.Quadras} quadras") até @Hora(estender.Ate)</div>
+                                <div class="small text-muted">em @(plano.Dias.Last(d => d.Rodadas > 0).Data.ToString("dddd dd/MM", ptBr)) — muda na tabela de quadras.</div>
+                            </div>
+                        </div>
+                    }
+                    <div class="@(Model.EstenderUltimoDia != null ? "col-md-4" : "col-md-6")">
                         <div class="p-3 rounded h-100" style="background-color: var(--pdz-surface-alt);">
                             <div class="fw-bold mb-1"><i class="bi bi-clock-history"></i> Alugando por horário</div>
                             <div class="fs-5 fw-bold">@plano.HorariosExtras @(plano.HorariosExtras == 1 ? "horário" : "horários") de quadra</div>
@@ -402,7 +163,7 @@
                             </div>
                         </div>
                     </div>
-                    <div class="col-md-6">
+                    <div class="@(Model.EstenderUltimoDia != null ? "col-md-4" : "col-md-6")">
                         <div class="p-3 rounded h-100" style="background-color: var(--pdz-surface-alt);">
                             <div class="fw-bold mb-1"><i class="bi bi-grid-3x3"></i> Alugando quadra o fim de semana todo</div>
                             <div class="fs-5 fw-bold">@plano.QuadrasNecessarias @(plano.QuadrasNecessarias == 1 ? "quadra" : "quadras")</div>
@@ -475,10 +236,87 @@
         </div>
     }
 
-    @* ── DIA A DIA ─────────────────────────────────────────────────────────────────────── *@
+    </div>
+
+<form method="get" asp-action="Planejamento" asp-route-id="@Model.Torneio.Id" id="simulacao-do-planejamento">
+
+    @* ── OS BOTÕES ─────────────────────────────────────────────────────────────────────── *@
+    @* ── 1. OS DIAS DO TORNEIO (02/12/2026) ───────────────────────────────────────────────
+       "O que você tem" e o "Dia a dia" eram dois cartões que mexiam na MESMA conta, cada um com o
+       próprio Recalcular — agora são um só, e o dia diz quantas quadras abrem nele. *@
     <div class="card shadow-sm mb-3" id="dia-a-dia">
-        <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
-            <i class="bi bi-calendar-week"></i> Dia a dia
+        <div class="card-header fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2"
+             style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
+            <span><span class="badge rounded-pill text-bg-success me-1">1</span> Dias do torneio</span>
+            <span class="badge rounded-pill text-bg-warning fw-normal">simulação · grava no botão do fim</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Começa em</label>
+                    <input type="date" name="dataInicio" class="form-control"
+                           value="@Model.DataInicio.ToString("yyyy-MM-dd")" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Abre no 1º dia</label>
+                    <input type="time" name="horaInicio" class="form-control" value="@Hora(Model.HoraInicio)" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Abre nos demais</label>
+                    <input type="time" name="horaSeguintes" class="form-control" value="@Hora(Model.HoraSeguintes)" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Último jogo começa até</label>
+                    <input type="time" name="horaFim" class="form-control" value="@Hora(Model.HoraFim)" />
+                    <div class="form-text small">Hora de <strong>começar</strong>, não de terminar.</div>
+                </div>
+
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Duração do jogo</label>
+                    <div class="input-group">
+                        <input type="number" name="duracao" min="10" max="240" class="form-control" value="@Model.Duracao" />
+                        <span class="input-group-text">min</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Último dia de quadra</label>
+                    <input type="date" name="ate" class="form-control" value="@(Model.Ate?.ToString("yyyy-MM-dd"))" />
+                    <div class="form-text small">Vazio = sem prazo.</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-bold mb-1">Jogos</label>
+                    <input type="number" name="jogos" min="0" max="2000" class="form-control" value="@Model.Jogos" />
+                    <div class="form-text small">
+                        @if (Model.JogosDoTorneio > 0)
+                        {
+                            <text>Real: <strong>@Model.JogosDoTorneio</strong>@(Model.JogosJaSorteados ? " (sorteados)" : " (pelas inscrições)")</text>
+                        }
+                        else
+                        {
+                            <text>Ainda não dá pra contar — digite pra simular.</text>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="btn btn-primary rounded-pill px-4">
+                    <i class="bi bi-arrow-repeat"></i> Recalcular
+                </button>
+                <a asp-action="Planejamento" asp-route-id="@Model.Torneio.Id"
+                   class="btn btn-outline-secondary rounded-pill px-3">
+                    <i class="bi bi-arrow-counterclockwise"></i> Voltar ao que o torneio tem
+                </a>
+            </div>
+
+            @if (Model.Simulando)
+            {
+                <div class="alert alert-warning mt-3 mb-0 py-2 px-3 small">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    Você está simulando <strong>@plano.TotalDeJogos jogos</strong>; este torneio tem
+                    <strong>@Model.JogosDoTorneio</strong>. O número da simulação não vale pra mais nada além desta tela.
+                </div>
+            }
         </div>
         <div class="table-responsive">
             <table class="table table-sm align-middle mb-0">
@@ -487,6 +325,7 @@
                         <th>Dia</th>
                         <th>Abre</th>
                         <th style="min-width: 120px;">Último jogo até</th>
+                        <th>Quadras abertas</th>
                         <th class="text-center">Rodadas</th>
                         <th class="text-center">Cabem</th>
                         <th class="text-center">Jogos</th>
@@ -518,7 +357,29 @@
                                    value="@(dia.Limite == Model.HoraFim ? "" : Hora(dia.Limite))"
                                    placeholder="@Hora(Model.HoraFim)" aria-label="Último jogo começa até em @dia.Data.ToString("dd/MM")" />
                         </td>
-                        <td class="text-center">@dia.Rodadas</td>
+                        @* QUANTAS QUADRAS ABREM NO DIA (02/12/2026) — vem da tabela de quadras, logo abaixo.
+                           É o que explicava o domingo do EPT: 19 rodadas no expediente, 15 com quadra. *@
+                        <td class="small">
+                            @if (dia.Rodadas == 0) { }
+                            else if (dia.RodadasComQuadra == 0)
+                            {
+                                <span class="text-danger fw-semibold">nenhuma</span>
+                            }
+                            else if (dia.QuadrasFecham is TimeSpan fecham)
+                            {
+                                <span class="text-danger fw-semibold">@dia.QuadrasAbertas até @Hora(fecham)</span>
+                            }
+                            else
+                            {
+                                <span>@dia.QuadrasAbertas <span class="text-muted">o dia todo</span></span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @(dia.RodadasComQuadra < dia.Rodadas ? dia.RodadasComQuadra : dia.Rodadas)@if (dia.RodadasComQuadra < dia.Rodadas)
+                            {
+                                <span class="text-muted small"> de @dia.Rodadas</span>
+                            }
+                        </td>
                         <td class="text-center">@dia.Vagas</td>
                         <td class="text-center fw-bold">@dia.Jogos</td>
                         <td class="text-center">@(dia.Vagas - dia.Jogos)</td>
@@ -534,18 +395,191 @@
                         </td>
                     </tr>
                 }
+                @if (plano.Dias.Count > 1)
+                {
+                    <tr class="fw-bold">
+                        <td>Total</td><td></td><td></td><td></td>
+                        <td class="text-center">@plano.Dias.Sum(d => Math.Min(d.Rodadas, d.RodadasComQuadra))</td>
+                        <td class="text-center">@plano.Vagas</td>
+                        <td class="text-center">@plano.Alocados</td>
+                        <td class="text-center @(plano.Faltam > 0 ? "text-danger" : "")">@(plano.Faltam > 0 ? $"faltam {plano.Faltam}" : plano.Sobram.ToString())</td>
+                        <td></td>
+                    </tr>
+                }
                 </tbody>
             </table>
         </div>
         <div class="card-footer small text-muted">
-            Mudou o horário de algum dia? <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3">Recalcular</button>
-            <span class="ms-2">
-                Cada dia pode ter a <strong>própria</strong> hora de abrir e de último jogo — caixinha vazia segue o
-                horário geral lá de cima. Confira a conta e grave em <strong>Aplicar horários ao torneio</strong>, abaixo.
-            </span>
+            Cada dia pode ter a <strong>própria</strong> hora de abrir e de último jogo — caixinha vazia segue o horário
+            geral lá de cima; mexeu, aperte <strong>Recalcular</strong>. <strong>Quadras abertas</strong> vem da tabela de
+            quadras (passo 2): quadra que fecha antes do último horário do dia tira rodada daquele dia.
         </div>
     </div>
 </form>
+
+    @* ── AS QUADRAS DE VERDADE ────────────────────────────────────────────────────────────
+       🗣️ Felipe: "crie uma tabela também, para que possa controlar as quadras que estarão
+       disponíveis, se são no mesmo clube ou não, e quais horários elas irão receber (de que
+       horas até que horas, cada quadra)".
+
+       ⚠️ ESTE BLOCO GRAVA, ao contrário de tudo abaixo dele. Cada linha é um <form> próprio
+       (POST por quadra), e o bloco fica FORA do <form method="get"> da simulação de propósito:
+       formulário dentro de formulário é HTML inválido, e o navegador fecharia o de fora no
+       primeiro <form> de dentro — levando junto os botões da simulação.
+
+       Local: o clube do torneio é a opção padrão (grava nulo — a convenção de sempre); os
+       outros vêm do catálogo. Falta um? Ele se cadastra em Pagamentos › Quadras e sedes
+       ("Adicionar clube"), e aparece aqui na volta. *@
+    <div class="card shadow-sm mb-3" id="quadras-do-torneio">
+        <div class="card-header fw-bold d-flex flex-wrap justify-content-between align-items-center gap-2"
+             style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
+            <span><span class="badge rounded-pill text-bg-success me-1">2</span> Quadras</span>
+            <span class="small fw-normal text-muted">
+                @Model.Quadras.Count de @Model.MaximoDeQuadras · cada linha <strong>grava na hora</strong>
+            </span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr class="small text-muted">
+                        <th style="min-width: 160px;">Nome</th>
+                        <th style="min-width: 180px;">Local</th>
+                        <th style="min-width: 190px;">Aberta de</th>
+                        <th style="min-width: 190px;">até <span class="fw-normal">(último jogo começa)</span></th>
+                        <th style="min-width: 130px;">Rende</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var quadra in Model.Quadras)
+                {
+                    <tr>
+                        @* Uma linha = um formulário. `form` attribute liga cada campo ao seu
+                           <form> sem aninhar tags dentro da tabela. *@
+                        @{ var formId = $"quadra-{quadra.Id}"; }
+                        <td>
+                            <form method="post" asp-action="SalvarQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" id="@formId" class="d-none"></form>
+                            @* De volta pra MESMA simulação (02/12/2026) — ver VoltarAoPlanejamento. *@
+                            <input type="hidden" name="voltar" value="@Model.QueryDaSimulacao" form="@formId" />
+                            <input type="hidden" name="quadraId" value="@quadra.Id" form="@formId" />
+                            <input type="text" name="nome" maxlength="60" required class="form-control form-control-sm"
+                                   value="@quadra.Nome" form="@formId" @(Model.SoLeitura ? "disabled" : "") />
+                        </td>
+                        <td>
+                            <select name="clubeId" class="form-select form-select-sm" form="@formId" @(Model.SoLeitura ? "disabled" : "")>
+                                <option value="@Model.Torneio.ClubeId" selected="@(quadra.ClubeId == null || quadra.ClubeId == Model.Torneio.ClubeId)">
+                                    @Model.NomeDoClubeDoTorneio (aqui)
+                                </option>
+                                @foreach (var clube in Model.Clubes.Where(c => c.Id != Model.Torneio.ClubeId))
+                                {
+                                    <option value="@clube.Id" selected="@(quadra.ClubeId == clube.Id)">@clube.Nome</option>
+                                }
+                            </select>
+                        </td>
+                        @* ⚠️ CAMPO VAZIO VIRA O EXPEDIENTE DO TORNEIO, e não fica em branco:
+                           "ficou bastante dado em branco, preencha" (Felipe). Salvar a linha
+                           assim devolve NULO ao banco — SalvarQuadraDoPlanejamento reconhece a
+                           janela do torneio inteiro —, então mostrar não vira gravar. *@
+                        @{
+                            var de = quadra.DisponivelDe ?? Model.AberturaDoTorneio;
+                            var ate = quadra.DisponivelAte ?? Model.FechamentoDoTorneio;
+                            var rendePorDia = Model.RendePorDiaDaQuadra.TryGetValue(quadra.Id, out var porDiaDaQuadra)
+                                ? porDiaDaQuadra : new List<int>();
+                            int? rende = rendePorDia.Count > 0 ? rendePorDia.Sum() : null;
+                        }
+                        <td>
+                            <input type="datetime-local" name="de" class="form-control form-control-sm" form="@formId"
+                                   value="@de.ToString("yyyy-MM-dd\\THH:mm")" @(Model.SoLeitura ? "disabled" : "") />
+                        </td>
+                        <td>
+                            <input type="datetime-local" name="ate" class="form-control form-control-sm" form="@formId"
+                                   value="@ate.ToString("yyyy-MM-dd\\THH:mm")" @(Model.SoLeitura ? "disabled" : "") />
+                        </td>
+                        @* O número com que o organizador raciocina ("vão ser 12 jogos"), e a
+                           hora em que a quadra de fato vaga — que é a pergunta seguinte dele. *@
+                        <td class="small">
+                            @if (rende is int jogosDaQuadra)
+                            {
+                                <span class="fw-bold">@jogosDaQuadra @(jogosDaQuadra == 1 ? "jogo" : "jogos")</span>
+                                @if (rendePorDia.Count > 1)
+                                {
+                                    <br /><span class="text-muted" title="por dia">@string.Join(" · ", rendePorDia)</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="text-muted">torneio inteiro</span>
+                            }
+                        </td>
+                        <td class="text-nowrap">
+                            @if (!Model.SoLeitura)
+                            {
+                                <button type="submit" form="@formId" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                    <i class="bi bi-check2"></i> Salvar
+                                </button>
+                                <form method="post" asp-action="RemoverQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" class="d-inline"
+                                      onsubmit="return confirm('Remover a quadra @quadra.Nome?');">
+                                    <input type="hidden" name="quadraId" value="@quadra.Id" />
+                                    <input type="hidden" name="voltar" value="@Model.QueryDaSimulacao" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Remover">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (!Model.SoLeitura && Model.Quadras.Count < Model.MaximoDeQuadras)
+                {
+                    <tr style="background-color: var(--pdz-surface-alt);">
+                        <td>
+                            <form method="post" asp-action="SalvarQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" id="quadra-nova" class="d-none"></form>
+                            <input type="hidden" name="voltar" value="@Model.QueryDaSimulacao" form="quadra-nova" />
+                            @* Tudo já preenchido a partir da ÚLTIMA quadra: nome numerado, mesmo
+                               local, mesma janela. É como se cadastra a Radar 2 depois da Radar 1
+                               (Services/PlanejamentoDeQuadras.SugerirProximaQuadra). *@
+                            <input type="text" name="nome" maxlength="60" required class="form-control form-control-sm"
+                                   value="@Model.NovaQuadra.Nome" form="quadra-nova" />
+                        </td>
+                        <td>
+                            <select name="clubeId" class="form-select form-select-sm" form="quadra-nova">
+                                <option value="@Model.Torneio.ClubeId" selected="@(Model.NovaQuadra.ClubeId == null)">
+                                    @Model.NomeDoClubeDoTorneio (aqui)
+                                </option>
+                                @foreach (var clube in Model.Clubes.Where(c => c.Id != Model.Torneio.ClubeId))
+                                {
+                                    <option value="@clube.Id" selected="@(Model.NovaQuadra.ClubeId == clube.Id)">@clube.Nome</option>
+                                }
+                            </select>
+                        </td>
+                        <td>
+                            <input type="datetime-local" name="de" class="form-control form-control-sm" form="quadra-nova"
+                                   value="@((Model.NovaQuadra.De ?? Model.AberturaDoTorneio).ToString("yyyy-MM-dd\\THH:mm"))" />
+                        </td>
+                        <td>
+                            <input type="datetime-local" name="ate" class="form-control form-control-sm" form="quadra-nova"
+                                   value="@((Model.NovaQuadra.Ate ?? Model.FechamentoDoTorneio).ToString("yyyy-MM-dd\\THH:mm"))" />
+                        </td>
+                        <td class="small text-muted">+@Model.RendeDaNovaQuadra jogos se adicionar</td>
+                        <td class="text-nowrap">
+                            <button type="submit" form="quadra-nova" class="btn btn-sm btn-success rounded-pill px-3">
+                                <i class="bi bi-plus-circle"></i> Adicionar
+                            </button>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <div class="card-footer small text-muted">
+            <strong>Rende</strong> é quanto a quadra comporta <strong>dentro do horário dos dias</strong> (passo 1),
+            contando o horário do "até" — é o último jogo que começa nela.
+            <br />
+            Deixar a janela igual ao expediente do torneio é o mesmo que <strong>sem limite</strong>: a
+            quadra vale o torneio inteiro e acompanha uma eventual mudança de data.
+            Mudou quadra depois do sorteio? Use <strong>Refazer grade</strong>, na aba de jogos.
+        </div>
+    </div>
 
     @* ── PRÉVIA POR FASE (30/11/2026) ────────────────────────────────────────────────────
        🗣️ Mila (Er Padel): *"se as oitavas vão ser no sábado à noite ou vai cair domingo de manhã"*.
@@ -555,8 +589,18 @@
     {
         <div class="card shadow-sm mb-3" id="previa-por-fase">
             <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
-                <i class="bi bi-diagram-3"></i> Prévia por fase
+                <span class="badge rounded-pill text-bg-success me-1">3</span> Prévia por fase
+                <span class="small fw-normal text-muted ms-1">— segue a simulação acima</span>
             </div>
+            @* O QUE NÃO COUBE APARECE (02/12/2026): a prévia respeita a janela das quadras, e o jogo que
+               não achou horário fica "sem horário" — o mesmo buraco do "Faltam" lá em cima. *@
+            @if (previaPorFase.Where(l => l.De == null).Sum(l => l.Jogos) is var semHorarioNaPrevia && semHorarioNaPrevia > 0)
+            {
+                <div class="alert alert-danger small m-3 mb-0 py-2">
+                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    @semHorarioNaPrevia @(semHorarioNaPrevia == 1 ? "jogo fica" : "jogos ficam") sem horário nesta prévia.
+                </div>
+            }
             @* 🔎 O FILTRO, RECOLHIDO (30/11/2026). 🗣️ Felipe, com as 27 linhas da 3ª Etapa: *"coloque um
                botão filtro que vem minimizado, que possa filtrar por categoria, por dia e por fase"*.
                Só esconde linha na tela — a conta é a mesma. "Dia" pega a fase que TOCA o dia (grupos
@@ -631,7 +675,7 @@
                 </table>
             </div>
             <div class="card-footer small text-muted">
-                Pelas duplas inscritas hoje e pelos horários <strong>gravados</strong> do torneio, na mesma
+                Pelas duplas inscritas hoje, pelos horários <strong>da simulação acima</strong> e pela janela de cada quadra, na mesma
                 ordem do sorteio (todos os grupos, depois cada fase, finais por último). "De" e "Até" são a
                 hora em que o primeiro e o último jogo da fase <strong>começam</strong>. Não enxerga
                 impedimento de horário das duplas nem categoria de times — muda com novas inscrições.
@@ -661,7 +705,7 @@
     {
         <div class="card shadow-sm mb-3 @(Model.MudouAlgo ? "border-primary" : "")">
             <div class="card-header fw-bold" style="background-color: var(--pdz-surface-alt); color: var(--pdz-ink);">
-                <i class="bi bi-save"></i> Aplicar ao torneio
+                <span class="badge rounded-pill text-bg-success me-1">4</span> Gravar os horários dos dias
             </div>
             <div class="card-body">
                 @if (Model.MudouAlgo)
@@ -671,7 +715,7 @@
                         começa <strong>@Model.DataInicio.ToString("dd/MM", ptBr)</strong> às
                         <strong>@Hora(Model.HoraInicio)</strong>, demais dias às <strong>@Hora(Model.HoraSeguintes)</strong>,
                         último jogo começando até <strong>@Hora(Model.HoraFim)</strong>, partidas de
-                        <strong>@Model.Duracao min</strong>@(string.IsNullOrEmpty(Model.Aberturas) && string.IsNullOrEmpty(Model.Limites) ? "" : " — e os dias com horário próprio da tabela Dia a dia").
+                        <strong>@Model.Duracao min</strong>@(Model.Ate is DateTime ultimoDiaAplicar ? $", último dia {ultimoDiaAplicar:dd/MM}" : "")@(string.IsNullOrEmpty(Model.Aberturas) && string.IsNullOrEmpty(Model.Limites) ? "" : " — e os dias com horário próprio da tabela de dias").
                     </p>
                 }
                 else
@@ -685,6 +729,8 @@
                     <input type="hidden" name="horaSeguintes" value="@Hora(Model.HoraSeguintes)" />
                     <input type="hidden" name="horaFim" value="@Hora(Model.HoraFim)" />
                     <input type="hidden" name="duracao" value="@Model.Duracao" />
+                    @* O ÚLTIMO DIA também grava (02/12/2026, 🗣️ Felipe: "pode gravar a data final junto"). *@
+                    <input type="hidden" name="ate" value="@(Model.Ate?.ToString("yyyy-MM-dd"))" />
                     @* A faixa de cada dia, no formato do link. `porDia` diz que a tabela veio — sem
                        nenhum dia próprio, isso LIMPA as faixas gravadas. *@
                     <input type="hidden" name="aberturas" value="@Model.Aberturas" />
@@ -703,7 +749,7 @@
                         var aplicar = this;
                         var simulacao = document.getElementById('simulacao-do-planejamento');
                         if (!simulacao) return;
-                        ['dataInicio', 'horaInicio', 'horaSeguintes', 'horaFim', 'duracao'].forEach(function (nome) {
+                        ['dataInicio', 'horaInicio', 'horaSeguintes', 'horaFim', 'duracao', 'ate'].forEach(function (nome) {
                             var campo = simulacao.elements[nome], escondido = aplicar.elements[nome];
                             if (campo && escondido && campo.value) escondido.value = campo.value;
                         });
@@ -717,11 +763,25 @@
                     });
                 </script>
 
+                @* ⚠️ O AVISO VERDADEIRO (02/12/2026). O topo da página dizia "nenhum dos dois remarca jogo que
+                   já tem horário" — e este botão, com a chave sorteada, RECALCULA a grade (pedido do Felipe
+                   em 11/11). Quem confiasse no aviso remarcava o torneio sem querer. *@
+                @if (Model.JogosJaSorteados)
+                {
+                    <div class="alert alert-warning small mt-3 mb-0 py-2">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        A chave já foi sorteada: gravar <strong>refaz a grade e remarca os jogos agendados</strong> pros
+                        horários novos (jogo finalizado ou em quadra não muda). Quem tiver o jogo mudado é avisado.
+                    </div>
+                }
+                else
+                {
+                    <p class="small text-muted mt-3 mb-0">Com a chave sorteada, gravar também refaz a grade e remarca os jogos agendados.</p>
+                }
                 <hr />
                 <p class="small text-muted mb-0">
                     <i class="bi bi-grid-3x3-gap"></i>
-                    As <strong>quadras</strong> não passam por este botão: a tabela lá em cima já grava cada
-                    uma na hora. Em que clube cada <em>categoria</em> joga e o transbordo pro local alugado
+                    As <strong>quadras</strong> não passam por este botão: cada linha do passo 2 grava na hora. Em que clube cada <em>categoria</em> joga e o transbordo pro local alugado
                     continuam em
                     <a asp-action="Details" asp-route-id="@Model.Torneio.Id" asp-fragment="pagamentos">Pagamentos › Quadras e sedes</a>.
                 </p>
