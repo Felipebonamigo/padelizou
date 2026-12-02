@@ -21,7 +21,8 @@ public static class PreviaPorFase
 {
     public const string Grupos = "Grupos";
 
-    public sealed record Linha(string Categoria, string Fase, int Jogos, DateTime? De, DateTime? Ate);
+    // SemHorario: quantos jogos da fase o encaixe não conseguiu pôr na grade (não cabem).
+    public sealed record Linha(string Categoria, string Fase, int Jogos, DateTime? De, DateTime? Ate, int SemHorario = 0);
 
     public static List<Linha> Montar(Torneio torneio, IReadOnlyList<string> quadras, SedesDoTorneio? sedes = null)
     {
@@ -104,7 +105,8 @@ public static class PreviaPorFase
             .OrderBy(g => g.Key.CategoriaId)
             .ThenBy(g => g.Key.Fase == Grupos ? -1 : OrdemDasFases.Posto(g.Key.Fase))
             .Select(g => new Linha(nomes[g.Key.CategoriaId], g.Key.Fase, g.Count(),
-                g.Min(j => j.HorarioPrevisto), g.Max(j => j.HorarioPrevisto)))
+                g.Min(j => j.HorarioPrevisto), g.Max(j => j.HorarioPrevisto),
+                g.Count(j => j.HorarioPrevisto == null)))
             .ToList();
     }
 

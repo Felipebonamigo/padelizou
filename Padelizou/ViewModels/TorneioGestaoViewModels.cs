@@ -202,6 +202,10 @@ public class PrevisaoGradeVM
     public int Dias { get; set; }
     public bool EstouraOPrazo { get; set; }
 
+    // Jogos que o encaixe de verdade (a Prévia por fase) não conseguiu pôr em horário nenhum.
+    // Sem isto, "o último jogo termina às X" esconderia que as finais nem cabem.
+    public int JogosQueNaoCabem { get; set; }
+
     // Torneio por ordem de liberação: a contagem de jogos continua valendo (é o tamanho do
     // dia), mas relógio nenhum vale — não há horário a prever nem prazo a estourar.
     public bool SemHorarioPrevisto { get; set; }
