@@ -3051,7 +3051,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                       data-confirmar="@("Destrava o sorteio. " + avisoDaPublicacao + " A taxa do Padelizou continua devida e o torneio fica na lista de cobrança até você acertar.")"
                                       data-confirmar-ok="Sortear agora">
                                     <input type="hidden" name="id" value="@Model.Id" />
-                                    <button type="submit" class="btn btn-outline-light fw-bold shadow-sm">
+                                    <button type="submit" class="btn btn-outline-secondary fw-bold shadow-sm">
                                         <i class="bi bi-hourglass-split"></i> Sortear agora, pagar depois
                                     </button>
                                 </form>
@@ -3213,6 +3213,14 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                             termina <strong>@prev.FimPrevisto.ToString("dddd dd/MM 'às' HH:mm")</strong>
                                             — @prev.Dias @(prev.Dias == 1 ? "dia" : "dias") de quadra.
                                         </text>
+                                        @if (prev.JogosQueNaoCabem > 0)
+                                        {
+                                            <div class="text-danger fw-semibold mt-1">
+                                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                                @prev.JogosQueNaoCabem @(prev.JogosQueNaoCabem == 1 ? "jogo não cabe" : "jogos não cabem") nos horários e
+                                                @(prev.JogosQueNaoCabem == 1 ? "ficaria" : "ficariam") sem hora — veja a Prévia por fase no Planejamento de quadras.
+                                            </div>
+                                        }
                                     }
                                 </div>
                                 @if (prev.EstouraOPrazo)

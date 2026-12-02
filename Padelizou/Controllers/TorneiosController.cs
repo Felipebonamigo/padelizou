@@ -529,7 +529,29 @@ namespace Padelizou.Controllers
             // Americanos têm a própria conta de rodadas.
             if (torneio.Status == "Chaves em Sorteio" && torneio.Formato == "Padrao")
             {
-                ViewBag.PrevisaoGrade = MontarPrevisaoDaGrade(torneio);
+                var previsao = MontarPrevisaoDaGrade(torneio);
+
+                // ⚠️ O FIM VEM DO ENCAIXE DE VERDADE (02/12/2026). 🗣️ Felipe: *"aqui tá mentindo,
+                // o último jogo não termina esse horário"*. A conta de cima enfileira todos os
+                // jogos nas quadras sem esperar fase nenhuma (o mata-mata colado nos grupos) e
+                // ignora a janela das quadras; a Prévia por fase passa os jogos pelo MESMO
+                // LevasDaGrade do sorteio. A contagem de jogos continua vindo de lá de cima.
+                if (!torneio.SemHorarioPrevisto && previsao.TotalDeJogos > 0)
+                {
+                    var quadrasDaPrevia = await QuadrasDoPlanejamentoAsync(id);
+                    var linhas = PreviaPorFase.Montar(torneio, quadrasDaPrevia.Count > 0
+                            ? quadrasDaPrevia.Select(q => q.Nome).ToList()
+                            : Enumerable.Range(1, Math.Max(1, torneio.QuantidadeQuadras)).Select(i => $"Quadra {i}").ToList(),
+                        await SedesAsync(id));
+                    if (linhas.Where(l => l.Ate != null).OrderBy(l => l.Ate).LastOrDefault() is { Ate: DateTime ultimoInicio } ultima)
+                    {
+                        previsao.FimPrevisto = ultimoInicio.AddMinutes(DuracaoDaPartida.Minutos(torneio, ultima.Fase));
+                        previsao.Dias = PrevisaoDoTorneio.DiasOcupados(previsao.Inicio, ultimoInicio);
+                        previsao.EstouraOPrazo = torneio.DataFim != null && ultimoInicio.Date > torneio.DataFim.Value.Date;
+                    }
+                    previsao.JogosQueNaoCabem = linhas.Sum(l => l.SemHorario);
+                }
+                ViewBag.PrevisaoGrade = previsao;
             }
 
             // Torneio "por fora" com inscrições fechadas: o botão de sortear dá lugar ao

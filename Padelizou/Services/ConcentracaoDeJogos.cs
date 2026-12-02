@@ -115,9 +115,13 @@ public static class ConcentracaoDeJogos
         // daqui é o complemento, que é o que a grade lê.
         var podeJogar = new List<(DateTime Inicio, DateTime Fim)>();
         if (JanelaDoTurnoDaDupla(torneio, dupla) is { } doTurno) podeJogar.Add(doTurno);
+        // ⚠️ O "pode" que cruza um impedimento da dupla é EXCEÇÃO ao impedimento, e não
+        // concentração (02/12/2026, JanelasDeImpedimento.Da): *"nao quer dizer que ele nao pode
+        // jogar sabado e domingo"*.
         podeJogar.AddRange(dupla.HorariosDoOrganizador
             .Where(h => h.PodeJogar && h.Fim > h.Inicio)
-            .Select(h => (h.Inicio, h.Fim)));
+            .Select(h => (h.Inicio, h.Fim))
+            .Where(h => !JanelasDeImpedimento.PodeAbreImpedimento(torneio, dupla, h)));
         // E as faixas da CATEGORIA (01/12/2026, Categoria.HorariosPreferidos): *"tentar colocar esses
         // jogos entre os horários"* vale pra toda dupla dela, pela mesma porta e com a mesma folga.
         podeJogar.AddRange(HorariosPreferidosDaCategoria.Ler(dupla.Categoria?.HorariosPreferidos));
@@ -204,7 +208,8 @@ public static class ConcentracaoDeJogos
         foreach (var dupla in duplas)
         {
             // O "pode jogar entre" do organizador também diz até onde a grade precisa ir.
-            foreach (var h in dupla.HorariosDoOrganizador.Where(h => h.PodeJogar && h.Fim > h.Inicio))
+            foreach (var h in dupla.HorariosDoOrganizador.Where(h => h.PodeJogar && h.Fim > h.Inicio
+                         && !JanelasDeImpedimento.PodeAbreImpedimento(torneio, dupla, (h.Inicio, h.Fim))))
                 if (maisTarde == null || h.Fim > maisTarde) maisTarde = h.Fim;
             foreach (var (_, fim) in HorariosPreferidosDaCategoria.Ler(dupla.Categoria?.HorariosPreferidos))
                 if (maisTarde == null || fim > maisTarde) maisTarde = fim;
