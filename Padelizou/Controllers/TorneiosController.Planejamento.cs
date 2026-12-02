@@ -138,6 +138,15 @@ namespace Padelizou.Controllers
                 Limites = botoes.Limites,
                 Aberturas = botoes.Aberturas,
                 Quadras = quadrasReais,
+                // O "Rende" de cada quadra pela MESMA conta do plano (02/12/2026: era a janela corrida,
+                // noite inclusive — 60 jogos onde cabem 41).
+                RendePorQuadra = quadrasReais
+                    .Where(q => q.DisponivelDe != null && q.DisponivelAte != null)
+                    .ToDictionary(q => q.Id, q => PlanejamentoDeQuadras.VagasDaQuadra(
+                        botoes.DataInicio.Add(botoes.Abre), botoes.AbreSeguintes, botoes.Fecha, q, botoes.Duracao,
+                        botoes.Ate ?? (q.DisponivelAte ?? JanelaDoTorneioInteiro(torneio).Ate).Date,
+                        PlanejamentoDeQuadras.LerLimites(botoes.Limites),
+                        PlanejamentoDeQuadras.LerLimites(botoes.Aberturas))),
                 Clubes = await _context.Clubes.ParaEscolher().ToListAsync(),
                 NomeDoClubeDoTorneio = await _context.Clubes
                     .Where(c => c.Id == torneio.ClubeId).Select(c => c.Nome).FirstOrDefaultAsync()

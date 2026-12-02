@@ -236,9 +236,16 @@ public static class PlanejamentoDeQuadras
         //
         // Sem prazo não há o que fechar: a grade avança sozinha, e responder um número aqui
         // seria inventar uma cobrança que ninguém fez.
-        int quadrasNecessarias = ate != null && rodadasTotais > 0
-            ? (totalDeJogos + rodadasTotais - 1) / rodadasTotais
-            : quantasQuadras;
+        //
+        // ⚠️ COM JOGO FALTANDO, A CONTA PARTE DAS QUADRAS DE VERDADE (02/12/2026). A divisão supunha toda
+        // quadra aberta o calendário inteiro; com janela (as do 3ª Etapa EPT fecham domingo 19h40) a
+        // tela dizia "Faltam 4 jogos" e "2 quadras — 0 a mais" lado a lado. O que falta, dividido pelo
+        // que uma quadra a mais (o fim de semana todo) rende, é quantas a mais.
+        int quadrasNecessarias = ate == null || rodadasTotais <= 0
+            ? quantasQuadras
+            : restantes > 0
+                ? quantasQuadras + (restantes + rodadasTotais - 1) / rodadasTotais
+                : (totalDeJogos + rodadasTotais - 1) / rodadasTotais;
 
         return new Plano
         {
@@ -261,6 +268,16 @@ public static class PlanejamentoDeQuadras
             DiaSemHoraPraAcabar = dias.Count == 0 || dias.TrueForAll(d => d.Rodadas == 0),
         };
     }
+
+    // Quantos jogos ESTA quadra comporta no calendário planejado — a coluna "Rende" da tela.
+    public static int VagasDaQuadra(DateTime inicio, TimeSpan aberturaDiasSeguintes, TimeSpan limitePadrao,
+        Quadra quadra, int duracaoMinutos, DateTime ate,
+        IReadOnlyDictionary<DateTime, TimeSpan>? limitesPorDia = null,
+        IReadOnlyDictionary<DateTime, TimeSpan>? aberturasPorDia = null) =>
+        // A MESMA conta do plano, com esta quadra sozinha: o "Rende" da linha e o "Cabem" do Dia a dia
+        // não podem discordar. (ContagemDeQuadrasDoPlanejamentoTests, 02/12/2026)
+        Montar(inicio, aberturaDiasSeguintes, limitePadrao, new[] { quadra }, duracaoMinutos,
+            totalDeJogos: 0, ate: ate, limitesPorDia: limitesPorDia, aberturasPorDia: aberturasPorDia).Vagas;
 
     /// <summary>A linha "adicionar quadra" já preenchida, a partir do que o torneio tem.</summary>
     public sealed record ProximaQuadra(string Nome, int? ClubeId, DateTime? De, DateTime? Ate);

@@ -264,6 +264,10 @@ public class PlanejamentoDeQuadrasVM
     // divergir da lista (o jogo sem quadra de 05/08/2026 nasceu dessa divergência).
     public List<Quadra> Quadras { get; set; } = new();
 
+    // Quantos jogos cada quadra com janela rende NO EXPEDIENTE (PlanejamentoDeQuadras.VagasDaQuadra),
+    // por Id. Quadra sem janela fica fora: ela vale o torneio inteiro.
+    public Dictionary<int, int> RendePorQuadra { get; set; } = new();
+
     // O catálogo pro seletor de local, e o nome do clube do torneio (a opção "aqui mesmo").
     public List<Clube> Clubes { get; set; } = new();
     public string NomeDoClubeDoTorneio { get; set; } = "Clube do torneio";

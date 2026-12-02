@@ -6773,9 +6773,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                     {
                         var nomeDaSede = catalogoDeClubes.FirstOrDefault(c => c.Id == sede.Key)?.Nome ?? "Local externo";
                         var primeira = sede.First();
-                        var cabem = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(
-                            sede.Count(), primeira.DisponivelDe, primeira.DisponivelAte,
-                            Model.TempoPrevistoPartidaMinutos);
+                        var cabem = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(Model,
+                            sede.Count(), primeira.DisponivelDe, primeira.DisponivelAte);
 
                         <div class="card shadow-sm border-0 mb-3">
                             <div class="card-body">

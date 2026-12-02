@@ -188,8 +188,7 @@
                         @{
                             var de = quadra.DisponivelDe ?? Model.AberturaDoTorneio;
                             var ate = quadra.DisponivelAte ?? Model.FechamentoDoTorneio;
-                            var rende = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(
-                                1, quadra.DisponivelDe, quadra.DisponivelAte, Model.Duracao);
+                            int? rende = Model.RendePorQuadra.TryGetValue(quadra.Id, out var rendeDaQuadra) ? rendeDaQuadra : null;
                         }
                         <td>
                             <input type="datetime-local" name="de" class="form-control form-control-sm" form="@formId"

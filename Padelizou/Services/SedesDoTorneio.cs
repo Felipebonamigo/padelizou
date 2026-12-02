@@ -179,6 +179,29 @@ public sealed class SedesDoTorneio
     // teria como saber qual venceu. Aqui a tela CALCULA e mostra; quem manda é a janela.
     //
     // Null quando a janela não tem as duas pontas: sem começo ou sem fim não há quantas contar.
+    // A MESMA PERGUNTA, NO CALENDÁRIO DO TORNEIO (02/12/2026). 🗣️ Felipe, no Planejamento do 3ª Etapa
+    // EPT: *"tem algo estranho nessa contagem de quadras"* — a janela de sex 18h a dom 19h40 dizia 60
+    // jogos por quadra, porque a conta acima corre o relógio direto, noite inclusive. Aqui contam só
+    // os horários em que a GRADE começa jogo (HorarioDoDia: abertura e último jogo de cada dia), dentro
+    // da janela. Pra janela de um dia só, dentro do expediente, o número é o mesmo da conta acima.
+    public static int? JogosQueCabemNaJanela(Torneio torneio, int quadras, DateTime? de, DateTime? ate)
+    {
+        if (de is not DateTime inicio || ate is not DateTime fim) return null;
+        if (fim < inicio) return 0;
+
+        var calendario = HorarioDoDia.Do(torneio);
+        int duracao = torneio.TempoPrevistoPartidaMinutos > 0 ? torneio.TempoPrevistoPartidaMinutos : 50;
+        // Teto do laço: 30 dias de grade — só pra que uma janela absurda não vire laço sem fim.
+        int teto = 30 * 24 * 60 / duracao, rodadas = 0;
+
+        for (var h = torneio.AberturaDaGrade; h <= fim && teto-- > 0; h = calendario.DepoisDe(h, duracao))
+        {
+            if (calendario.UltimoInicio is DateTime ultimo && h > ultimo) break;
+            if (h >= inicio) rodadas++;
+        }
+        return Math.Max(quadras, 1) * rodadas;
+    }
+
     public static int? JogosQueCabemNaJanela(int quadras, DateTime? de, DateTime? ate, int duracaoMinutos)
     {
         if (de is not DateTime inicio || ate is not DateTime fim) return null;
