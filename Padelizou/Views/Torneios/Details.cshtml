@@ -3213,6 +3213,14 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                             termina <strong>@prev.FimPrevisto.ToString("dddd dd/MM 'às' HH:mm")</strong>
                                             — @prev.Dias @(prev.Dias == 1 ? "dia" : "dias") de quadra.
                                         </text>
+                                        @if (prev.JogosQueNaoCabem > 0)
+                                        {
+                                            <div class="text-danger fw-semibold mt-1">
+                                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                                @prev.JogosQueNaoCabem @(prev.JogosQueNaoCabem == 1 ? "jogo não cabe" : "jogos não cabem") nos horários e
+                                                @(prev.JogosQueNaoCabem == 1 ? "ficaria" : "ficariam") sem hora — veja a Prévia por fase no Planejamento de quadras.
+                                            </div>
+                                        }
                                     }
                                 </div>
                                 @if (prev.EstouraOPrazo)
