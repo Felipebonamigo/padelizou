@@ -7971,10 +7971,19 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         <i class="bi bi-eye"></i>
                                         <strong>Prévia do caminho até a final</strong> — o quadro se preenche sozinho
                                         quando o último jogo dos grupos acabar.
-                                        <span class="d-block text-muted mt-1">
-                                            Entre os segundos colocados, quem passa e de que lado da chave cai depende da
-                                            campanha de cada dupla — por isso os confrontos ainda podem mudar.
-                                        </span>
+                                        @if (Padelizou.Services.CruzamentoDoMataMata.ConfrontosDependemDaCampanha(categoria))
+                                        {
+                                            <span class="d-block text-muted mt-1">
+                                                Entre os segundos colocados, quem passa e de que lado da chave cai depende da
+                                                campanha de cada dupla — por isso os confrontos ainda podem mudar.
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="d-block text-muted mt-1">
+                                                Os confrontos são fixos por colocação: falta só saber quem termina em cada posição.
+                                            </span>
+                                        }
                                     </div>
 
                                     @* HORA e QUADRA vêm da MESMA projeção da aba Jogos

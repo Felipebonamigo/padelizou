@@ -37,10 +37,12 @@ public static class AvancoDaChave
     // com buraco, e quem monta o jogo (RoboDoChaveamento) cria os confrontos cujas DUAS vagas
     // já têm dono.
     //
-    // A ORDEM importa: os vencedores vêm primeiro, na ordem dos jogos, e os byes depois, porque
-    // quem pareia (ChaveamentoMataMata.ParearVencedores) cruza o primeiro com o último. Assim
-    // cada vencedor da primeira rodada encontra uma dupla que passou direto — que é o desenho
-    // certo de uma chave de 24 em quadro de 32.
+    // A ORDEM importa: vencedores na ordem dos jogos e byes do melhor pro pior, montados por
+    // ChaveamentoMataMata.RodadaDepoisDaFolga (vencedor na frente; folga na frente quando há
+    // mais folga do que vencedor — 5 grupos, 02/12/2026), porque quem pareia
+    // (ChaveamentoMataMata.ParearVencedores) cruza o primeiro com o último. Assim cada vencedor
+    // da primeira rodada encontra uma dupla que passou direto — que é o desenho certo de uma
+    // chave de 24 em quadro de 32.
     //
     // ⚠️ E a SEMEADURA da primeira fase conta com exatamente esta ordem (vencedores por Id do
     // jogo, byes do melhor pro pior) pra saber em que metade da chave cada bye cai — é assim
@@ -115,9 +117,12 @@ public static class AvancoDaChave
 
         // O bye é coisa da PRIMEIRA rodada do mata-mata: quem folgou entra na SEGUNDA fase e
         // pronto. Somá-lo em qualquer outra ressuscitaria gente a cada rodada.
+        // Vencedores e folgas na ordem de ChaveamentoMataMata.RodadaDepoisDaFolga — com mais
+        // folga do que vencedor, a folga vai na frente (5 grupos, 02/12/2026).
         if (faseConcluida == PrimeiraFaseDeMataMata(fasesDaCategoria))
-            vagas.AddRange((await ByesDaCategoriaAsync(context, categoriaId, buscarPontos))
-                .Select(id => (int?)id));
+            return ChaveamentoMataMata.RodadaDepoisDaFolga(vagas,
+                (await ByesDaCategoriaAsync(context, categoriaId, buscarPontos))
+                    .Select(id => (int?)id).ToList());
 
         return vagas;
     }

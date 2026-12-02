@@ -158,10 +158,11 @@ public static class ProximasFasesDaChave
             .ToDictionary(p => (p.Fase, numeroNaFase[p.Id]), p => p.Vencedor!);
 
         // Na DTN já nascida quem segue é o perdedor (o nome do vencedor não serve de nada ali).
-        var lados = daFase
-            .Select((_, i) => invertida ? LadoDoPerdedor(primeiraFase, i + 1) : LadoDoVencedor(primeiraFase, i + 1, vencedores))
-            .Concat(byes.Select(b => new Lado(b)))
-            .ToList();
+        var lados = ChaveamentoMataMata.RodadaDepoisDaFolga(
+            daFase
+                .Select((_, i) => invertida ? LadoDoPerdedor(primeiraFase, i + 1) : LadoDoVencedor(primeiraFase, i + 1, vencedores))
+                .ToList(),
+            byes.Select(b => new Lado(b)).ToList());
 
         // Quantos jogos cada fase JÁ TEM de verdade: a projeção não repete o que existe.
         var jaSaoReais = partidasDeMataMata
@@ -239,10 +240,9 @@ public static class ProximasFasesDaChave
         var rodadas = new List<RodadaQueVem> { primeira };
         if (abertura.Fase != "Final")
         {
-            var lados = abertura.Confrontos
-                .Select((_, i) => LadoDoPerdedor(abertura.Fase, i + 1))
-                .Concat(abertura.Byes.Select(id => doPiorProMelhor[id]))
-                .ToList();
+            var lados = ChaveamentoMataMata.RodadaDepoisDaFolga(
+                abertura.Confrontos.Select((_, i) => LadoDoPerdedor(abertura.Fase, i + 1)).ToList(),
+                abertura.Byes.Select(id => doPiorProMelhor[id]).ToList());
             rodadas.AddRange(Encadear(lados, invertida: true));
         }
         return new CadeiaDeFases(categoria, fimDosGrupos, rodadas, categoriaDaDtnId);
@@ -289,13 +289,12 @@ public static class ProximasFasesDaChave
             faltam.Select(x => (VagaDeGrupo(x.Confronto.Lado1), VagaDeGrupo(x.Confronto.Lado2))).ToList(),
             faltam.Select(x => x.Numero).ToList());
 
-        var proximos = confrontos
-            .Select((_, i) => LadoDoVencedor(fase, i + 1, vencedores))
-            // Quem folga a primeira rodada entra DEPOIS dos vencedores, na mesma ordem do
-            // avanço de verdade — é o que faz cada vencedor cruzar com uma vaga que passou
-            // direto. Aqui o bye ainda não tem nome: é a colocação ("2º do Grupo C").
-            .Concat(byes.Select(VagaDeGrupo))
-            .ToList();
+        // Vencedores e folgas na mesma ordem do avanço de verdade
+        // (ChaveamentoMataMata.RodadaDepoisDaFolga) — é o que faz cada vencedor cruzar com uma
+        // vaga que passou direto. Aqui o bye ainda não tem nome: é a colocação ("2º do Grupo C").
+        var proximos = ChaveamentoMataMata.RodadaDepoisDaFolga(
+            confrontos.Select((_, i) => LadoDoVencedor(fase, i + 1, vencedores)).ToList(),
+            byes.Select(VagaDeGrupo).ToList());
 
         var rodadas = new List<RodadaQueVem>();
         if (primeira.Confrontos.Count > 0) rodadas.Add(primeira);
