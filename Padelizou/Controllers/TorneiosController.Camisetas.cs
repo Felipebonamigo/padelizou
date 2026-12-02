@@ -161,5 +161,62 @@ namespace Padelizou.Controllers
             TempData["Sucesso"] = $"Camiseta {CamisetaDeBrinde.NomeDo(tamanho)} anotada.";
             return RedirectToAction("Details", new { id });
         }
+
+        // O ORGANIZADOR ACERTA O TAMANHO DE UM INSCRITO, pelo selo da lista (02/12/2026).
+        // 🗣️ Felipe: "permita o organizador alterar o tamanho da camisa dos inscritos, clicando e
+        // selecionando". Sem o prazo do atleta (CamisetaEscolhaAte): o prazo existe pra fechar a
+        // encomenda, e quem fecha a encomenda é ele. Escolher POR alguém não sobrescreve o perfil
+        // preenchido dessa pessoa (GuardarNoPerfil com eleMesmo: false).
+        [HttpPost]
+        [Authorize]
+        public async Task<IActionResult> DefinirCamisetaDoInscrito(int torneioId, int jogadorId, string? tamanho)
+        {
+            var torneio = await _context.Torneios.FindAsync(torneioId);
+            if (torneio == null) return NotFound();
+            if (!await EhOrganizadorAsync(torneioId, ObterJogadorIdLogado() ?? 0)) return Forbid();
+
+            if (!torneio.OfereceCamiseta)
+            {
+                TempData["Erro"] = "Este torneio não tem camiseta de brinde.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
+            if (!await CamisetaDeBrinde.EstaInscritoAsync(_context, torneioId, jogadorId))
+            {
+                TempData["Erro"] = "Essa pessoa não está inscrita neste torneio.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
+
+            var atual = await _context.CamisetasDosAtletas.FindAsync(torneioId, jogadorId);
+            if (string.IsNullOrWhiteSpace(tamanho))
+            {
+                if (atual != null)
+                {
+                    _context.CamisetasDosAtletas.Remove(atual);
+                    await _context.SaveChangesAsync();
+                }
+                TempData["Sucesso"] = "Camiseta retirada.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
+
+            if (!CamisetaDeBrinde.Oferecidos(torneio).Contains(tamanho))
+            {
+                TempData["Erro"] = "Esse tamanho não está disponível neste torneio.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
+
+            if (atual == null)
+                _context.CamisetasDosAtletas.Add(new CamisetaDoAtleta { TorneioId = torneioId, JogadorId = jogadorId, Tamanho = tamanho });
+            else
+            {
+                atual.Tamanho = tamanho;
+                atual.EscolhidaEm = DateTime.Now;
+            }
+            if (await _context.Jogadores.FindAsync(jogadorId) is Jogador atleta)
+                CamisetaDeBrinde.GuardarNoPerfil(atleta, tamanho, eleMesmo: false);
+
+            await _context.SaveChangesAsync();
+            TempData["Sucesso"] = $"Camiseta {CamisetaDeBrinde.NomeDo(tamanho)} anotada.";
+            return RedirectToAction("Details", new { id = torneioId });
+        }
     }
 }

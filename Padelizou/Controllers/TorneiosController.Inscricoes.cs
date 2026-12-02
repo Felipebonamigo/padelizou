@@ -496,9 +496,14 @@ namespace Padelizou.Controllers
             var torneio = await _context.Torneios.FindAsync(torneioId);
             if (torneio == null) return NotFound();
 
-            if (torneio.Status != "Inscrições Abertas")
+            // ⚠️ ATÉ O SORTEIO, e não mais até o fim das inscrições (02/12/2026). 🗣️ Felipe: *"depois que
+            // encerrar as inscrições os organizadores podem [...] remover duplas"* — e *"a exclusão de dupla é
+            // somente antes de começar os jogos"*. Com jogo criado, tirar a dupla deixaria grupo e grade
+            // furados: daí pra frente é refazer o chaveamento da categoria, ou W.O. quando o torneio já começou.
+            if (await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId))
             {
-                TempData["Erro"] = "Só é possível remover inscritos enquanto as inscrições estiverem abertas.";
+                TempData["Erro"] = "As chaves já foram sorteadas — excluir esta dupla agora exige refazer o "
+                    + "chaveamento da categoria. Depois que os jogos começam, quem não puder jogar leva W.O.";
                 return RedirectToAction("Details", new { id = torneioId });
             }
 

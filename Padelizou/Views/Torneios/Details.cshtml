@@ -1221,7 +1221,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
     </li>
 
     <!-- Só mostra a aba de Inscrição se o status permitir -->
-    @if (Model.Status == "Inscrições Abertas")
+    @* O organizador inscreve até o sorteio, mesmo com as inscrições encerradas (02/12/2026). *@
+    @if (Model.Status == "Inscrições Abertas" || ViewBag.OrganizadorPodeInscrever == true)
     {
         <li class="nav-item" role="presentation">
             <button class="nav-link fw-bold" id="inscricao-tab" data-bs-toggle="tab" data-bs-target="#inscricao" type="button" role="tab" style="color: var(--padel-green); background-color: var(--pdz-navy-fixed);">
@@ -1619,7 +1620,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     }
                                     <div class="d-flex align-items-center gap-2">
                                         <partial name="_JogadorChip" model="dupla.Jogador1" />
-                                        <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador1" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }) })' />
+                                        <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador1" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }), ["PodeMudarCamiseta"] = ViewBag.PodeGerenciar == true, ["TorneioDaCamiseta"] = Model })' />
                                     </div>
                                     @* Inscrição sem parceiro tem Jogador2 nulo — o chip
                                        espera um jogador de verdade e explodia a tela toda. *@
@@ -1627,7 +1628,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     {
                                         <div class="d-flex align-items-center gap-2">
                                             <partial name="_JogadorChip" model="dupla.Jogador2" />
-                                            <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador2" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }) })' />
+                                            <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador2" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }), ["PodeMudarCamiseta"] = ViewBag.PodeGerenciar == true, ["TorneioDaCamiseta"] = Model })' />
                                         </div>
                                     }
                                     else
@@ -2047,6 +2048,138 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         }
                                         }
                                     }
+
+                                    @* ── ALTERAR/EXCLUIR ESTA DUPLA (02/12/2026) ─────────────────────
+                                       🗣️ Felipe: *"permita tambem que o organizador possa remover o
+                                       inscrito que quiser aqui, ou colocar em outra categoria, ou
+                                       trocar o parceiro tambem, mas deixe isso minimizado"*.
+                                       As mesmas ações do Gerenciar Inscritos, no card que ele já está
+                                       olhando — e as MESMAS ações do servidor, que é quem confere cada
+                                       janela: excluir e trocar de categoria só antes do sorteio
+                                       (depois, quem não puder jogar leva W.O.); parceiro até a dupla
+                                       entrar em quadra; impedimento até o sorteio.
+                                       Os ids têm prefixo "alt" porque o Gerenciar está na mesma
+                                       página com ids "trocaParceiro-"/"sai1-": id repetido faria um
+                                       botão abrir o outro. *@
+                                    @* O bool sai do ViewBag ANTES do `if`: dentro de uma expressão dynamic o
+                                       `is { } altJ1` não conta como atribuído (CS0165). *@
+                                    @{ bool altPodeGerenciar = ViewBag.PodeGerenciar == true; }
+                                    @if (altPodeGerenciar && !dupla.EhTime && dupla.Jogador1 is { } altJ1)
+                                    {
+                                        var semSorteio = ViewBag.JaSorteou == false;
+                                        var altNomes = altJ1.NomeNaTela + (dupla.Jogador2 is { } altJ2 ? " e " + altJ2.NomeNaTela : "");
+                                        <details class="pdz-alterar-dupla mt-2 small">
+                                            <summary class="text-muted" style="cursor: pointer;">
+                                                <i class="bi bi-pencil"></i> Alterar/excluir esta dupla
+                                            </summary>
+                                            <div class="border rounded p-2 mt-2 d-flex flex-column gap-2" style="background-color: var(--pdz-surface-alt);">
+                                                <form asp-controller="Duplas" asp-action="TrocarParceiro" method="post"
+                                                      class="pdz-form-parceiro" data-categoria="@dupla.CategoriaId" data-manter-posicao>
+                                                    <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                    <div class="fw-bold mb-1"><i class="bi bi-arrow-left-right"></i> @(dupla.Jogador2 != null ? "Trocar parceiro" : "Definir parceiro")</div>
+                                                    @if (dupla.Jogador2 != null)
+                                                    {
+                                                        <div class="mb-1">
+                                                            <span class="text-muted me-1">Quem sai?</span>
+                                                            <div class="form-check form-check-inline">
+                                                                <input class="form-check-input" type="radio" name="saiId" checked
+                                                                       value="@dupla.Jogador2Id" id="altSai2-@dupla.Id" />
+                                                                <label class="form-check-label" for="altSai2-@dupla.Id">@dupla.Jogador2.NomeNaTela</label>
+                                                            </div>
+                                                            <div class="form-check form-check-inline">
+                                                                <input class="form-check-input" type="radio" name="saiId"
+                                                                       value="@dupla.Jogador1Id" id="altSai1-@dupla.Id" />
+                                                                <label class="form-check-label" for="altSai1-@dupla.Id">@altJ1.NomeNaTela</label>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                    <div class="position-relative mb-1 pdz-bp-caixa">
+                                                        <input type="text" class="form-control form-control-sm pdz-bp-campo"
+                                                               placeholder="Procure pelo nome ou apelido" autocomplete="off" spellcheck="false" />
+                                                        <div class="text-muted mt-1 pdz-bp-dica">Digite 3 letras e escolha na lista. Não achou? Preencha o CPF.</div>
+                                                        <input type="hidden" name="novoParceiroId" class="pdz-bp-id" />
+                                                        <div class="list-group position-absolute w-100 shadow d-none pdz-busca-lista pdz-bp-lista"></div>
+                                                    </div>
+                                                    <div class="alert alert-success py-1 px-2 mb-1 d-none d-flex justify-content-between align-items-center pdz-bp-escolhido">
+                                                        <span><i class="bi bi-check-circle-fill"></i> <strong class="pdz-bp-escolhido-nome"></strong></span>
+                                                        <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 pdz-bp-trocar">trocar</button>
+                                                    </div>
+                                                    <div class="d-flex gap-2 flex-wrap pdz-bp-por-cpf">
+                                                        <input type="text" name="cpfNovoParceiro" class="form-control form-control-sm" style="max-width: 11rem;"
+                                                               placeholder="CPF do parceiro" data-mascara="cpf" inputmode="numeric" required />
+                                                        <input type="text" name="nomeNovoParceiro" class="form-control form-control-sm" style="max-width: 14rem;"
+                                                               placeholder="Nome (se não tiver cadastro)" />
+                                                    </div>
+                                                    <div class="form-check mt-1 d-none pdz-juntar-caixa">
+                                                        <input class="form-check-input" type="checkbox" value="true"
+                                                               name="juntarComInscricaoSolo" id="altJuntar-@dupla.Id" />
+                                                        <label class="form-check-label" for="altJuntar-@dupla.Id">
+                                                            Juntar com a inscrição que já existe
+                                                            <span class="text-muted d-block pdz-juntar-quem"></span>
+                                                        </label>
+                                                    </div>
+                                                    <button type="submit" class="btn btn-sm btn-padel mt-1">
+                                                        <i class="bi bi-check-lg"></i> Confirmar parceiro
+                                                    </button>
+                                                </form>
+
+                                                @if (semSorteio && Model.Categorias.Count > 1)
+                                                {
+                                                    <form asp-controller="Torneios" asp-action="TrocarCategoriaDupla" method="post"
+                                                          class="d-flex gap-2 align-items-center flex-wrap" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <span class="fw-bold"><i class="bi bi-shuffle"></i> Categoria</span>
+                                                        <select name="novaCategoriaId" class="form-select form-select-sm" style="width: auto;" required>
+                                                            <option value="" selected disabled>Pra qual?</option>
+                                                            @foreach (var outraCategoria in Model.Categorias.Where(c => c.Id != dupla.CategoriaId))
+                                                            {
+                                                                <option value="@outraCategoria.Id">@outraCategoria.Nome</option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Mover</button>
+                                                    </form>
+                                                }
+
+                                                @if (semSorteio)
+                                                {
+                                                    var turnoDaDupla = Padelizou.Services.AlteracaoDeImpedimento.TurnoAtual(dupla);
+                                                    <form asp-controller="Torneios" asp-action="AlterarImpedimentoOrganizador" method="post"
+                                                          class="d-flex gap-2 align-items-center flex-wrap" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <span class="fw-bold"><i class="bi bi-slash-circle"></i> Não pode jogar</span>
+                                                        <select name="turno" class="form-select form-select-sm" style="width: auto;">
+                                                            @foreach (var opcao in Padelizou.Services.TurnosDoTorneio.Oferecidos(Model, turnoDaDupla))
+                                                            {
+                                                                <option value="@opcao" selected="@(opcao == turnoDaDupla)">
+                                                                    @Padelizou.Services.AlteracaoDeImpedimento.Rotulo(opcao)
+                                                                </option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-sm btn-outline-primary">Salvar</button>
+                                                    </form>
+
+                                                    <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
+                                                          data-confirmar-tom="perigo"
+                                                          data-confirmar-titulo="Excluir do torneio?"
+                                                          data-confirmar="@altNomes sai do torneio e é avisado. Se houver lista de espera, a vaga é oferecida pra próxima."
+                                                          data-confirmar-ok="Excluir" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                            <i class="bi bi-trash"></i> Excluir esta dupla
+                                                        </button>
+                                                    </form>
+                                                }
+                                                else
+                                                {
+                                                    <div class="text-muted">
+                                                        As chaves já foram sorteadas: excluir, mudar de categoria e o impedimento
+                                                        ficam travados. Se a dupla não puder jogar, registre W.O. no jogo.
+                                                    </div>
+                                                }
+                                            </div>
+                                        </details>
+                                    }
+                                    <span hidden data-fim-alterar-dupla></span>
                                 </div>
                             </div>
                         }
@@ -5751,7 +5884,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                     @(dupla.Completa ? "Trocar parceiro" : "Definir parceiro")
                                                 </button>
                                             }
-                                            @if (Model.Status == "Inscrições Abertas")
+                                            @if (ViewBag.JaSorteou == false)
                                             {
                                                 @* Só o ícone: "Remover" é a ação que ninguém procura e
                                                    a única sem volta. Escrita por extenso, ela puxava o
@@ -5781,7 +5914,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                o servidor (TrocarCategoriaDupla), e a mensagem de erro dele
                                                já explica o motivo. Filtrar aqui seria a segunda cópia da
                                                mesma regra, com risco de as duas discordarem um dia. *@
-                                            @if (Model.Categorias.Count > 1)
+                                            @if (ViewBag.JaSorteou == false && Model.Categorias.Count > 1)
                                             {
                                                 <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
                                                         data-bs-toggle="collapse" data-bs-target="#trocarCategoria-@dupla.Id">
@@ -5909,7 +6042,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         </div>
                                     }
 
-                                    @if (Model.Status == "Inscrições Abertas" && Model.Categorias.Count > 1)
+                                    @if (ViewBag.JaSorteou == false && Model.Categorias.Count > 1)
                                     {
                                         <div class="collapse mt-2" id="trocarCategoria-@dupla.Id">
                                             <form asp-controller="Torneios" asp-action="TrocarCategoriaDupla" method="post"

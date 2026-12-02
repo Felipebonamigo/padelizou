@@ -898,6 +898,15 @@ namespace Padelizou.Controllers
 
             ViewBag.GestaoSoLeitura = ViewBag.PodeGerenciar == true && !ehOrganizadorDeVerdade;
 
+            // O ORGANIZADOR INSCREVE COM AS INSCRIÇÕES ENCERRADAS (02/12/2026, 🗣️ Felipe: *"depois que
+            // encerrar as inscrições os organizadores podem [...] adicionar duplas"*). Até o sorteio: depois
+            // dele, entrar alguém refaz o chaveamento da categoria (parte 2). DuplasController.Create confere de novo.
+            ViewBag.OrganizadorPodeInscrever = ehOrganizadorDeVerdade
+                && torneio.Status != "Inscrições Abertas"
+                && !Padelizou.Services.CancelamentoDoTorneio.EstaCancelado(torneio.Status)
+                && torneio.Status != "Finalizado"
+                && !await _context.Partidas.AnyAsync(p => p.TorneioId == id);
+
             // Quem enxerga o botão do grupo no WhatsApp: quem está inscrito e quem cuida do
             // torneio. Fica AQUI, e não na view, porque é uma decisão de quem-pode — a view só
             // pergunta ao Services/GrupoDoTorneioNoWhatsApp se há link pra esta pessoa.
