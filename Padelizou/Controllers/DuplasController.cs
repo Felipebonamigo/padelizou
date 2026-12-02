@@ -138,7 +138,10 @@ namespace Padelizou.Controllers
             string? ladoJogador1 = null,
             // O tamanho da camiseta de brinde de cada um (Services/CamisetaDeBrinde). Opcional, e
             // nunca derruba a inscrição.
-            string? camiseta1 = null, string? camiseta2 = null)
+            string? camiseta1 = null, string? camiseta2 = null,
+            // O organizador confirmou o aviso "incluir agora refaz o sorteio e o chaveamento da
+            // categoria" (02/12/2026). Só vale pra ele, e só depois do sorteio.
+            bool refazerChave = false)
         {
             // A coluna CPF tem 11 chars: se vier "111.444.777-35" do formulário, o INSERT
             // estoura com "value too long" e o jogador só vê a página de erro. A tela pede
@@ -270,14 +273,39 @@ namespace Padelizou.Controllers
             // O ORGANIZADOR inscreve também com as inscrições encerradas, até o sorteio (02/12/2026, 🗣️
             // Felipe: *"depois que encerrar as inscrições os organizadores podem [...] adicionar duplas"*).
             // Cancelado e finalizado continuam fechados pra todo mundo.
-            bool organizadorAntesDoSorteio = torneio != null
-                && !CancelamentoDoTorneio.EstaCancelado(torneio.Status) && torneio.Status != "Finalizado"
-                && !await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId)
-                && await UsuarioEhOrganizadorAsync(torneioId);
-            if (torneio == null || (torneio.Status != "Inscrições Abertas" && !organizadorAntesDoSorteio))
+            //
+            // DEPOIS DO SORTEIO (parte 2, 02/12/2026): 🗣️ *"avisa que terá que refazer o sorteio e
+            // chaveamento, e se o usuario aceitar, refaz o chaveamento"*. Só com `refazerChave`, e só
+            // a categoria da dupla é sorteada de novo (Services/ChaveDaCategoria).
+            bool jaSorteou = await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId);
+            bool ehOrganizador = torneio != null && await UsuarioEhOrganizadorAsync(torneioId);
+            bool organizadorPode = torneio != null && ehOrganizador
+                && !CancelamentoDoTorneio.EstaCancelado(torneio.Status) && torneio.Status != "Finalizado";
+            if (torneio == null || (torneio.Status != "Inscrições Abertas" && !organizadorPode))
             {
                 TempData["Erro"] = "As inscrições deste torneio não estão mais abertas.";
                 return RedirectToAction("Details", "Torneios", new { id = torneioId });
+            }
+            var chaveDaCategoria = new ChaveDaCategoria(_context, _estatisticas);
+            if (jaSorteou)
+            {
+                if (!ehOrganizador)
+                {
+                    TempData["Erro"] = "As chaves deste torneio já foram sorteadas.";
+                    return RedirectToAction("Details", "Torneios", new { id = torneioId });
+                }
+                if (!refazerChave)
+                {
+                    TempData["Erro"] = "As chaves já foram sorteadas — incluir esta dupla refaz o sorteio e o "
+                        + "chaveamento da categoria. Marque a confirmação pra seguir.";
+                    return RedirectToAction("Details", "Torneios", new { id = torneioId });
+                }
+                var categoriaDoSorteio = await _context.Categorias.FirstOrDefaultAsync(c => c.Id == categoriaId && c.TorneioId == torneioId);
+                if (categoriaDoSorteio != null && await chaveDaCategoria.PorQueNaoRefazAsync(categoriaDoSorteio) is { } motivoDaChave)
+                {
+                    TempData["Erro"] = motivoDaChave;
+                    return RedirectToAction("Details", "Torneios", new { id = torneioId });
+                }
             }
 
             // ⚠️ TURNO QUE O TORNEIO NÃO TEM NÃO ENTRA, e aqui é onde isso custa dinheiro: o
@@ -629,6 +657,15 @@ namespace Padelizou.Controllers
 
             await AvisarImpedimentoQueNaoEntrouAsync(torneio, dupla, impedimentoAoJuntar);
 
+            string chaveRefeita = "";
+            if (jaSorteou && !emListaDeEspera)
+            {
+                await chaveDaCategoria.LimparAsync(categoria);
+                chaveRefeita = await chaveDaCategoria.SortearDeNovoAsync(torneioId, categoria.Id) is { } erroDaChave
+                    ? $" ⚠️ A chave não foi sorteada de novo: {erroDaChave}"
+                    : " A chave da categoria foi sorteada de novo — confira os grupos e os horários.";
+            }
+
             var inscritos = jogador2 == null
                 ? new[] { jogador1.Id }
                 : new[] { jogador1.Id, jogador2.Id };
@@ -700,7 +737,7 @@ namespace Padelizou.Controllers
                 ? "Vagas esgotadas — sua inscrição entrou na lista de espera. Se alguém desistir, você é chamado na ordem de inscrição."
                 : jogador2 == null
                     ? "Inscrição confirmada! Você está sem parceiro — defina o parceiro pela tela do torneio quando encontrar alguém."
-                    : "Inscrição confirmada com sucesso!") + juntadas;
+                    : "Inscrição confirmada com sucesso!") + juntadas + chaveRefeita;
 
             // A tela do torneio convida a instalar o app. É o melhor momento que existe: a
             // pessoa acabou de se inscrever e a próxima notícia que ela espera — o sorteio

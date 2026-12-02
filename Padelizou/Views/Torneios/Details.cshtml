@@ -2179,9 +2179,22 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                 }
                                                 else
                                                 {
+                                                    @* EXCLUIR DEPOIS DO SORTEIO (02/12/2026): refaz a chave só desta categoria.
+                                                       O servidor recusa se algum jogo da categoria já começou. *@
+                                                    <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
+                                                          data-confirmar-tom="perigo"
+                                                          data-confirmar-titulo="Excluir e refazer a chave?"
+                                                          data-confirmar="@altNomes sai do torneio e é avisado. A chave de @dupla.Categoria?.Nome é sorteada de novo: grupos e horários dessa categoria mudam. As outras categorias ficam como estão."
+                                                          data-confirmar-ok="Excluir e refazer" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <input type="hidden" name="refazerChave" value="true" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                            <i class="bi bi-trash"></i> Excluir e refazer a chave da categoria
+                                                        </button>
+                                                    </form>
                                                     <div class="text-muted">
-                                                        As chaves já foram sorteadas: excluir e mudar de categoria
-                                                        ficam travados. Se a dupla não puder jogar, registre W.O. no jogo.
+                                                        Com as chaves sorteadas, mudar de categoria fica travado. Depois que um jogo
+                                                        da categoria começa, quem não puder jogar leva W.O.
                                                     </div>
                                                 }
                                             </div>
@@ -2723,6 +2736,20 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
 
             @* O id existe pro aviso de "já inscrito" poder travar o envio quando o parceiro
                escolhido já tem dupla fechada nesta categoria. *@
+            @* INCLUIR DEPOIS DO SORTEIO (02/12/2026): 🗣️ Felipe — *"avisa que terá que refazer o sorteio e
+               chaveamento, e se o usuario aceitar, refaz o chaveamento"*. O servidor recusa sem esta marca. *@
+            @if (ViewBag.JaSorteou == true && ViewBag.PodeGerenciar == true)
+            {
+                <div class="alert alert-warning mt-3 mb-0">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="refazerChave" value="true" id="refazerChaveInscricao" required />
+                        <label class="form-check-label" for="refazerChaveInscricao">
+                            As chaves já foram sorteadas. Incluir esta dupla <strong>refaz o sorteio e o chaveamento da categoria dela</strong>
+                            (grupos e horários dessa categoria mudam; as outras categorias ficam como estão).
+                        </label>
+                    </div>
+                </div>
+            }
             <button type="submit" id="btn-inscrever-dupla" class="btn btn-padel btn-lg w-100 mt-3 shadow-sm">
                 <i class="bi bi-check2-circle"></i> Confirmar Inscrição da Dupla
             </button>
