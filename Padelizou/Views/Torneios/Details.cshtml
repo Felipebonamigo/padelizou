@@ -2169,7 +2169,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                     <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
                                                           data-confirmar-tom="perigo"
                                                           data-confirmar-titulo="Excluir do torneio?"
-                                                          data-confirmar="@altNomes sai do torneio e é avisado. Se houver lista de espera, a vaga é oferecida pra próxima."
+                                                          data-confirmar="@altNomes @(dupla.Jogador2 != null ? "saem" : "sai") do torneio e são avisados. Se houver lista de espera, a vaga é oferecida pra próxima."
                                                           data-confirmar-ok="Excluir" data-manter-posicao>
                                                         <input type="hidden" name="duplaId" value="@dupla.Id" />
                                                         <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -2184,7 +2184,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                     <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
                                                           data-confirmar-tom="perigo"
                                                           data-confirmar-titulo="Excluir e refazer a chave?"
-                                                          data-confirmar="@altNomes sai do torneio e é avisado. A chave de @dupla.Categoria?.Nome é sorteada de novo: grupos e horários dessa categoria mudam. As outras categorias ficam como estão."
+                                                          data-confirmar="@altNomes @(dupla.Jogador2 != null ? "saem" : "sai") do torneio e são avisados. A chave de @dupla.Categoria?.Nome é sorteada de novo: grupos e horários dessa categoria mudam. As outras categorias ficam como estão."
                                                           data-confirmar-ok="Excluir e refazer" data-manter-posicao>
                                                         <input type="hidden" name="duplaId" value="@dupla.Id" />
                                                         <input type="hidden" name="refazerChave" value="true" />
@@ -8128,11 +8128,24 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
     }
     <!-- SCRIPT (Coloque no final do arquivo Details.cshtml) -->
     <script>
+            // A ESCOLHA FICA NA SESSÃO (02/12/2026): as ações do card (camisa, alterar, excluir) são POST
+            // com redirect, e a lista voltava pra "Todas as categorias" a cada uma. Por página, e só
+            // depois de alguém escolher — quem nunca mexeu continua abrindo no padrão do servidor.
             function mostrarCategoriaInscritos(categoriaId) {
                 document.querySelectorAll('.categoria-inscritos-conteudo').forEach(function (el) {
                     el.style.display = (el.getAttribute('data-categoria-id') === String(categoriaId)) ? 'block' : 'none';
                 });
+                try { sessionStorage.setItem('pdz-categoria-inscritos:' + location.pathname, String(categoriaId)); } catch (e) { }
             }
+            (function () {
+                var guardada = null;
+                try { guardada = sessionStorage.getItem('pdz-categoria-inscritos:' + location.pathname); } catch (e) { }
+                var seletor = document.getElementById('seletorCategoriaInscritos');
+                if (guardada == null || !seletor) return;
+                if (!Array.prototype.some.call(seletor.options, function (o) { return o.value === guardada; })) return;
+                seletor.value = guardada;
+                mostrarCategoriaInscritos(guardada);
+            })();
 
             function toggleImpedimentosEdicao() {
                 var ligado = document.getElementById('editImpSwitch').checked;
