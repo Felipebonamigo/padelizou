@@ -227,6 +227,29 @@ public static class AuditoriaDaGrade
             }
         }
 
+        // ── 1b. A FINAL ANTES DE JOGO DE GRUPO (02/12/2026) ──────────────────────────────
+        // 🗣️ *"a final nunca pode ser antes de jogo de grupo"*. A grade e a prévia já obedecem
+        // (OrdemDasFases.FimAntesDoPosto); o que chega aqui é troca na mão, que vale — mas avisa.
+        // Pelo ÚLTIMO jogo de grupo, retardatário incluído: é justamente ele que a régua do bloco
+        // acima deixa passar. A final que a regra acima já acusou não sai duas vezes.
+        if (porPosto.FirstOrDefault(p => p.Posto == OrdemDasFases.PostoDaFaseDeGrupos) is { } fase0)
+        {
+            var ultimoGrupo = fase0.Jogos.Max(j => j.HorarioPrevisto!.Value);
+
+            foreach (var final in porPosto.Where(p => p.Posto == OrdemDasFases.PostoDaFinal)
+                         .SelectMany(p => p.Jogos)
+                         .Where(j => j.HorarioPrevisto <= ultimoGrupo))
+            {
+                var texto = $"{final.Fase} de {Nome(final.Dupla1Id)} × {Nome(final.Dupla2Id)} está "
+                    + $"{final.HorarioPrevisto:dd/MM 'às' HH:mm}, antes do último jogo de grupo do torneio "
+                    + $"({ultimoGrupo:dd/MM 'às' HH:mm}) — a final vai pro fim do torneio.";
+                if (achados.Any(a => a.Regra == FaseForaDeOrdem && a.Quando == final.HorarioPrevisto
+                                     && a.Descricao.StartsWith($"{final.Fase} de {Nome(final.Dupla1Id)}")))
+                    continue;
+                achados.Add(new Achado(FaseForaDeOrdem, texto, final.HorarioPrevisto));
+            }
+        }
+
         // ── 2. A mesma PESSOA em dois jogos ao mesmo tempo ───────────────────────────────
         //
         // ⚠️ POR PESSOA, NÃO POR DUPLA, e é a mesma razão do `Encaixar`: com a chave direta (ou

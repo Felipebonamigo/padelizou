@@ -102,4 +102,29 @@ public static class OrdemDasFases
 
         return lista[fim - 1];
     }
+
+    // ── A FINAL ESPERA O ÚLTIMO JOGO DE GRUPO ────────────────────────────────────────────────
+    // 🗣️ Felipe, 02/12/2026, com a 3ª Etapa EPT: a Final da 4ª e a da 7ª às 21h20 de sábado e
+    // grupos de outras categorias às 08h de domingo — *"a final nunca pode ser antes de jogo de
+    // grupo"*. O `FimDoBloco` acima continua sendo a barreira de todo posto (é ele que deixa as
+    // quartas e a semi usarem a noite de sábado), mas pra FINAL o retardatário conta: ela vai
+    // pro HORÁRIO SEGUINTE ao último jogo de grupo do torneio inteiro, nunca no mesmo minuto.
+    // A exceção é a troca na mão (reserva do organizador), que o Conferir grade acusa.
+    //
+    // `marcados` são (posto, horário) de tudo que já tem hora. Os três lugares que calculam a
+    // barreira (LevasDaGrade, ProximasFasesDaChave, AuditoriaDaGrade) leem daqui.
+    public static DateTime? FimAntesDoPosto(int posto, IEnumerable<(int Posto, DateTime Horario)> marcados,
+        Func<DateTime, DateTime> horarioSeguinte, int capacidade)
+    {
+        var antes = marcados.Where(m => m.Posto < posto).ToList();
+        var fim = FimDoBloco(antes.Select(m => m.Horario), horarioSeguinte, capacidade);
+        if (posto != PostoDaFinal) return fim;
+
+        if (UltimoJogoDeGrupo(antes) is not DateTime ultimoGrupo) return fim;
+        var depois = horarioSeguinte(ultimoGrupo);
+        return fim is DateTime f && f >= depois ? f : depois;
+    }
+
+    public static DateTime? UltimoJogoDeGrupo(IEnumerable<(int Posto, DateTime Horario)> marcados) =>
+        marcados.Where(m => m.Posto == PostoDaFaseDeGrupos).Select(m => (DateTime?)m.Horario).Max();
 }

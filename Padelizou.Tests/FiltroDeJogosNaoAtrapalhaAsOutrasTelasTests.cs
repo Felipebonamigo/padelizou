@@ -437,18 +437,19 @@ public class FiltroDeJogosNaoAtrapalhaAsOutrasTelasTests
 
         var noveECinquenta = slots.Single(s => s.Horario == c.GrupoNoEr.HorarioPrevisto);
 
-        // ⚠️ ERAM 1 ATÉ 13/09/2026, e a mudança é de verdade, não adaptação ao código: neste
-        // horário existem DOIS jogos — o de grupo, que está no banco, e a FINAL PREVISTA, que a
-        // projeção põe aqui (conferido imprimindo a lista). Com 2 quadras, o slot está cheio.
-        //
-        // 🗣️ Felipe, com o seletor aberto: *"as quadras nao estao livres, esta agendado para
-        // outros jogos, so nao estao definidos ainda quais serao, mas o horario e jogo ja
-        // existe"*. O 1 só era "certo" enquanto a prévia não contava — e era com esse 1 que o
-        // seletor oferecia uma vaga que não existia.
-        //
-        // O que este teste guarda continua o mesmo: a conta é do TORNEIO INTEIRO, e não do
-        // recorte da tela — por isso ele roda com o filtro de categoria ligado.
-        Assert.Equal(2, noveECinquenta.Ocupadas);
-        Assert.True(noveECinquenta.Lotado);
+        // O jogo de GRUPO deste horário é da categoria feminina, que o filtro esconde — e ele
+        // ocupa a quadra assim mesmo. É isso que este teste guarda: a conta é do TORNEIO INTEIRO.
+        Assert.True(noveECinquenta.Ocupadas >= 1);
+
+        // ⚠️ ATÉ 02/12/2026 ERAM 2 AQUI: a FINAL PREVISTA dividia este horário com o jogo de grupo
+        // (13/09, *"as quadras nao estao livres [...] o horario e jogo ja existe"*). Desde
+        // *"a final nunca pode ser antes de jogo de grupo"* (FinalDepoisDosGruposTests) ela vai pro
+        // horário SEGUINTE ao último jogo de grupo — e continua contando como ocupada, lá.
+        var final = ((List<JogoQueVem>)controller.ViewBag.JogosQueVem)
+            .Single(j => j.CategoriaId == masculina && j.Fase == "Final");
+        Assert.True(final.Horario > c.GrupoNoEr.HorarioPrevisto,
+            $"a Final prevista ficou {final.Horario:dd/MM HH:mm}, no horário do jogo de grupo");
+        Assert.True(slots.Single(s => s.Horario == final.Horario).Ocupadas >= 1,
+            "o horário da Final prevista apareceu como livre no seletor");
     }
 }

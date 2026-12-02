@@ -103,12 +103,13 @@ public static class LevasDaGrade
         // as eliminatórias subiriam pra cima dela.
         //
         // ⚠️ É O FIM DO BLOCO, NÃO O `Max` (OrdemDasFases.FimDoBloco, 09/09/2026): um jogo de grupo
-        // retardatário no domingo de manhã não segura as eliminatórias de sábado à noite.
+        // retardatário no domingo de manhã não segura as eliminatórias de sábado à noite — menos
+        // a FINAL, que espera o último jogo de grupo (OrdemDasFases.FimAntesDoPosto, 02/12/2026).
         DateTime? FimDosPostosAnteriores(int posto) =>
-            OrdemDasFases.FimDoBloco(
+            OrdemDasFases.FimAntesDoPosto(posto,
                 jaEmQuadra
-                    .Where(j => j.HorarioPrevisto != null && OrdemDasFases.Posto(j.Fase) < posto)
-                    .Select(j => j.HorarioPrevisto!.Value),
+                    .Where(j => j.HorarioPrevisto != null)
+                    .Select(j => (OrdemDasFases.Posto(j.Fase), j.HorarioPrevisto!.Value)),
                 h => HorarioDoDia.Do(torneio).DepoisDe(h, VagasDaGrade.Duracao(torneio)),
                 torneio.QuantidadeQuadras);
 
