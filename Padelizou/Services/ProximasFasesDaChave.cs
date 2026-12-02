@@ -624,11 +624,9 @@ public static class ProximasFasesDaChave
         // ⚠️ É O FIM DO BLOCO, NÃO O `Max` (OrdemDasFases.FimDoBloco, 09/09/2026): um jogo de grupo
         // retardatário no domingo de manhã não segura as eliminatórias de sábado à noite — nem o
         // real (`jaMarcados`) nem o que esta projeção emitiu com piso tardio.
+        // A FINAL espera o último jogo de grupo, retardatário ou não (OrdemDasFases.FimAntesDoPosto).
         DateTime? FimAntesDoPosto(int posto) =>
-            OrdemDasFases.FimDoBloco(
-                reaisPorPosto.Where(v => v.Posto < posto).Select(v => v.Horario)
-                    .Concat(emitidos.Where(e => e.Posto < posto).Select(e => e.Horario)),
-                Seguinte, capacidade);
+            OrdemDasFases.FimAntesDoPosto(posto, reaisPorPosto.Concat(emitidos), Seguinte, capacidade);
 
         int PostoDaProxima(int i) => OrdemDasFases.Posto(vivas[i].Rodadas[proxima[i]].Fase);
 
