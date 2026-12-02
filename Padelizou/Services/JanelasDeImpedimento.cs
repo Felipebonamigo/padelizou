@@ -64,7 +64,42 @@ public static class JanelasDeImpedimento
     // As janelas que ESTA dupla não pode jogar, neste torneio. Vazio se ela não marcou
     // impedimento nenhum, ou se o torneio não tem data (sem DataInicio não dá pra achar
     // "a próxima quinta/sexta/sábado" — mesma trava que QuintaEhDiaDoTorneio usa).
+    //
+    // ⚠️ O "PODE JOGAR" DO ORGANIZADOR ABRE O IMPEDIMENTO (02/12/2026). 🗣️ Felipe, com a ficha do
+    // Tiago/Diego ("Não pode: Sexta à noite" + "Pode sex 18:00–19:00"): *"mesmo com o impedimento
+    // de sexta ele ainda pode jogar as 18-19 de sexta"*. O pedaço do "pode" é tirado das janelas;
+    // e esse "pode" deixa de ser concentração (ConcentracaoDeJogos.Da) — sábado e domingo livres.
     public static IEnumerable<(DateTime Inicio, DateTime Fim)> Da(Torneio torneio, Dupla dupla)
+    {
+        var abertas = PodeJogarDoOrganizador(dupla);
+        foreach (var janela in Brutas(torneio, dupla))
+            foreach (var pedaco in Menos(janela, abertas))
+                yield return pedaco;
+    }
+
+    // Os "pode jogar entre" que CRUZAM um impedimento da dupla: são exceção a ele, não
+    // concentração. O "pode" solto continua sendo concentração (19/11/2026).
+    public static bool PodeAbreImpedimento(Torneio torneio, Dupla dupla, (DateTime Inicio, DateTime Fim) pode) =>
+        Brutas(torneio, dupla).Any(j => j.Inicio < pode.Fim && pode.Inicio < j.Fim);
+
+    private static List<(DateTime Inicio, DateTime Fim)> PodeJogarDoOrganizador(Dupla dupla) =>
+        dupla.HorariosDoOrganizador.Where(h => h.PodeJogar && h.Fim > h.Inicio)
+            .Select(h => (h.Inicio, h.Fim)).OrderBy(h => h.Inicio).ToList();
+
+    private static IEnumerable<(DateTime Inicio, DateTime Fim)> Menos(
+        (DateTime Inicio, DateTime Fim) janela, List<(DateTime Inicio, DateTime Fim)> buracos)
+    {
+        var cursor = janela.Inicio;
+        foreach (var b in buracos)
+        {
+            if (b.Fim <= cursor || b.Inicio >= janela.Fim) continue;
+            if (b.Inicio > cursor) yield return (cursor, b.Inicio);
+            if (b.Fim > cursor) cursor = b.Fim;
+        }
+        if (cursor < janela.Fim) yield return (cursor, janela.Fim);
+    }
+
+    private static IEnumerable<(DateTime Inicio, DateTime Fim)> Brutas(Torneio torneio, Dupla dupla)
     {
         if (torneio.DataInicio is null) yield break;
 
