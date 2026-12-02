@@ -181,17 +181,50 @@ namespace Padelizou.Controllers
             if (!PrecisaDeHorario(torneio)) return;
             var partidas = await _context.Partidas.Where(p => p.TorneioId == torneio.Id).ToListAsync();
 
-            async Task<int> SemHorario()
-            {
-                var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
-                return partidas.Count(p => p.Status == "Agendada" && p.HorarioPrevisto == null)
-                    + projecao.Jogos.Count(j => j.Horario == null);
-            }
-
             var subidos = await SubidaDosGrupos.SubirAsync(torneio, partidas,
                 OcupantesPorDupla(torneio), await QuadrasDoTorneioAsync(torneio.Id),
-                JanelasDeImpedimento.PorDupla(torneio), sedes, SemHorario);
+                JanelasDeImpedimento.PorDupla(torneio), sedes, () => ForaDaGradeAsync(torneio, partidas));
             if (subidos > 0) await _context.SaveChangesAsync();
+
+            // ── PLANO B: A GRADE INTEIRA DE NOVO, COM O IMPEDIMENTO COMO "SE DER" ─────────────
+            // 🗣️ Felipe, 02/12/2026: *"se o problema era apenas impedimento, coloca dentro do
+            // impedimento e depois tentamos arrumar na mao o que nao deu. nao pode ficar a quadra
+            // sem jogo algum horario"*. A subida move um jogo por vez pra uma vaga livre; um grupo de
+            // 3 (três jogos em sequência) às vezes só cabe se os OUTROS grupos andarem também. Então
+            // refaz a grade sem o impedimento — primeiro só de quem ficou com jogo de grupo no último
+            // dia, depois de todo mundo — e fica com a que deixa menos jogo fora. O reparo do
+            // recálculo ainda tenta tirar cada jogo do impedimento por troca, e o que sobrar dentro
+            // dele o Conferir grade avisa. Empate fica com a grade que respeita o impedimento.
+            // (SubidaDosGruposTests)
+            var fora = await ForaDaGradeAsync(torneio, partidas);
+            if (fora == 0) return;
+
+            var agendadas = partidas.Where(p => p.Status == "Agendada").ToList();
+            Dictionary<Partida, (DateTime?, string?, int?, int?)> Foto() => agendadas.ToDictionary(p => p,
+                p => (p.HorarioPrevisto, p.NomeQuadra, p.ClubeId, p.OrdemNoHorario));
+            var melhor = Foto();
+
+            var todas = JanelasDeImpedimento.PorDupla(torneio);
+            var diaFinal = agendadas.Where(p => FasesTorneio.EhFaseDeGrupos(p.Fase) && p.HorarioPrevisto != null)
+                .Select(p => p.HorarioPrevisto!.Value.Date).DefaultIfEmpty().Max();
+            var noDiaFinal = agendadas
+                .Where(p => FasesTorneio.EhFaseDeGrupos(p.Fase) && p.HorarioPrevisto?.Date == diaFinal)
+                .SelectMany(p => new[] { p.Dupla1Id, p.Dupla2Id }).ToHashSet();
+            var tentativas = new[]
+            {
+                todas.Where(kv => !noDiaFinal.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
+                new Dictionary<int, (DateTime Inicio, DateTime Fim)[]>(),
+            };
+            foreach (var impedimentos in tentativas)
+            {
+                await RecalcularAGradeAsync(torneio, partidas, impedimentos);
+                var agora = await ForaDaGradeAsync(torneio, partidas);
+                if (agora < fora) { fora = agora; melhor = Foto(); }
+                if (fora == 0) break;
+            }
+            foreach (var (p, (h, q, c, o)) in melhor)
+                (p.HorarioPrevisto, p.NomeQuadra, p.ClubeId, p.OrdemNoHorario) = (h, q, c, o);
+            await _context.SaveChangesAsync();
         }
 
         // A pergunta "cabe?" só faz sentido com prazo (`DataFim`) e com horário de verdade: no "por
@@ -199,14 +232,24 @@ namespace Padelizou.Controllers
         private static bool PrecisaDeHorario(Torneio torneio) =>
             torneio.Formato == FormatoDoTorneio.Padrao && torneio.DataFim != null && !torneio.SemHorarioPrevisto;
 
-        // Jogos reais agendados sem hora + jogos previstos do mata-mata sem hora — a mesma conta que o
-        // Planejamento mostra como "Não cabe".
+        // Jogos reais agendados + previstos do mata-mata que ficaram SEM HORA ou DEPOIS do último
+        // horário permitido do torneio — a mesma conta que o Planejamento mostra como "Não cabe".
+        // 🗣️ Felipe, 02/12/2026: *"se nao couber, coloca um horario depois do permitido do ultimo
+        // jogo e avisa na tela"* — o jogo que estoura ganha hora, mas conta como fora da grade.
         private async Task<int> JogosSemHorarioNaGradeAsync(int torneioId)
         {
+            var torneio = await _context.Torneios.AsNoTracking().FirstAsync(t => t.Id == torneioId);
             var partidas = await _context.Partidas.Where(p => p.TorneioId == torneioId).ToListAsync();
-            var projecao = await Robo.ProjetarProximasFasesAsync(torneioId, partidas);
-            return partidas.Count(p => p.Status == "Agendada" && p.HorarioPrevisto == null)
-                + projecao.Jogos.Count(j => j.Horario == null);
+            return await ForaDaGradeAsync(torneio, partidas);
+        }
+
+        private async Task<int> ForaDaGradeAsync(Torneio torneio, List<Partida> partidas)
+        {
+            var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
+            var limite = HorarioDoDia.Do(torneio).UltimoInicio;
+            bool Fora(DateTime? h) => h == null || (limite is DateTime l && h > l);
+            return partidas.Count(p => p.Status == "Agendada" && Fora(p.HorarioPrevisto))
+                + projecao.Jogos.Count(j => Fora(j.Horario));
         }
 
         // ── CANCELAR QUEM FICOU SEM PARCEIRO, NA HORA DE SORTEAR ────────────────────────────
@@ -476,6 +519,16 @@ namespace Padelizou.Controllers
                                 : Array.Empty<EliminatoriasNoMesmoHorario.Jogo>())
                             .ToList());
                 }));
+
+            // 🗣️ Felipe, 02/12/2026: *"se nao couber, coloca um horario depois do permitido do ultimo
+            // jogo e avisa na tela"* — o mata-mata previsto que estourou o último horário do torneio.
+            ViewBag.ForaDoHorarioPermitido = HorarioDoDia.Do(torneio).UltimoInicio is DateTime limite
+                ? projetados.Where(j => j.Horario > limite)
+                    .OrderBy(j => j.Horario)
+                    .Select(j => $"{j.Categoria} — {j.FaseNumerada}: {j.Horario:dd/MM 'às' HH:mm} "
+                        + $"(o último horário permitido é {limite:dd/MM 'às' HH:mm})")
+                    .ToList()
+                : new List<string>();
 
             return View(AuditoriaDaGrade.Conferir(torneio, jogos, duplas, sedesDaConferencia));
         }
@@ -1321,7 +1374,10 @@ namespace Padelizou.Controllers
         // Devolve (o que foi remarcado, o que ficou intocado), que é o material das duas
         // mensagens de sucesso.
         private async Task<(List<Partida> Remarcados, List<Partida> Intocados)> RecalcularAGradeAsync(
-            Torneio torneio, List<Partida> todos)
+            Torneio torneio, List<Partida> todos,
+            // Nulo = o impedimento de verdade. O plano B do "não cabe" (SubirGruposSeFaltarHorarioAsync)
+            // passa um recorte dele.
+            Dictionary<int, (DateTime Inicio, DateTime Fim)[]>? impedimentos = null)
         {
             // ⚠️ POR ID, e isto é a grade inteira (10/09/2026). O sorteio grava os jogos NA ORDEM DA
             // FILA (OrdemDaFila → AddRange → Ids crescentes); quem lê `Partidas.Where(...)` sem
@@ -1370,7 +1426,7 @@ namespace Padelizou.Controllers
                 OcupantesPorDupla(torneio), await QuadrasEmUsoAsync(torneio.Id),
                 AberturaDoRecalculo(torneio, intocados), intocados,
                 await QuadrasPreferidasAsync(torneio.Id),
-                JanelasDeImpedimento.PorDupla(torneio),
+                impedimentos ?? JanelasDeImpedimento.PorDupla(torneio),
                 ConcentracaoDeJogos.De(torneio),
                 EliminatoriaNoSabado.PorCategoria(torneio),
                 await SedesAsync(torneio.Id));

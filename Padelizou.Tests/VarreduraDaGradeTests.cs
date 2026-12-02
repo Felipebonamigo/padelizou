@@ -118,7 +118,14 @@ public class VarreduraDaGradeTests
 
             void ConfereHora(DateTime h, string oque)
             {
-                if (cal.UltimoInicio is DateTime u && h > u) P("depois do último dia", cfg + $" {oque} {h:ddd dd HH:mm}");
+                // 🗣️ Felipe, 02/12/2026: *"se nao couber, coloca um horario depois do permitido do
+                // ultimo jogo e avisa na tela"*. Depois do último horário só pode o que não coube — e
+                // aí a tela TEM que ter dito "não cabe". Antes dele, valem as regras de sempre.
+                if (cal.UltimoInicio is DateTime u && h > u)
+                {
+                    if (cabe) P("depois do último dia sem a tela avisar", cfg + $" {oque} {h:ddd dd HH:mm}");
+                    return;
+                }
                 if (h < t.AberturaDaGrade) P("antes da abertura", cfg + $" {oque} {h:ddd dd HH:mm}");
                 if (h.TimeOfDay < cal.Abre(h.Date)) P("antes de abrir o dia", cfg + $" {oque} {h:ddd dd HH:mm} abre {cal.Abre(h.Date)}");
                 if (h.TimeOfDay > cal.Limite(h.Date)) P("depois do limite do dia", cfg + $" {oque} {h:ddd dd HH:mm} limite {cal.Limite(h.Date)}");
