@@ -44,6 +44,24 @@
 
     <partial name="_EliminatoriasNoMesmoHorario" model="@(ViewBag.EliminatoriasNoMesmoHorario as List<string> ?? new List<string>())" />
     <partial name="_ImpedimentoNaPrevia" model="@(ViewBag.ImpedimentoNaPrevia as List<string> ?? new List<string>())" />
+    @{ var foraDoHorario = ViewBag.ForaDoHorarioPermitido as List<string> ?? new List<string>(); }
+    @* 🗣️ Felipe, 02/12/2026: nenhum jogo fica sem hora — o que não coube vai pro fim da fila,
+       depois do último horário permitido, e a tela avisa. *@
+    @if (foraDoHorario.Count > 0)
+    {
+        <div class="alert alert-danger small mb-2" role="alert">
+            <strong><i class="bi bi-exclamation-triangle-fill"></i>
+                @(foraDoHorario.Count == 1 ? "1 jogo previsto ficou" : $"{foraDoHorario.Count} jogos previstos ficaram")
+                depois do último horário permitido do torneio</strong>
+            — não couberam na grade. Adicione quadra ou horário no Planejamento, ou ajuste na mão.
+            <ul class="mb-0 mt-1 ps-3">
+                @foreach (var aviso in foraDoHorario)
+                {
+                    <li>@aviso</li>
+                }
+            </ul>
+        </div>
+    }
 
     @if (todos.Count == 0)
     {

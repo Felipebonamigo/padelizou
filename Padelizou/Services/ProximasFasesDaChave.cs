@@ -433,10 +433,15 @@ public static class ProximasFasesDaChave
         IReadOnlyList<HorarioReservado>? reservas = null)
     {
         var comOrdem = Agendar(cadeias, grade, jaMarcados, reservas, ordemEntreCategorias: true);
-        if (grade.Calendario?.UltimoInicio == null || comOrdem.All(j => j.Horario != null)) return comOrdem;
+        if (grade.Calendario?.UltimoInicio is not DateTime limite) return comOrdem;
+
+        // Desde 02/12/2026 nada fica sem hora: o que não cabe vai pra depois do limite. O plano B
+        // entra quando a ordem empurra jogo pra lá, e vence se deixar MENOS jogo fora do limite.
+        int Fora(List<JogoQueVem> js) => js.Count(j => j.Horario == null || j.Horario > limite);
+        if (Fora(comOrdem) == 0) return comOrdem;
 
         var semOrdem = Agendar(cadeias, grade, jaMarcados, reservas, ordemEntreCategorias: false);
-        return semOrdem.Count(j => j.Horario != null) > comOrdem.Count(j => j.Horario != null) ? semOrdem : comOrdem;
+        return Fora(semOrdem) < Fora(comOrdem) ? semOrdem : comOrdem;
     }
 
     private static List<JogoQueVem> Agendar(
@@ -519,6 +524,7 @@ public static class ProximasFasesDaChave
         var abertura = vivas.Select(c => AbrirRodada(c.DepoisDe, grade, MinutosDaFaseNaGrade(grade, c.FaseDoDepoisDe))).ToArray();
 
         var jogos = new List<JogoQueVem>();
+        var ultimoDaCadeia = new DateTime?[vivas.Count];
 
         // A BARREIRA DE POSTO: o posto que está sendo emitido agora e o fim do posto ANTERIOR.
         // Como a escolha abaixo pega sempre o menor posto disponível, quando um posto novo começa
@@ -688,8 +694,17 @@ public static class ProximasFasesDaChave
             // ⚠️ SEM `+ duração`: é o horário do último jogo do posto anterior, e não a rodada
             // seguinte a ele — no minuto em que aquele jogo roda ainda sobra quadra. Mesma escolha
             // de LevasDaGrade, e pelo mesmo pedido: *"a menos que fique horario vazio"*.
-            if (ordemEntreCategorias
-                && horario is DateTime abre && fimDoPostoAnterior is DateTime barreira && barreira > abre)
+            //
+            // ⚠️ SEM A ORDEM ENTRE CATEGORIAS (o plano B de 11/11), A FINAL AINDA ESPERA O ÚLTIMO JOGO
+            // DE GRUPO (02/12/2026): *"a final nunca pode ser antes de jogo de grupo"*. Cede a ordem
+            // das outras fases, não esta.
+            var barreiraDaVez = ordemEntreCategorias
+                ? fimDoPostoAnterior
+                : posto == OrdemDasFases.PostoDaFinal
+                    && OrdemDasFases.UltimoJogoDeGrupo(reaisPorPosto.Concat(emitidos)) is DateTime ultimoGrupo
+                        ? Seguinte(ultimoGrupo)
+                        : null;
+            if (horario is DateTime abre && barreiraDaVez is DateTime barreira && barreira > abre)
                 horario = barreira;
 
             // O jogo mais tarde da rodada, reservado ou não: é dele que a rodada seguinte abre.
@@ -727,27 +742,52 @@ public static class ProximasFasesDaChave
                     for (int passo = 0; SemLugar(h, permitidas) && passo < teto; passo++)
                         h = Seguinte(h);
 
-                    // ⚠️ NUNCA DEPOIS DO ÚLTIMO DIA (11/11/2026). 🗣️ Felipe, com as quartas do Chakra
-                    // previstas pra segunda: *"respeitar as datas e horários pré-estabelecidos"*. O
-                    // jogo que não cabe fica SEM hora (a Mesa chama quando houver quadra), em vez de
-                    // virar promessa num dia em que o torneio não existe.
-                    // (GradeNuncaPassaDoFimDoTorneioTests)
+                    // ⚠️ NUNCA SEM HORA, NUNCA NO DIA SEGUINTE (11/11 → 02/12/2026). Em 11/11 o jogo que
+                    // não cabia ficava SEM hora, pra não virar promessa numa segunda-feira que o
+                    // torneio não tem. 🗣️ 02/12, Felipe: *"todos os jogos tem q ter horario pré
+                    // definido, nao pode ficar sem horario [...] se nao couber, coloca um horario
+                    // depois do permitido do ultimo jogo e avisa na tela"*. Então: no ÚLTIMO dia, em
+                    // sequência depois do último horário permitido, respeitando a folga da fase
+                    // anterior desta categoria. Quem avisa é `DepoisDoLimite` (GradeNuncaPassaDoFimDoTorneioTests).
                     if (grade.Calendario?.UltimoInicio is DateTime fimDoTorneio && h > fimDoTorneio)
                     {
+                        var t = fimDoTorneio.AddMinutes(grade.DuracaoMinutos);
+                        if (ultimoDaCadeia[escolha] is DateTime anterior
+                            && anterior.AddMinutes(2 * MinutosDe(cadeia.Rodadas[Math.Max(0, proxima[escolha] - 1)].Fase)) is var folga
+                            && folga > t)
+                            t = folga;
+                        if (barreiraDaVez is DateTime b && b > t) t = b;
+
+                        string? q2 = null;
+                        for (int passo = 0; passo < teto; passo++, t = t.AddMinutes(grade.DuracaoMinutos))
+                        {
+                            if (grade.Quadras.Count == 0)
+                            {
+                                if (lotacao.GetValueOrDefault(t) < Math.Max(1, grade.Capacidade)) break;
+                                continue;
+                            }
+                            q2 = grade.Quadras.FirstOrDefault(q => (permitidas == null || permitidas.Contains(q))
+                                && !(ocupadas.TryGetValue(t, out var usadas) && usadas.Contains(q)));
+                            if (q2 != null) break;
+                        }
+
+                        Tomar(t, q2);
+                        TomarAsSeguintes(t, q2, rodada.Fase);
                         horario = h;
-                        jogos.Add(new JogoQueVem(cadeia.Categoria, rodada.Fase, rodada.Numeros[i], null,
-                            rodada.Confrontos[i].Lado1, rodada.Confrontos[i].Lado2, null, cadeia.CategoriaId,
-                            ClubeId: ClubeDoSlot(null, null)));
-                        continue;
+                        quando = t;
+                        quadra = q2;
                     }
 
-                    quadra = grade.Quadras.FirstOrDefault(q => Serve(q, h, permitidas));
+                    else
+                    {
+                        quadra = grade.Quadras.FirstOrDefault(q => Serve(q, h, permitidas));
 
-                    Tomar(h, quadra);
-                    TomarAsSeguintes(h, quadra, rodada.Fase);
+                        Tomar(h, quadra);
+                        TomarAsSeguintes(h, quadra, rodada.Fase);
 
-                    horario = h;
-                    quando = h;
+                        horario = h;
+                        quando = h;
+                    }
                 }
 
                 jogos.Add(new JogoQueVem(cadeia.Categoria, rodada.Fase, rodada.Numeros[i], quando,
@@ -761,6 +801,7 @@ public static class ProximasFasesDaChave
                 }
             }
 
+            ultimoDaCadeia[escolha] = ultimoDaRodada ?? ultimoDaCadeia[escolha];
             abertura[escolha] = AbrirRodada(ultimoDaRodada ?? horario, grade, MinutosDe(rodada.Fase));
             proxima[escolha]++;
         }

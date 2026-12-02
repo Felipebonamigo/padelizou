@@ -126,27 +126,31 @@ public class GradeNuncaPassaDoFimDoTorneioTests
             $"o planejamento contou {vm.JogosDoTorneio}, só os {sorteados} do grupo — sem o mata-mata");
     }
 
-    // A PRÉVIA DO MATA-MATA TAMBÉM PARA NO ÚLTIMO DIA. É ela que vira o horário das quartas,
-    // semis e final quando eles nascem (a promessa gravada no sorteio): no Chakra ela marcava
-    // "Quartas de Final 1 · seg 16/11 15:00". O que não couber fica SEM hora — nunca depois do fim.
+    // A PRÉVIA DO MATA-MATA NUNCA FICA SEM HORA E NUNCA VAI PRO DIA SEGUINTE AO FIM.
+    // 11/11/2026: no Chakra ela marcava "Quartas de Final 1 · seg 16/11 15:00" — e a saída foi
+    // deixar SEM hora o que não coubesse. ⚠️ 02/12/2026 o Felipe trocou o lado: *"todos os jogos tem
+    // q ter horario pré definido, nao pode ficar sem horario [...] se nao couber, coloca um horario
+    // depois do permitido do ultimo jogo e avisa na tela"*. O que não cabe vai pra DEPOIS do último
+    // horário permitido, no ÚLTIMO dia, em sequência — nunca pro dia seguinte, nunca sem hora.
     [Fact]
-    public async Task A_previa_do_mata_mata_nunca_marca_depois_do_ultimo_dia()
+    public async Task A_previa_do_mata_mata_que_nao_cabe_vai_pra_depois_do_limite_no_ultimo_dia()
     {
         // Quinta e sexta à noite: 10 horários, os 9 jogos de grupo cabem e o mata-mata não.
         var (ctx, torneio, org) = await TorneioAsync(9, Quinta.AddDays(1),
             "2026-11-12=18:00-22:10;2026-11-13=18:00-20:30");
 
         await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id, sortearMesmoSemCaber: true);
-        // Aprovar é o que congela a prévia em promessa (ReservaDeHorario).
-        await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(torneio.Id, avisarJogadores: false);
+        var partidas = ctx.Partidas.AsNoTracking().Where(p => p.TorneioId == torneio.Id).ToList();
+        var projecao = await new RoboDoChaveamento(ctx, TestInfra.EstatisticasFalsas()).ProjetarProximasFasesAsync(torneio.Id, partidas);
 
-        var ultimoInicio = Quinta.AddDays(1).AddHours(20).AddMinutes(30);
-        var reservas = ctx.ReservasDeHorario.AsNoTracking()
-            .Where(r => r.Categoria.TorneioId == torneio.Id).ToList();
-        Assert.NotEmpty(reservas);
-        Assert.All(reservas, r => Assert.True(r.Horario <= ultimoInicio,
-            $"{r.Fase} {r.Numero} prometida pra {r.Horario:ddd dd/MM HH:mm}, depois do fim"));
-        NenhumDepoisDoFim(ctx, torneio);
+        Assert.NotEmpty(projecao.Jogos);
+        Assert.All(projecao.Jogos, j => Assert.True(j.Horario != null, $"{j.Fase} {j.Numero} ficou sem horário"));
+        // O que não coube vai pro fim da fila, DEPOIS do último horário permitido (sexta 20:30) —
+        // pode virar a madrugada; a tela avisa. E a final continua sendo o último jogo.
+        var limite = Quinta.AddDays(1).Date.AddHours(20).AddMinutes(30);
+        Assert.Contains(projecao.Jogos, j => j.Horario > limite);
+        var final = projecao.Jogos.Single(j => j.Fase == "Final");
+        Assert.Equal(projecao.Jogos.Max(j => j.Horario), final.Horario);
     }
 
     // O JOGO SEM SAÍDA VAI PRO PRIMEIRO HORÁRIO LIVRE, NÃO PRO ÚLTIMO. 🗣️ Felipe, com o Chakra: um

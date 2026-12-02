@@ -60,7 +60,7 @@
                     }
                     else
                     {
-                        <text>Chaves sorteadas, mas @quantos @(quantos == "1" ? "jogo ficou" : "jogos ficaram") sem horário</text>
+                        <text>Chaves sorteadas, mas @quantos @(quantos == "1" ? "jogo ficou" : "jogos ficaram") fora do horário permitido (depois do último horário do torneio)</text>
                     }
                 </h5>
                 <p class="mb-3">
@@ -186,12 +186,13 @@
             <div class="card-body">
                 <h5 class="fw-bold text-danger mb-2">
                     <i class="bi bi-exclamation-triangle-fill"></i>
-                    Não cabe: @Model.JogosSemHorario @(Model.JogosSemHorario == 1 ? "jogo ficou" : "jogos ficaram") sem horário na grade
+                    Não cabe: @Model.JogosSemHorario @(Model.JogosSemHorario == 1 ? "jogo ficou" : "jogos ficaram") depois do último horário permitido do torneio
                 </h5>
                 <p class="mb-2">
                     Somando as vagas parece caber (@plano.Vagas vagas pra @plano.TotalDeJogos jogos), mas as eliminatórias
                     esperam a rodada anterior acabar, e duplas com impedimento ou "Pôr os 2 jogos em" seguram horário
-                    — e o sistema nunca marca jogo depois do último dia.
+                    — então esses jogos foram marcados <strong>depois do último horário permitido</strong>, no fim da fila
+                    (nenhum jogo fica sem hora). Confira em <strong>Conferir grade</strong>.
                 </p>
                 <p class="small text-muted mb-0">
                     Adicione uma quadra, aumente o horário de algum dia na tabela <strong>Dia a dia</strong>, ou alivie um
