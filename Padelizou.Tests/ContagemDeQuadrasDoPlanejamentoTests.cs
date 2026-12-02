@@ -75,7 +75,7 @@ public class ContagemDeQuadrasDoPlanejamentoTests
         var raiz = dir?.FullName ?? throw new DirectoryNotFoundException();
         string Ler(params string[] p) => TestInfra.SemComentarios(File.ReadAllText(Path.Combine(new[] { raiz, "Padelizou" }.Concat(p).ToArray())));
 
-        Assert.Contains("Model.RendePorQuadra", Ler("Views", "Torneios", "Planejamento.cshtml"));
+        Assert.Contains("Model.RendePorDiaDaQuadra", Ler("Views", "Torneios", "Planejamento.cshtml"));
         Assert.DoesNotContain("JogosQueCabemNaJanela(\n", Ler("Views", "Torneios", "Planejamento.cshtml"));
         Assert.Contains("JogosQueCabemNaJanela(Model,", Ler("Views", "Torneios", "Details.cshtml"));
         Assert.Contains("JogosQueCabemNaJanela(torneio,", Ler("Controllers", "TorneiosController.Inscricoes.cs"));

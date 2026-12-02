@@ -55,7 +55,12 @@ public static class PlanejamentoDeQuadras
         int Vagas,
         int Jogos,
         TimeSpan? UltimoComeca,
-        TimeSpan? UltimoJogoComeca);
+        TimeSpan? UltimoJogoComeca)
+    {
+        public int RodadasComQuadra { get; init; }
+        public int QuadrasAbertas { get; init; }
+        public TimeSpan? QuadrasFecham { get; init; }
+    }
 
     public sealed record Plano
     {
@@ -197,6 +202,11 @@ public static class PlanejamentoDeQuadras
             // do dia é a última rodada em que alguém entrou.
             int vagasDoDia = 0, jogosDoDia = 0;
             TimeSpan? ultimoJogoDoDia = null;
+            // QUANTAS QUADRAS ABREM NO DIA, e até quando (02/12/2026): é o que a tela do Dia a dia
+            // mostra ao lado das rodadas — sem isso, o domingo do 3ª Etapa EPT dizia "19 rodadas" e
+            // cabiam 30 jogos em 2 quadras, sem dizer que elas fechavam às 19h40.
+            int rodadasComQuadra = 0, maisAbertas = 0;
+            TimeSpan? ultimaRodadaAberta = null;
             for (int r = 0; r < rodadas; r++)
             {
                 var hora = abre + TimeSpan.FromMinutes(r * duracaoMinutos);
@@ -206,6 +216,12 @@ public static class PlanejamentoDeQuadras
                 // cada rodada tem.
                 int abertas = Math.Min(sedes.QuadrasAbertasEm(data.Add(hora)) ?? quantasQuadras, quantasQuadras);
                 vagasDoDia += abertas;
+                if (abertas > 0)
+                {
+                    rodadasComQuadra++;
+                    ultimaRodadaAberta = hora;
+                    maisAbertas = Math.Max(maisAbertas, abertas);
+                }
 
                 int entram = Math.Min(abertas, Math.Max(restantes, 0));
                 if (entram == 0) continue;
@@ -218,7 +234,15 @@ public static class PlanejamentoDeQuadras
             dias.Add(new Dia(
                 data, abre, limite, rodadas, vagasDoDia, jogosDoDia,
                 GradeDeJogos.UltimoInicioDoDia(abre, limite, duracaoMinutos),
-                ultimoJogoDoDia));
+                ultimoJogoDoDia)
+            {
+                RodadasComQuadra = rodadasComQuadra,
+                QuadrasAbertas = maisAbertas,
+                // Só quando as quadras fecham ANTES do último horário do dia — é o que precisa de aviso.
+                QuadrasFecham = rodadasComQuadra > 0 && ultimaRodadaAberta is TimeSpan fecham
+                                && rodadas > 0 && fecham < abre + TimeSpan.FromMinutes((rodadas - 1) * duracaoMinutos)
+                    ? fecham : null,
+            });
 
             vagas += vagasDoDia;
             rodadasTotais += rodadas;
@@ -269,6 +293,31 @@ public static class PlanejamentoDeQuadras
         };
     }
 
+    // A TERCEIRA SAÍDA DO "FALTAM" (02/12/2026, mockup aprovado pelo Felipe): em vez de alugar horário
+    // avulso ou outra quadra, ficar mais tempo com as que já fecham cedo no ÚLTIMO dia. Quantas quadras
+    // fecham antes do expediente daquele dia e até que horas precisariam ficar pra caber o que falta —
+    // nulo quando não falta nada, ou quando nem até o fim do expediente daria.
+    public static (int Quadras, TimeSpan Ate)? EstenderUltimoDia(Plano plano, IReadOnlyList<Quadra> quadras, int duracaoMinutos)
+    {
+        if (plano.Faltam <= 0 || !plano.PrazoDefinido) return null;
+        var ultimo = plano.Dias.LastOrDefault(d => d.Rodadas > 0);
+        if (ultimo == null) return null;
+
+        var fimDoExpediente = ultimo.UltimoComeca ?? ultimo.Limite;
+        // As horas em que fecham, das que fecham antes do expediente acabar naquele dia.
+        var fechamCedo = quadras
+            .SelectMany(q => q.DisponivelAte is DateTime fecha && fecha.Date == ultimo.Data.Date
+                             && fecha.TimeOfDay < fimDoExpediente
+                ? new[] { fecha.TimeOfDay } : Array.Empty<TimeSpan>())
+            .ToList();
+        if (fechamCedo.Count == 0) return null;
+
+        int duracao = duracaoMinutos > 0 ? duracaoMinutos : 50;
+        int rodadasAMais = (plano.Faltam + fechamCedo.Count - 1) / fechamCedo.Count;
+        var ate = fechamCedo.Max() + TimeSpan.FromMinutes(rodadasAMais * duracao);
+        return ate <= fimDoExpediente ? (fechamCedo.Count, ate) : null;
+    }
+
     // Quantos jogos ESTA quadra comporta no calendário planejado — a coluna "Rende" da tela.
     public static int VagasDaQuadra(DateTime inicio, TimeSpan aberturaDiasSeguintes, TimeSpan limitePadrao,
         Quadra quadra, int duracaoMinutos, DateTime ate,
@@ -276,8 +325,22 @@ public static class PlanejamentoDeQuadras
         IReadOnlyDictionary<DateTime, TimeSpan>? aberturasPorDia = null) =>
         // A MESMA conta do plano, com esta quadra sozinha: o "Rende" da linha e o "Cabem" do Dia a dia
         // não podem discordar. (ContagemDeQuadrasDoPlanejamentoTests, 02/12/2026)
-        Montar(inicio, aberturaDiasSeguintes, limitePadrao, new[] { quadra }, duracaoMinutos,
-            totalDeJogos: 0, ate: ate, limitesPorDia: limitesPorDia, aberturasPorDia: aberturasPorDia).Vagas;
+        VagasDaQuadraPorDia(inicio, aberturaDiasSeguintes, limitePadrao, quadra, duracaoMinutos, ate,
+            limitesPorDia, aberturasPorDia).Sum();
+
+    // O mesmo, dia a dia — o "7 · 19 · 15" embaixo do "Rende" da quadra.
+    public static List<int> VagasDaQuadraPorDia(DateTime inicio, TimeSpan aberturaDiasSeguintes, TimeSpan limitePadrao,
+        Quadra quadra, int duracaoMinutos, DateTime ate,
+        IReadOnlyDictionary<DateTime, TimeSpan>? limitesPorDia = null,
+        IReadOnlyDictionary<DateTime, TimeSpan>? aberturasPorDia = null) =>
+        // ⚠️ A JANELA DAS SEDES É CHAVEADA PELO NOME (SedesDoTorneio.Montar descarta quadra sem nome),
+        // e a quadra que ainda vai ser adicionada não tem nome — o "+N jogos" dela saía com a janela
+        // jogada fora (+45 onde a janela rende 41, 02/12/2026). Aqui ela é a única da conta, então
+        // um nome fixo basta.
+        Montar(inicio, aberturaDiasSeguintes, limitePadrao,
+            new[] { new Quadra { Nome = "quadra da conta", DisponivelDe = quadra.DisponivelDe, DisponivelAte = quadra.DisponivelAte } },
+            duracaoMinutos, totalDeJogos: 0, ate: ate, limitesPorDia: limitesPorDia, aberturasPorDia: aberturasPorDia)
+            .Dias.Select(d => d.Vagas).ToList();
 
     /// <summary>A linha "adicionar quadra" já preenchida, a partir do que o torneio tem.</summary>
     public sealed record ProximaQuadra(string Nome, int? ClubeId, DateTime? De, DateTime? Ate);

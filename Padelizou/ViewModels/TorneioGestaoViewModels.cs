@@ -264,9 +264,14 @@ public class PlanejamentoDeQuadrasVM
     // divergir da lista (o jogo sem quadra de 05/08/2026 nasceu dessa divergência).
     public List<Quadra> Quadras { get; set; } = new();
 
-    // Quantos jogos cada quadra com janela rende NO EXPEDIENTE (PlanejamentoDeQuadras.VagasDaQuadra),
-    // por Id. Quadra sem janela fica fora: ela vale o torneio inteiro.
-    public Dictionary<int, int> RendePorQuadra { get; set; } = new();
+    // Quantos jogos cada quadra rende NO EXPEDIENTE, dia a dia (PlanejamentoDeQuadras.VagasDaQuadraPorDia),
+    // por Id. O total é a soma.
+    public Dictionary<int, List<int>> RendePorDiaDaQuadra { get; set; } = new();
+    public int RendeDaNovaQuadra { get; set; }
+    // A terceira saída do "Faltam" (PlanejamentoDeQuadras.EstenderUltimoDia). Nula = não serve.
+    public (int Quadras, TimeSpan Ate)? EstenderUltimoDia { get; set; }
+    // A query da simulação (com "?"), que salvar/remover quadra levam de volta.
+    public string QueryDaSimulacao { get; set; } = "";
 
     // O catálogo pro seletor de local, e o nome do clube do torneio (a opção "aqui mesmo").
     public List<Clube> Clubes { get; set; } = new();
