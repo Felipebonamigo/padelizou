@@ -272,6 +272,9 @@ public class PlanejamentoDeQuadrasVM
     public (int Quadras, TimeSpan Ate)? EstenderUltimoDia { get; set; }
     // A query da simulação (com "?"), que salvar/remover quadra levam de volta.
     public string QueryDaSimulacao { get; set; } = "";
+    // A duração da semifinal e da final na simulação (0 = igual aos grupos, como no torneio).
+    public int TempoSemifinal { get; set; }
+    public int TempoFinal { get; set; }
 
     // O catálogo pro seletor de local, e o nome do clube do torneio (a opção "aqui mesmo").
     public List<Clube> Clubes { get; set; } = new();

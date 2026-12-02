@@ -43,7 +43,8 @@ namespace Padelizou.Controllers
             int? duracao = null, int? jogos = null,
             DateTime? ate = null, string? limites = null,
             Dictionary<string, string>? limite = null,
-            string? aberturas = null, Dictionary<string, string>? abertura = null)
+            string? aberturas = null, Dictionary<string, string>? abertura = null,
+            int? tempoSemifinal = null, int? tempoFinal = null, int? jogosDaTela = null)
         {
             var jogadorId = ObterJogadorIdLogado() ?? 0;
 
@@ -57,13 +58,6 @@ namespace Padelizou.Controllers
                     .ThenInclude(c => c.Duplas)
                 .FirstOrDefaultAsync(t => t.Id == id);
             if (torneio == null) return NotFound();
-
-            var (reais, sorteados) = await JogosDoTorneioAsync(torneio);
-
-            bool simulando = jogos is int pedido && pedido > 0 && pedido != reais;
-            int total = simulando
-                ? Math.Min(jogos!.Value, MaximoDeJogosNoPlanejamento)
-                : reais;
 
             // A tabela da tela manda uma caixinha de hora POR DIA (`limite[2026-09-13]=14:00`);
             // o `limites` de uma string só é a forma que atravessa link compartilhado. As duas
@@ -93,8 +87,23 @@ namespace Padelizou.Controllers
 
             var botoes = veioDaTabela
                 ? Botoes(torneio, dataInicio, horaInicio, horaSeguintes, horaFim,
-                    duracao, ate, limitesTexto, aberturasTexto ?? "")
-                : Botoes(torneio, dataInicio, horaInicio, horaSeguintes, horaFim, duracao, ate);
+                    duracao, ate, limitesTexto, aberturasTexto ?? "", tempoSemifinal, tempoFinal)
+                : Botoes(torneio, dataInicio, horaInicio, horaSeguintes, horaFim, duracao, ate,
+                    tempoSemifinal: tempoSemifinal, tempoFinal: tempoFinal);
+
+            // Os jogos (em VAGAS) do torneio como a tela está simulando (02/12/2026): uma final mais
+            // longa ocupa mais vaga — 🗣️ Felipe: *"permitir mudar tempo de jogos para semi e finais"*.
+            var (reais, sorteados) = await JogosDoTorneioAsync(TorneioDaSimulacao(torneio, botoes));
+
+            // ⚠️ O CAMPO "JOGOS" VOLTA PREENCHIDO com o número de quando a tela abriu (`jogosDaTela`).
+            // Recalcular com outra duração mudava a conta e o número velho virava "simulação" — a final
+            // de 100 min seguia contando 89 (achado no Chromium, 02/12/2026). Só é simulação o que o
+            // organizador DIGITOU diferente do que a tela mostrava.
+            bool simulando = jogos is int pedido && pedido > 0 && pedido != reais && pedido != jogosDaTela;
+            int total = simulando
+                ? Math.Min(jogos!.Value, MaximoDeJogosNoPlanejamento)
+                : reais;
+
             var plano = MontarPlano(botoes, total, quadrasReais);
 
             // ── A GRADE DE VERDADE MANDA, DEPOIS DO SORTEIO (11/11/2026) ─────────────────────
@@ -136,6 +145,8 @@ namespace Padelizou.Controllers
                 HoraSeguintes = botoes.AbreSeguintes,
                 HoraFim = botoes.Fecha,
                 Duracao = botoes.Duracao,
+                TempoSemifinal = botoes.TempoSemifinal,
+                TempoFinal = botoes.TempoFinal,
                 Jogos = total,
                 Ate = botoes.Ate,
                 Limites = botoes.Limites,
@@ -383,6 +394,8 @@ namespace Padelizou.Controllers
             simulado.HoraInicioDiasSeguintes = b.AbreSeguintes;
             simulado.HoraFimDoDia = b.Fecha;
             simulado.TempoPrevistoPartidaMinutos = b.Duracao;
+            simulado.TempoSemifinalMinutos = b.TempoSemifinal;
+            simulado.TempoFinalMinutos = b.TempoFinal;
             simulado.DataFim = b.Ate;
             // Dia com faixa inválida (fecha antes de abrir) fica sem faixa — a simulação aceita, o
             // Aplicar é que recusa.
@@ -452,7 +465,7 @@ namespace Padelizou.Controllers
             // faixas); sem ele e sem os textos — aba aberta antes deste deploy — as faixas FICAM.
             string? aberturas = null, string? limites = null, bool? porDia = null,
             Dictionary<string, string>? abertura = null, Dictionary<string, string>? limite = null,
-            DateTime? ate = null)
+            DateTime? ate = null, int? tempoSemifinal = null, int? tempoFinal = null)
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
@@ -518,6 +531,10 @@ namespace Padelizou.Controllers
 
             if (dataInicio != null) torneio.DataInicio = dataInicio.Value.Date;
             if (ate is DateTime novoUltimoDia) torneio.DataFim = novoUltimoDia.Date;
+            // A semifinal e a final com duração própria (02/12/2026); 0 = igual aos grupos. O resto do
+            // mata-mata (TempoMataMataMinutos) continua só na gestão do torneio — não passa por aqui.
+            if (tempoSemifinal is int semi) torneio.TempoSemifinalMinutos = Math.Clamp(semi, 0, DuracaoDaPartida.MaximoDeMinutos);
+            if (tempoFinal is int final) torneio.TempoFinalMinutos = Math.Clamp(final, 0, DuracaoDaPartida.MaximoDeMinutos);
             torneio.HorariosPorDia = horariosPorDia;
             torneio.HoraInicioDoDia = abre;
             torneio.HoraInicioDiasSeguintes = abreSeguintes;
@@ -568,14 +585,18 @@ namespace Padelizou.Controllers
         // normalização diferente (a duração 0 que vira 50, por exemplo) pra aba dizer "cabe" e
         // a tela cheia dizer "faltam 15". Por isso o resumo é literalmente o plano SEM botão
         // girado — mesma função, todos os parâmetros nulos.
+        // `TempoSemifinal`/`TempoFinal`: a duração própria dessas fases (02/12/2026); 0 = igual aos grupos,
+        // a convenção de Torneio.TempoSemifinalMinutos/TempoFinalMinutos.
         private sealed record BotoesDoPlanejamento(
             DateTime DataInicio, TimeSpan Abre, TimeSpan AbreSeguintes, TimeSpan Fecha,
-            int Duracao, DateTime? Ate, string? Limites, string? Aberturas);
+            int Duracao, DateTime? Ate, string? Limites, string? Aberturas,
+            int TempoSemifinal = 0, int TempoFinal = 0);
 
         private static BotoesDoPlanejamento Botoes(
             Torneio torneio, DateTime? dataInicio = null, TimeSpan? horaInicio = null,
             TimeSpan? horaSeguintes = null, TimeSpan? horaFim = null,
-            int? duracao = null, DateTime? ate = null, string? limites = null, string? aberturas = null)
+            int? duracao = null, DateTime? ate = null, string? limites = null, string? aberturas = null,
+            int? tempoSemifinal = null, int? tempoFinal = null)
             => new(
                 (dataInicio ?? torneio.DataInicio ?? DateTime.Today).Date,
                 horaInicio ?? torneio.HoraInicioDoDia,
@@ -592,7 +613,10 @@ namespace Padelizou.Controllers
                 // Sem tabela enviada (`null`), a faixa que o torneio JÁ TEM por dia; com a tabela,
                 // o que ela mandou — vazio inclusive, que é "todos os dias no padrão".
                 limites == null ? LimitesGravados(torneio) : (string.IsNullOrWhiteSpace(limites) ? null : limites),
-                aberturas == null ? AberturasGravadas(torneio) : (string.IsNullOrWhiteSpace(aberturas) ? null : aberturas));
+                aberturas == null ? AberturasGravadas(torneio) : (string.IsNullOrWhiteSpace(aberturas) ? null : aberturas),
+                // Mesmo teto da gestão (DuracaoDaPartida.MaximoDeMinutos); o valor vem da URL.
+                Math.Clamp(tempoSemifinal ?? torneio.TempoSemifinalMinutos, 0, DuracaoDaPartida.MaximoDeMinutos),
+                Math.Clamp(tempoFinal ?? torneio.TempoFinalMinutos, 0, DuracaoDaPartida.MaximoDeMinutos));
 
         // A faixa gravada por dia, no formato da tela ("yyyy-MM-dd=HH:mm;...").
         private static string? LimitesGravados(Torneio torneio) =>
@@ -625,8 +649,8 @@ namespace Padelizou.Controllers
         // O recorte dos botões que o `AplicarPlanejamento` escreve no torneio — os outros são
         // de simulação. Sai daqui, e não de uma lista repetida na tela, pra que acrescentar um
         // campo gravável no futuro acenda o botão sem ninguém precisar lembrar de dois lugares.
-        private static (DateTime, TimeSpan, TimeSpan, TimeSpan, int, string?) Gravavel(BotoesDoPlanejamento b) =>
-            (b.DataInicio, b.Abre, b.AbreSeguintes, b.Fecha, b.Duracao, FaixasDe(b));
+        private static (DateTime, TimeSpan, TimeSpan, TimeSpan, int, string?, int, int) Gravavel(BotoesDoPlanejamento b) =>
+            (b.DataInicio, b.Abre, b.AbreSeguintes, b.Fecha, b.Duracao, FaixasDe(b), b.TempoSemifinal, b.TempoFinal);
 
         // As quadras entram como LISTA, com a janela de cada uma — é o que faz a quadra
         // alugada das 8h às 14h render 8 rodadas e não 20 (Services/PlanejamentoDeQuadras).
