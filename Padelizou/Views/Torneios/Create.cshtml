@@ -1708,6 +1708,11 @@
                    segundos. Sem sinal nenhum na tela, o organizador acha que o clique não pegou
                    e aperta de novo — e o segundo clique é justamente o que criava torneio
                    duplicado. O botão trava a si mesmo e diz o que está fazendo. *@
+                @* O QUE FALTA, AO LADO DO BOTÃO (03/12/2026). 🗣️ Lucas (NATA): *"configuro tudo, quando
+                   eu clico pra criar, nada acontece"* — era a Data de Início em branco, e o balão do
+                   navegador aparecia lá em cima (ou nem aparecia, no Safari do iPhone). Preenchido
+                   pelo clique em Publicar, no script do fim da página. *@
+                <div id="pdzFaltaPreencher" class="alert alert-danger d-none mb-2" role="alert" tabindex="-1"></div>
                 <button type="submit" id="pdzPublicar" class="btn btn-padel btn-lg w-100 rounded-pill shadow-sm">
                     <span id="pdzPublicarParado">
                         <i class="bi bi-check-circle-fill"></i> Publicar Torneio e Abrir Inscrições
@@ -2754,6 +2759,50 @@
         var form = document.getElementById('pdzFormCriacao');
         var botao = document.getElementById('pdzPublicar');
         if (form && botao) {
+            // Antes do navegador: confere o formulário, e o que estiver faltando vira uma lista
+            // em cima do botão, com o campo marcado e a tela levada até ele. Campo dentro de um
+            // <details> fechado é aberto — senão o foco não chega nele.
+            var falta = document.getElementById('pdzFaltaPreencher');
+            function nomeDoCampo(el) {
+                var rotulo = el.id ? document.querySelector('label[for="' + el.id + '"]') : null;
+                if (!rotulo) {
+                    var bloco = el.closest('[class*="col-"], .mb-3, .card, .form-check');
+                    rotulo = bloco ? bloco.querySelector('label') : null;
+                }
+                var texto = rotulo ? rotulo.textContent : (el.getAttribute('placeholder') || el.name || 'campo');
+                return texto.replace(/\s+/g, ' ').trim();
+            }
+            botao.addEventListener('click', function (ev) {
+                form.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+                if (form.checkValidity()) { if (falta) falta.classList.add('d-none'); return; }
+                ev.preventDefault();
+                var invalidos = Array.prototype.filter.call(form.elements, function (el) {
+                    return el.willValidate && !el.checkValidity();
+                });
+                var nomes = [];
+                invalidos.forEach(function (el) {
+                    el.classList.add('is-invalid');
+                    var n = nomeDoCampo(el);
+                    if (nomes.indexOf(n) < 0) nomes.push(n);
+                });
+                if (falta) {
+                    falta.innerHTML = '';
+                    var titulo = document.createElement('strong');
+                    titulo.textContent = 'Falta preencher antes de publicar:';
+                    var lista = document.createElement('ul');
+                    lista.className = 'mb-0 mt-1';
+                    nomes.forEach(function (n) { var li = document.createElement('li'); li.textContent = n; lista.appendChild(li); });
+                    falta.appendChild(titulo);
+                    falta.appendChild(lista);
+                    falta.classList.remove('d-none');
+                }
+                var primeiro = invalidos[0];
+                if (primeiro) {
+                    for (var d = primeiro.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+                    primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    setTimeout(function () { primeiro.focus({ preventScroll: true }); }, 400);
+                }
+            });
             form.addEventListener('submit', function () {
                 botao.disabled = true;
                 document.getElementById('pdzPublicarParado').classList.add('d-none');
