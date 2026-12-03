@@ -1561,7 +1561,13 @@ namespace Padelizou.Controllers
                 jogos.FirstOrDefault(p => p.Id == refA.PartidaId),
                 jogos.FirstOrDefault(p => p.Id == refB.PartidaId));
 
-            return Json(new { grau = impacto.Grau.ToString().ToLowerInvariant(), texto = impacto.Texto });
+            return Json(new
+            {
+                grau = impacto.Grau.ToString().ToLowerInvariant(),
+                texto = impacto.Texto,
+                piorou = impacto.Piorou,
+                melhorou = impacto.Melhorou,
+            });
         }
 
         // AJUSTAR HORÁRIOS — o irmão manso do "Recalcular horários" (10/09/2026).
