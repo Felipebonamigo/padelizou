@@ -7,7 +7,7 @@ SELECT to_char(p."HorarioPrevisto", 'Dy DD/MM') AS dia, p."Status", COUNT(p."Id"
 FROM "Partida" p WHERE p."TorneioId" = 32
 GROUP BY 1, 2 ORDER BY 1;
 
-SELECT to_char(r."Horario", 'Dy DD/MM') AS dia, COUNT(r."Id") AS previstos,
+SELECT to_char(r."Horario", 'Dy DD/MM') AS dia, COUNT(r."Horario") AS previstos,
        to_char(MAX(r."Horario"), 'HH24:MI') AS ultimo
 FROM "ReservaDeHorario" r JOIN "Categoria" c ON c."Id" = r."CategoriaId"
 WHERE c."TorneioId" = 32 GROUP BY 1 ORDER BY 1;
