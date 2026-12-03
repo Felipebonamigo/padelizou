@@ -88,11 +88,24 @@ namespace Padelizou.Controllers
             }
 
             var jogosPraAgendar = new List<Partida>();
+            var sedesDoTorneio = await SedesAsync(torneio.Id);
+
+            // ── OS GRUPOS JÁ NASCEM COM HORÁRIO POSSÍVEL PRA TODO JOGO (03/12/2026) ───────────
+            // 🗣️ Felipe, depois do 32: *"eu havia solicitado para evitar os impedimentos, como
+            // critério"*. A janela é até onde os grupos podem ir sem tirar a vaga do mata-mata — a
+            // mesma previsão que decide o "não cabe" acima. Ver Services/GruposSemConflito.
+            var previsaoDoSorteio = MontarPrevisaoDaGrade(torneio);
+            var horariosDosGrupos = PrecisaDeHorario(torneio)
+                ? GruposSemConflito.HorariosDaFaseDeGrupos(torneio,
+                    previsaoDoSorteio.VagasNecessarias - previsaoDoSorteio.JogosDeGrupo, sedesDoTorneio)
+                : null;
+            var avisosDoSorteio = new List<string>();
 
             foreach (var categoria in torneio.Categorias)
             {
                 if (await new ChaveDaCategoria(_context, _estatisticas)
-                        .SortearAsync(torneio, categoria, pontosPorJogador, jogosPraAgendar) is { } erroDaCategoria)
+                        .SortearAsync(torneio, categoria, pontosPorJogador, jogosPraAgendar,
+                            horariosDosGrupos, avisosDoSorteio) is { } erroDaCategoria)
                 {
                     TempData["Erro"] = erroDaCategoria;
                     return RedirectToAction("Details", new { id });
@@ -116,8 +129,6 @@ namespace Padelizou.Controllers
             // pulava a grade inteira e saía com tudo nulo. Agora ele calcula igual e só apaga
             // a QUADRA no fim — ver Services/OrdemDeLiberacao, que explica por que a quadra
             // precisa ser distribuída antes de ser apagada.
-            var sedesDoTorneio = await SedesAsync(torneio.Id);
-
             EncaixarNasLevas(torneio, jogosPraAgendar,
                 OcupantesPorDupla(torneio), await QuadrasDoTorneioAsync(torneio.Id),
                 quadrasPorCategoria: await QuadrasPreferidasAsync(torneio.Id),
@@ -137,6 +148,12 @@ namespace Padelizou.Controllers
                 torneio.Categorias.SelectMany(c => c.Duplas).ToList(), sedesDoTorneio);
 
             await AvisarSeNaoCoubeAsync(torneio, jogosPraAgendar, sedesDoTorneio);
+
+            // O que o sorteio trocou de grupo (e o que não deu pra separar) vai na frente do aviso
+            // da grade: é a primeira coisa que o organizador precisa conferir antes de publicar.
+            if (avisosDoSorteio.Count > 0)
+                TempData["Aviso"] = string.Join(" ", avisosDoSorteio)
+                    + (TempData["Aviso"] is string daGrade ? " " + daGrade : "");
 
             // O clube ANTES de a quadra ir embora — ver OrdemDeLiberacao.CarimbarOClube.
             OrdemDeLiberacao.CarimbarOClube(torneio, jogosPraAgendar, sedesDoTorneio);
