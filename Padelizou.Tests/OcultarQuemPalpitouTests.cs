@@ -27,6 +27,10 @@ public class OcultarQuemPalpitouTests
         ctx.Jogadores.Add(torcedor);
         await ctx.SaveChangesAsync();
         await new PalpiteService(ctx).RegistrarVotoAsync(partida.Id, torcedor.Id, duplas[0].Id, 9, 4);
+        // O jogo COMEÇA depois do palpite: antes disso os nomes são só do admin (05/12/2026,
+        // QuemVotouSoDepoisDoJogoComecarTests). Aqui o assunto é o "ocultar" do organizador.
+        partida.Status = "AoVivo";
+        await ctx.SaveChangesAsync();
         return (ctx, torneio, partida, org, torcedor);
     }
 
@@ -135,6 +139,10 @@ public class OcultarPalpitesDoPalpiteiroTests
         ctx.Jogadores.Add(torcedor);
         await ctx.SaveChangesAsync();
         await new PalpiteService(ctx).RegistrarVotoAsync(partida.Id, torcedor.Id, duplas[0].Id, 9, 4);
+        // O jogo COMEÇA depois do palpite: antes disso os nomes são só do admin (05/12/2026,
+        // QuemVotouSoDepoisDoJogoComecarTests). Aqui o assunto é o "ocultar" do organizador.
+        partida.Status = "AoVivo";
+        await ctx.SaveChangesAsync();
         return (ctx, torneio, org, torcedor);
     }
 

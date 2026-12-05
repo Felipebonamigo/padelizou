@@ -210,12 +210,20 @@ namespace Padelizou.Controllers
             // "OCULTAR QUEM VOTOU" (21/11/2026, Torneio.OcultarQuemPalpitou): com a opção ligada, só
             // quem organiza (ou o admin) recebe os nomes. ⚠️ É AQUI que vale — esconder o botão sem
             // recusar a lista deixaria os nomes a um GET de distância.
-            var torneioDoJogo = await _context.Partidas.Where(p => p.Id == partidaId)
-                .Select(p => p.TorneioId)
+            //
+            // E ANTES DO JOGO COMEÇAR, SÓ O ADMIN (05/12/2026, Services/QuemVotouNoPalpitometro). 🗣️
+            // Felipe: *"só vai mostrar quem votou em quem quando começar os jogos, antes disso,
+            // somente eu vejo"*.
+            var jogoDosVotos = await _context.Partidas.Where(p => p.Id == partidaId)
+                .Select(p => new { p.TorneioId, p.Status })
                 .FirstOrDefaultAsync();
-            if (torneioDoJogo is int idDoTorneio
-                && await _context.Torneios.AnyAsync(t => t.Id == idDoTorneio && t.OcultarQuemPalpitou)
-                && !await OrganizaOTorneioAsync(idDoTorneio))
+            var meuId = ObterJogadorIdLogado();
+            bool souAdmin = meuId != null
+                && await _context.Jogadores.AnyAsync(j => j.Id == meuId && (j.IsAdminRaiz || j.IsAdminGeral));
+            bool ocultou = jogoDosVotos?.TorneioId is int idDoTorneio
+                && await _context.Torneios.AnyAsync(t => t.Id == idDoTorneio && t.OcultarQuemPalpitou);
+            bool organiza = ocultou && jogoDosVotos?.TorneioId is int idOrg && await OrganizaOTorneioAsync(idOrg);
+            if (!QuemVotouNoPalpitometro.PodeVer(souAdmin, jogoDosVotos?.Status, ocultou, organiza))
                 return Forbid();
 
             return Json(votantes);
