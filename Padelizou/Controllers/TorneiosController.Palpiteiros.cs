@@ -81,6 +81,23 @@ namespace Padelizou.Controllers
             // carregar" em vez de um painel em branco — ver wwwroot/js/palpites-do-palpiteiro.js.
             if (lista == null) return NotFound();
 
+            // ANTES DO JOGO COMEÇAR, SÓ O ADMIN (05/12/2026, Services/QuemVotouNoPalpitometro): o
+            // palpite de outra pessoa num jogo que não começou fica fora da lista. O próprio
+            // palpiteiro continua vendo os dele.
+            var meuId = ObterJogadorIdLogado();
+            bool souAdmin = meuId != null
+                && await _context.Jogadores.AnyAsync(j => j.Id == meuId && (j.IsAdminRaiz || j.IsAdminGeral));
+            if (!souAdmin && meuId != jogadorId)
+            {
+                var ids = lista.Linhas.Select(l => l.PartidaId).ToList();
+                var comecados = (await _context.Partidas.Where(p => ids.Contains(p.Id))
+                        .Select(p => new { p.Id, p.Status }).ToListAsync())
+                    .Where(p => QuemVotouNoPalpitometro.JogoJaComecou(p.Status))
+                    .Select(p => p.Id).ToHashSet();
+                lista.Linhas = lista.Linhas.Where(l => comecados.Contains(l.PartidaId)).ToList();
+                if (lista.Linhas.Count == 0) return NotFound();
+            }
+
             return Json(lista);
         }
 

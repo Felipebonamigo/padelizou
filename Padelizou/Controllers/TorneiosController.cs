@@ -2039,6 +2039,8 @@ namespace Padelizou.Controllers
             // E O QUE O ORGANIZADOR ESCONDEU (21/11/2026, Torneio.OcultarQuemPalpitou): com a opção
             // ligada, o "ver quem votou" some pra quem não organiza. Quem recusa de verdade é o
             // PartidasController.VerVotos — aqui só não se desenha um botão que daria 403.
+            ViewBag.SouAdminDaPlataforma = ObterJogadorIdLogado() is int quemOlha
+                && await _context.Jogadores.AnyAsync(j => j.Id == quemOlha && (j.IsAdminRaiz || j.IsAdminGeral));
             ViewBag.VerQuemPalpitou = euEOPalpitometro.VerQuemPalpitou
                 && (torneioDaTela?.OcultarQuemPalpitou != true || await EhOrganizadorAsync(torneioId, ObterJogadorIdLogado() ?? 0));
 

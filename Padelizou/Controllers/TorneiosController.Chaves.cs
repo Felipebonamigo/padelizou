@@ -413,7 +413,7 @@ namespace Padelizou.Controllers
                 await AvisarAsync(candidatosDoMural, "A inscrição saiu do torneio",
                     $"A inscrição de {nome} em {torneio.Nome} foi cancelada, então o seu pedido pra "
                     + "fechar dupla não tem mais resposta. Tem outras inscrições procurando parceiro "
-                    + "por lá — toque pra ver.", torneio.Id);
+                    + "por lá — toque pra ver.", torneio.Id, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             TempData["Sucesso"] = $"Inscrição de {nome} cancelada."
