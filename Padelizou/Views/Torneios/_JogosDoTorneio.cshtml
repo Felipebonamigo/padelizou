@@ -441,14 +441,10 @@
                 <input type="hidden" name="voltarPara" value="@Model.TargetAction" />
             </form>
 
-            <div class="pdz-live-salvar-barra">
-                <button type="submit" form="pdzPlacaresAoVivo" class="btn btn-padel fw-bold">
-                    <i class="bi bi-check2-all"></i> Salvar placares
-                </button>
-                <span class="form-text ms-2">
-                    Edite os números direto nos cards e salve os @aoVivoList.Count jogo(s) de uma vez.
-                </span>
-            </div>
+            @* SEM O BOTÃO "SALVAR PLACARES" (05/12/2026). 🗣️ Felipe: *"não tem por que ter o 'salvar
+               placares' lá em cima, se ele já salva quando altera"*. O −/+ grava a cada toque e
+               digitar grava ao sair do campo (js/placar-ao-vivo.js); falha de rede volta pra fila
+               e sai no toque seguinte. O formulário acima fica: é a ação que o fetch usa. *@
         }
 
         @*
