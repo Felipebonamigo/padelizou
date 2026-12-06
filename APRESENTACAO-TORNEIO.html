@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Padelizou — Apresentação para torneios</title>
+<style>
+    /* ====== Identidade (as mesmas cores do app) ====== */
+    :root {
+        --verde: #A3D827;
+        --navy: #1C2742;
+        --navy-900: #141d33;
+        --navy-600: #33456e;
+        --ink: #1b2540;
+        --cinza: #f4f6fb;
+        --cinza-borda: #e3e8f2;
+    }
+    * { margin: 0; padding: 0; box-sizing: border-box;
+        -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body {
+        font-family: "Segoe UI", -apple-system, Arial, sans-serif;
+        background: #d8dde8; color: var(--ink);
+        font-size: 10.5pt; line-height: 1.5;
+    }
+
+    /* ====== Página A4 ====== */
+    .pagina {
+        width: 210mm; min-height: 296mm; margin: 8mm auto;
+        background: #fff; position: relative;
+        padding: 16mm 16mm 20mm 16mm;
+        box-shadow: 0 4px 24px rgba(20,29,51,.25);
+        page-break-after: always; overflow: hidden;
+    }
+    @media print {
+        body { background: #fff; }
+        .pagina { margin: 0; box-shadow: none; width: 210mm; height: 296mm; }
+    }
+    @page { size: A4; margin: 0; }
+
+    .rodape {
+        position: absolute; bottom: 8mm; left: 16mm; right: 16mm;
+        display: flex; justify-content: space-between; align-items: center;
+        font-size: 8pt; color: #8a93a8; border-top: 1px solid var(--cinza-borda);
+        padding-top: 3mm;
+    }
+    .rodape b { color: var(--navy); }
+
+    /* ====== Tipografia ====== */
+    h1 { font-size: 26pt; line-height: 1.15; color: var(--navy); }
+    h2 { font-size: 17pt; color: var(--navy); margin-bottom: 4mm; }
+    h3 { font-size: 12pt; color: var(--navy); margin-bottom: 2mm; }
+    p  { margin-bottom: 3mm; }
+    .eyebrow {
+        display: inline-block; font-size: 8.5pt; font-weight: 700;
+        letter-spacing: 2.5px; text-transform: uppercase; color: #7c8aa8;
+        margin-bottom: 2mm;
+    }
+    .eyebrow::before {
+        content: ""; display: inline-block; width: 22px; height: 4px;
+        background: var(--verde); border-radius: 2px; margin-right: 8px;
+        vertical-align: middle;
+    }
+    .destaque { color: var(--navy); font-weight: 700; }
+    .verde-txt { color: #6f9a0d; font-weight: 700; }
+
+    /* ====== Componentes ====== */
+    .chip {
+        display: inline-block; background: var(--navy); color: #fff;
+        border-radius: 999px; padding: 1.2mm 4mm; font-size: 8.5pt;
+        font-weight: 600; margin: 0 1mm 2mm 0;
+    }
+    .chip.verde { background: var(--verde); color: var(--navy-900); }
+    .chip.claro { background: #eef3e2; color: #55750a; }
+
+    .caixa {
+        background: var(--cinza); border: 1px solid var(--cinza-borda);
+        border-radius: 12px; padding: 5mm; margin-bottom: 4mm;
+    }
+    .caixa.navy {
+        background: linear-gradient(120deg, var(--navy-900), var(--navy) 60%, #24325a);
+        color: #dfe6f5; border: none;
+    }
+    .caixa.navy h3, .caixa.navy .titulo { color: #fff; }
+    .caixa.navy .verde-txt { color: var(--verde); }
+    .caixa.borda-verde { border-left: 5px solid var(--verde); }
+
+    ul.lista { list-style: none; margin-bottom: 3mm; }
+    ul.lista li {
+        padding-left: 7mm; position: relative; margin-bottom: 2.2mm;
+    }
+    ul.lista li::before {
+        content: "✓"; position: absolute; left: 0; top: -0.4mm;
+        width: 5mm; height: 5mm; border-radius: 50%;
+        background: var(--verde); color: var(--navy-900);
+        font-size: 8pt; font-weight: 800; text-align: center; line-height: 5mm;
+    }
+    ul.lista li b { color: var(--navy); }
+    ul.lista.compacta li { margin-bottom: 1.2mm; font-size: 9.3pt; }
+
+    .duas-colunas { display: flex; gap: 8mm; align-items: flex-start; }
+    .col { flex: 1; min-width: 0; }
+
+    .grade-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; }
+    .grade-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+
+    .cartao {
+        border: 1px solid var(--cinza-borda); border-radius: 12px;
+        padding: 4mm; background: #fff;
+    }
+    .cartao .titulo { font-weight: 700; color: var(--navy); font-size: 10.5pt; margin-bottom: 1.5mm; }
+    .cartao .icone { font-size: 15pt; margin-bottom: 1mm; }
+    .cartao p { font-size: 9pt; margin-bottom: 0; color: #4a5470; }
+
+    .num-grande { font-size: 21pt; font-weight: 800; color: var(--navy); line-height: 1.1; }
+    .num-legenda { font-size: 8.5pt; color: #7c8aa8; text-transform: uppercase; letter-spacing: 1px; }
+
+    /* ====== Mockup de celular ====== */
+    .celular {
+        width: 58mm; background: #0d1424; border-radius: 9mm;
+        padding: 2.6mm; box-shadow: 0 6px 20px rgba(13,20,36,.35);
+        flex-shrink: 0;
+    }
+    .celular .tela {
+        background: #f2f5fa; border-radius: 6.6mm; overflow: hidden;
+        min-height: 108mm; position: relative; font-size: 6.6pt; line-height: 1.35;
+    }
+    .celular .notch {
+        width: 18mm; height: 2.4mm; background: #0d1424;
+        border-radius: 0 0 3mm 3mm; margin: 0 auto;
+        position: relative; z-index: 5;
+    }
+    .app-topo {
+        background: linear-gradient(120deg, var(--navy-900), var(--navy) 70%);
+        color: #fff; padding: 4mm 3.5mm 3mm; margin-top: -2.4mm;
+    }
+    .app-topo .marca { font-weight: 800; font-size: 8pt; letter-spacing: .5px; }
+    .app-topo .marca span { color: var(--verde); }
+    .app-corpo { padding: 2.6mm 3mm 3mm; }
+    .app-card {
+        background: #fff; border-radius: 2.6mm; padding: 2.4mm 2.8mm;
+        margin-bottom: 2.2mm; box-shadow: 0 1px 4px rgba(27,37,64,.10);
+        border: 1px solid #e8ecf4;
+    }
+    .app-card.navy { background: var(--navy); color: #e8edf9; border: none; }
+    .app-card.navy .mini-titulo { color: var(--verde); }
+    .mini-titulo {
+        font-size: 5.6pt; text-transform: uppercase; letter-spacing: 1px;
+        color: #8a93a8; font-weight: 700; margin-bottom: .8mm;
+    }
+    .app-btn {
+        display: inline-block; background: var(--verde); color: var(--navy-900);
+        font-weight: 700; border-radius: 999px; padding: 1mm 3mm; font-size: 6.2pt;
+    }
+    .app-btn.ghost { background: transparent; border: 1px solid #b9c2d8; color: #4a5470; }
+    .selo {
+        display: inline-block; border-radius: 1.4mm; font-size: 5.2pt; font-weight: 800;
+        padding: .4mm 1.6mm; letter-spacing: .5px;
+    }
+    .selo.seu { background: var(--verde); color: var(--navy-900); }
+    .selo.vivo { background: #d92c3f; color: #fff; }
+    .selo.navy { background: var(--navy); color: #fff; }
+    .placar { font-weight: 800; color: var(--navy); }
+    .linha-jogo {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 1mm 0; border-bottom: 1px dashed #e0e5f0; gap: 1.5mm;
+    }
+    .linha-jogo:last-child { border-bottom: none; }
+    .avatar {
+        width: 8mm; height: 8mm; border-radius: 50%;
+        background: linear-gradient(135deg, var(--navy-600), var(--navy));
+        color: #fff; font-weight: 800; font-size: 7pt;
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    .trofeu-fila { display: flex; gap: 1.2mm; flex-wrap: wrap; margin-top: 1mm; }
+    .trofeu {
+        width: 7.4mm; height: 7.4mm; border-radius: 1.8mm;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-size: 5.8pt; color: #fff; font-weight: 700;
+        box-shadow: inset 0 -2mm rgba(0,0,0,.14);
+    }
+    .legenda-mock {
+        font-size: 8pt; color: #7c8aa8; text-align: center; margin-top: 2mm;
+        max-width: 58mm;
+    }
+
+    /* barra de nível PDZ */
+    .pdz-barra { background: #e3e8f2; border-radius: 999px; height: 2.2mm; overflow: hidden; margin: 1mm 0 .6mm; }
+    .pdz-barra i { display: block; height: 100%; background: linear-gradient(90deg, #86b81f, var(--verde)); }
+
+    /* tabela de planos */
+    table.tab { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+    table.tab th {
+        background: var(--navy); color: #fff; text-align: left;
+        padding: 2.6mm 3mm; font-size: 9pt;
+    }
+    table.tab th:first-child { border-radius: 2mm 0 0 0; }
+    table.tab th:last-child { border-radius: 0 2mm 0 0; }
+    table.tab td { padding: 2.4mm 3mm; border-bottom: 1px solid var(--cinza-borda); vertical-align: top; }
+    table.tab tr:nth-child(even) td { background: #f8fafd; }
+
+    /* capa */
+    .capa {
+        background: linear-gradient(135deg, var(--navy-900) 0%, var(--navy) 55%, #24325a 100%);
+        color: #dfe6f5; display: flex; flex-direction: column;
+        padding: 18mm 16mm 14mm;
+    }
+    .capa h1 { color: #fff; font-size: 30pt; }
+    .capa .marca-grande { font-size: 34pt; font-weight: 800; color: #fff; letter-spacing: 1px; }
+    .capa .marca-grande span { color: var(--verde); }
+    .risco { width: 30mm; height: 5px; background: var(--verde); border-radius: 3px; margin: 6mm 0; }
+
+    /* ====== Peças só desta apresentação ====== */
+    .tela-escura { background: #121a2e !important; color: #dfe6f5; }
+    .card-vivo {
+        background: #1b2540; border: 1px solid #2c3a60; border-radius: 2.6mm;
+        padding: 2.4mm 2.8mm; margin-bottom: 2.2mm; color: #e8edf9;
+    }
+    .card-vivo .mini-titulo { color: #93a2c4; }
+    .lado { display: flex; align-items: center; justify-content: space-between; padding: .9mm 0; gap: 1.5mm; }
+    .lado .nomes { flex: 1; font-weight: 600; }
+    .lado .sets { display: flex; gap: 1.6mm; font-weight: 800; color: #93a2c4; font-variant-numeric: tabular-nums; }
+    .lado .sets b { color: var(--verde); font-size: 8pt; min-width: 3mm; text-align: right; }
+    .bolinha { width: 1.8mm; height: 1.8mm; border-radius: 50%; background: var(--verde); display: inline-block; box-shadow: 0 0 0 .5mm rgba(163,216,39,.25); }
+    .sem-bolinha { width: 1.8mm; display: inline-block; }
+    .reacoes { display: flex; gap: 1.2mm; margin-top: 1.4mm; }
+    .reacoes span { background: #26335a; border-radius: 999px; padding: .3mm 1.6mm; font-size: 6pt; }
+    .btn-seguir { display: inline-block; border: 1px solid var(--verde); color: var(--verde); border-radius: 999px; padding: .5mm 2.2mm; font-size: 5.8pt; font-weight: 700; }
+
+    /* notificação da tela de bloqueio */
+    .bloqueio {
+        width: 62mm; border-radius: 9mm; padding: 2.6mm; background: #0d1424;
+        box-shadow: 0 6px 20px rgba(13,20,36,.35); flex-shrink: 0;
+    }
+    .bloqueio .tela {
+        border-radius: 6.6mm; min-height: 64mm; padding: 6mm 3mm 4mm;
+        background: radial-gradient(circle at 30% 10%, #3a4f86, #141d33 70%); color: #fff;
+    }
+    .bloqueio .hora { text-align: center; font-size: 22pt; font-weight: 300; line-height: 1; }
+    .bloqueio .data { text-align: center; font-size: 6.4pt; color: #c3cde4; margin-bottom: 4mm; }
+    .notif {
+        background: rgba(255,255,255,.88); color: var(--ink); border-radius: 3mm;
+        padding: 2mm 2.6mm; font-size: 6.2pt; line-height: 1.35;
+    }
+    .notif .app { font-size: 5.4pt; color: #6b7590; display: flex; justify-content: space-between; margin-bottom: .6mm; }
+    .notif .card-img {
+        margin-top: 1.4mm; background: var(--navy); color: #fff; border-radius: 2mm;
+        padding: 1.6mm 2.2mm; font-size: 6pt;
+    }
+
+    /* TV do clube */
+    .tv {
+        background: #0b1020; border-radius: 3mm; padding: 2.4mm;
+        box-shadow: 0 6px 20px rgba(13,20,36,.35);
+    }
+    .tv .tela-tv {
+        background: #121a2e; border-radius: 1.6mm; padding: 3mm;
+        display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 2.4mm; color: #dfe6f5;
+        font-size: 6.4pt;
+    }
+    .tv .bloco h4 { font-size: 6pt; letter-spacing: 1.2px; text-transform: uppercase; color: #93a2c4; margin-bottom: 1.4mm; }
+    .tv .bloco h4.vivo { color: #ff5d6c; }
+    .tv .item { background: #1b2540; border-radius: 1.6mm; padding: 1.4mm 1.8mm; margin-bottom: 1.4mm; }
+    .tv .item small { display: block; color: #93a2c4; font-size: 5.2pt; }
+    .tv .pe { width: 22mm; height: 3mm; background: #0b1020; margin: 0 auto; border-radius: 0 0 2mm 2mm; }
+
+    /* palpitômetro */
+    .barra-dupla { display: flex; height: 3mm; border-radius: 999px; overflow: hidden; margin: 1.2mm 0 .8mm; }
+    .barra-dupla i { display: block; height: 100%; }
+    .ficha { display: inline-block; border: 1px solid #b9c2d8; color: #4a5470; border-radius: 999px; padding: .2mm 1.6mm; font-size: 5.8pt; margin: 0 .6mm .8mm 0; }
+    .ficha.on { background: #2f9e44; border-color: #2f9e44; color: #fff; }
+    .nome-voto { display: block; border: 1.5px solid #cfd6e6; border-radius: 1.8mm; padding: 1.2mm 2mm; margin-bottom: 1.2mm; font-weight: 600; }
+    .nome-voto.on { border-color: var(--verde); background: #f3f9e3; }
+
+    .regua { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 3mm 0 4mm; }
+    .regua > div { border-radius: 10px; padding: 3.2mm 3mm; text-align: center; border: 1px solid var(--cinza-borda); }
+    .regua .pts { font-size: 20pt; font-weight: 800; line-height: 1; color: var(--navy); }
+    .regua .o-que { font-size: 8.4pt; color: #4a5470; margin-top: 1mm; }
+    .regua .top { background: var(--navy); border: none; }
+    .regua .top .pts { color: var(--verde); }
+    .regua .top .o-que { color: #c3cde4; }
+
+    table.ranking { width: 100%; border-collapse: collapse; font-size: 6.2pt; }
+    table.ranking td { padding: .9mm .6mm; border-bottom: 1px dashed #e0e5f0; }
+    table.ranking td.n { text-align: right; font-weight: 800; color: var(--navy); }
+
+    /* MVP */
+    .cedula-item { display: flex; align-items: center; gap: 2mm; border: 1.5px solid #e3e8f2; border-radius: 2mm; padding: 1.3mm 2mm; margin-bottom: 1.3mm; }
+    .cedula-item.on { border-color: var(--verde); background: #f3f9e3; }
+    .cedula-item .avatar { width: 6.4mm; height: 6.4mm; font-size: 5.6pt; }
+    .cedula-item small { display: block; color: #8a93a8; font-size: 5.4pt; }
+    .radio { margin-left: auto; width: 3mm; height: 3mm; border-radius: 50%; border: 1.5px solid #b9c2d8; }
+    .radio.on { border: 1mm solid var(--verde); }
+
+    .linha-tempo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin: 4mm 0 5mm; position: relative; }
+    .linha-tempo::before { content: ""; position: absolute; left: 6%; right: 6%; top: 3.4mm; height: 2px; background: var(--cinza-borda); }
+    .linha-tempo div { text-align: center; position: relative; padding: 0 2mm; }
+    .linha-tempo .ponto { width: 7mm; height: 7mm; border-radius: 50%; background: var(--navy); color: var(--verde); font-weight: 800; font-size: 8pt; display: flex; align-items: center; justify-content: center; margin: 0 auto 2mm; position: relative; }
+    .linha-tempo b { display: block; color: var(--navy); font-size: 9pt; }
+    .linha-tempo span { font-size: 8.2pt; color: #4a5470; }
+
+    .pagina:last-of-type { page-break-after: auto; }
+    .selo { white-space: nowrap; }
+    .citacao { border-left: 4px solid var(--verde); padding: 2mm 0 2mm 4mm; font-size: 9.5pt; color: #4a5470; font-style: italic; margin: 3mm 0; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════ PÁGINA 1 — CAPA ═══════════════════════ -->
+<div class="pagina capa">
+    <div class="marca-grande">PADEL<span>IZOU</span></div>
+    <div class="risco"></div>
+    <span class="eyebrow" style="color:#93a2c4;">Apresentação para organizadores de torneio</span>
+    <h1 style="margin-top:4mm;">Seu torneio não é<br>uma planilha.<br><span style="color:var(--verde);">É um evento.</span></h1>
+    <p style="margin-top:8mm; font-size:12pt; color:#c3cde4; max-width:150mm;">
+        O placar ao vivo no celular de todo mundo e na TV do clube, a torcida palpitando em cada jogo
+        e o MVP eleito por quem jogou. O que faz a galera falar do seu torneio antes, durante e depois.
+    </p>
+
+    <div style="margin-top:14mm; display:grid; grid-template-columns:1fr 1fr 1fr; gap:5mm;">
+        <div style="background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:5mm;">
+            <div style="font-size:20pt;">📡</div>
+            <div style="color:#fff; font-weight:800; font-size:13pt; margin-top:2mm;">Ao Vivo</div>
+            <div style="font-size:9pt; color:#c3cde4;">Placar game a game no celular, na tela de bloqueio e no telão do clube.</div>
+        </div>
+        <div style="background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:5mm;">
+            <div style="font-size:20pt;">🔮</div>
+            <div style="color:#fff; font-weight:800; font-size:13pt; margin-top:2mm;">Palpitômetro</div>
+            <div style="font-size:9pt; color:#c3cde4;">A torcida palpita quem ganha e o placar. Quem mais acerta vira ranking.</div>
+        </div>
+        <div style="background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:12px; padding:5mm;">
+            <div style="font-size:20pt;">⭐</div>
+            <div style="color:#fff; font-weight:800; font-size:13pt; margin-top:2mm;">MVP</div>
+            <div style="font-size:9pt; color:#c3cde4;">Quem jogou elege o melhor entre os campeões. Feminino e masculino.</div>
+        </div>
+    </div>
+
+    <div style="margin-top:10mm; background:rgba(163,216,39,.12); border:1px solid rgba(163,216,39,.4); border-radius:12px; padding:5mm;">
+        <div style="color:var(--verde); font-weight:800; font-size:11pt;">padelizou.com.br</div>
+        <div style="font-size:9pt; color:#c3cde4;">Tudo pelo navegador do celular — Android e iPhone, sem baixar nada da loja.</div>
+    </div>
+
+    <div style="margin-top:auto; display:flex; justify-content:space-between; font-size:8.5pt; color:#93a2c4; border-top:1px solid rgba(255,255,255,.15); padding-top:4mm;">
+        <span><b style="color:#fff;">Padelizou</b> · torneios de padel</span>
+        <span>dezembro de 2026</span>
+    </div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 2 — POR QUE ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">O que muda no seu torneio</span>
+    <h2>Quem perdeu na primeira rodada continua no torneio</h2>
+    <p>
+        Num torneio comum, o jogo acaba e a pessoa some: só volta a saber do evento quando alguém
+        manda a foto do pódio no grupo. No Padelizou, <span class="destaque">todo inscrito tem motivo pra
+        abrir o torneio o fim de semana inteiro</span> — acompanhar o jogo do amigo, palpitar no próximo,
+        subir no ranking de palpiteiros e, no fim, votar no MVP.
+    </p>
+
+    <div class="linha-tempo">
+        <div><div class="ponto">1</div><b>Antes do jogo</b><span>Palpitômetro aberto: quem ganha e qual o placar.</span></div>
+        <div><div class="ponto">2</div><b>Em quadra</b><span>Placar ao vivo, saque, sets, reações e o telão do clube.</span></div>
+        <div><div class="ponto">3</div><b>Fim do jogo</b><span>Palpites conferidos sozinhos; o ranking se mexe.</span></div>
+        <div><div class="ponto">4</div><b>Fim do torneio</b><span>Votação do MVP aberta por 24 horas.</span></div>
+    </div>
+
+    <div class="grade-3" style="margin-bottom:5mm;">
+        <div class="cartao">
+            <div class="icone">📱</div>
+            <div class="titulo">Pra quem está jogando</div>
+            <p>Vê o próprio jogo, o próximo adversário e a chave andando — sem perguntar na mesa da organização.</p>
+        </div>
+        <div class="cartao">
+            <div class="icone">🏠</div>
+            <div class="titulo">Pra quem ficou em casa</div>
+            <p>Segue o jogo, recebe o placar na tela de bloqueio e assiste pela câmera da quadra, quando tem.</p>
+        </div>
+        <div class="cartao">
+            <div class="icone">🏟️</div>
+            <div class="titulo">Pra quem está no clube</div>
+            <p>A TV mostra o que está em quadra, o que vem e o que acabou — atualizando sozinha.</p>
+        </div>
+    </div>
+
+    <div class="caixa navy">
+        <div class="duas-colunas" style="align-items:center;">
+            <div class="col">
+                <h3>E pra você, organizador?</h3>
+                <p style="margin-bottom:0;">
+                    Nada disso é trabalho a mais. <span class="verde-txt">O placar que você já lança na Mesa de
+                    Controle é o que alimenta tudo</span>: o card ao vivo, a notificação, o telão, a conferência
+                    dos palpites e a cédula do MVP. Um toque no +, e o torneio inteiro fica sabendo.
+                </p>
+            </div>
+            <div style="text-align:center; flex-shrink:0; width:42mm;">
+                <div class="num-grande" style="color:var(--verde); font-size:28pt;">1 toque</div>
+                <div class="num-legenda" style="color:#93a2c4;">no placar move<br>tudo o resto</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>2</span></div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 3 — AO VIVO NO CELULAR ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">Ao Vivo · no celular</span>
+    <h2>O jogo na palma da mão — até com a tela bloqueada</h2>
+
+    <div class="duas-colunas">
+        <div>
+            <div class="celular">
+                <div class="tela tela-escura">
+                    <div class="notch"></div>
+                    <div class="app-topo">
+                        <div class="marca">Copa Padelizou</div>
+                        <div style="font-size:5.8pt; color:#aeb9d4;">Jogos · <span style="color:var(--verde);">● Ao Vivo (4)</span> · Agendadas · Finalizadas</div>
+                    </div>
+                    <div class="app-corpo">
+                        <div class="card-vivo" style="border-color:#d92c3f;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span class="mini-titulo">4ª Masculina · Semifinal</span><span class="selo vivo">● AO VIVO</span>
+                            </div>
+                            <div style="font-size:5.4pt; color:#93a2c4; margin-bottom:.8mm;">Quadra Central · ⏱ 52 min</div>
+                            <div class="lado"><span class="bolinha"></span><span class="nomes">Bruno / Diego</span><span class="sets">6 <b>4</b></span></div>
+                            <div class="lado"><span class="sem-bolinha"></span><span class="nomes" style="color:#aeb9d4;">Caio / Pedro</span><span class="sets">3 <b>5</b></span></div>
+                            <div class="reacoes"><span>🔥 12</span><span>👏 8</span><span>😱 3</span><span>+</span></div>
+                            <div style="margin-top:1.6mm; display:flex; gap:1.4mm;"><span class="btn-seguir">🔔 Seguir</span><span class="btn-seguir" style="border-color:#93a2c4; color:#c3cde4;">🎥 Assistir</span></div>
+                        </div>
+                        <div class="card-vivo">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span class="mini-titulo">Feminina B · Grupo A</span><span class="selo vivo">● AO VIVO</span>
+                            </div>
+                            <div class="lado"><span class="sem-bolinha"></span><span class="nomes">Ana / Júlia</span><span class="sets"><b>3</b></span></div>
+                            <div class="lado"><span class="bolinha"></span><span class="nomes" style="color:#aeb9d4;">Bia / Carol</span><span class="sets"><b>2</b></span></div>
+                        </div>
+                        <div class="card-vivo" style="opacity:.85;">
+                            <div class="mini-titulo">Próximo na Quadra Central · 16:40</div>
+                            <div style="font-weight:600;">Final · 4ª Masculina</div>
+                            <div style="font-size:5.6pt; color:#93a2c4;">vencedor da semi 1 × vencedor da semi 2</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="legenda-mock">A aba Jogos: o que está em quadra, com saque, sets e a reação da torcida.</div>
+        </div>
+
+        <div class="col">
+            <h3>Placar game a game</h3>
+            <ul class="lista compacta">
+                <li><b>Cada game aparece na hora</b> pra todo mundo que está com o torneio aberto — sem atualizar a página.</li>
+                <li><b>A bolinha do saque</b> mostra quem está sacando, e os <b>sets já fechados</b> ficam ao lado do set em jogo — até o super tie-break.</li>
+                <li><b>Ao Vivo, Agendadas e Finalizadas</b> separados, com filtro por categoria: cada um acha o jogo que interessa.</li>
+                <li><b>Reações com emoji</b> em cada jogo — a arquibancada no celular.</li>
+            </ul>
+
+            <h3>Seguir um jogo</h3>
+            <div class="duas-colunas" style="gap:5mm; align-items:center;">
+                <div class="col">
+                    <ul class="lista compacta">
+                        <li>Um toque em <b>Seguir</b> e o placar chega como <b>notificação</b>, com o card do jogo dentro — igual ao placar do futebol na tela de bloqueio.</li>
+                        <li>Mudou o game, a notificação se atualiza.</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="bloqueio" style="margin: 2mm auto 0;">
+                <div class="tela">
+                    <div class="hora">15:47</div>
+                    <div class="data">sábado, 12 de dezembro</div>
+                    <div class="notif">
+                        <div class="app"><b>Padelizou</b><span>agora</span></div>
+                        <b>Bruno / Diego 6 4 × 3 5 Caio / Pedro</b><br>
+                        Semifinal · 4ª Masculina · Quadra Central
+                        <div class="card-img">
+                            <div style="display:flex; justify-content:space-between;"><span>● Bruno / Diego</span><b style="color:var(--verde);">6 · 4</b></div>
+                            <div style="display:flex; justify-content:space-between; color:#aeb9d4;"><span>&nbsp;&nbsp;Caio / Pedro</span><b>3 · 5</b></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="caixa navy" style="margin-top:6mm;">
+        <div class="duas-colunas" style="align-items:center;">
+            <div class="col">
+                <h3>Acompanhando de fora?</h3>
+                <p style="margin-bottom:0;">Qualquer pessoa abre o link do torneio e vê os jogos ao vivo, sem cadastro. Com a <span class="verde-txt">conta grátis</span>, segue jogadores, recebe o resultado no celular e já fica a um toque de se inscrever no próximo torneio — <b style="color:#fff;">a torcida de hoje é o inscrito da próxima etapa</b>.</p>
+            </div>
+            <div style="text-align:center; flex-shrink:0; width:38mm;">
+                <div class="num-grande" style="color:var(--verde); font-size:28pt;">0</div>
+                <div class="num-legenda" style="color:#93a2c4;">app pra baixar<br>pra acompanhar</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>3</span></div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 4 — AO VIVO NO CLUBE ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">Ao Vivo · no clube e nas redes</span>
+    <h2>A TV do clube vira o placar oficial do torneio</h2>
+
+    <div class="tv">
+        <div class="tela-tv">
+            <div class="bloco">
+                <h4 class="vivo">● Em quadra agora</h4>
+                <div class="item"><small>Quadra Central · 4ª Masc · Semifinal</small>
+                    <div class="lado"><span class="bolinha"></span><span class="nomes">Bruno / Diego</span><span class="sets">6 <b>4</b></span></div>
+                    <div class="lado"><span class="sem-bolinha"></span><span class="nomes" style="color:#aeb9d4;">Caio / Pedro</span><span class="sets">3 <b>5</b></span></div>
+                </div>
+                <div class="item"><small>Quadra 2 · Fem B · Grupo A</small>
+                    <div class="lado"><span class="sem-bolinha"></span><span class="nomes">Ana / Júlia</span><span class="sets"><b>3</b></span></div>
+                    <div class="lado"><span class="bolinha"></span><span class="nomes" style="color:#aeb9d4;">Bia / Carol</span><span class="sets"><b>2</b></span></div>
+                </div>
+            </div>
+            <div class="bloco">
+                <h4>Próximos</h4>
+                <div class="item"><small>16:40 · Quadra Central</small>Final · 4ª Masculina</div>
+                <div class="item"><small>16:40 · Quadra 2</small>Lia / Duda × Mel / Gabi</div>
+                <div class="item"><small>17:30 · Quadra 3</small>Rafa / Leo × Tito / Gui</div>
+            </div>
+            <div class="bloco">
+                <h4>Resultados</h4>
+                <div class="item"><small>Quadra 3 · 6ª Masc · Quartas</small>Rafa / Leo <b style="color:var(--verde);">6</b> × 4 Nino / Edu</div>
+                <div class="item"><small>Quadra 2 · Mista · Grupo B</small>Lia / Tom <b style="color:var(--verde);">6</b> × 2 Isa / Beto</div>
+                <div class="item"><small>Quadra 1 · 4ª Masc · Quartas</small>Bruno / Diego <b style="color:var(--verde);">6</b> × 5 Vito / Hugo</div>
+            </div>
+        </div>
+    </div>
+    <div class="tv pe" style="box-shadow:none;"></div>
+    <div class="legenda-mock" style="max-width:none;">O Telão: em quadra, os próximos e os últimos resultados — feito pra ser lido de longe, sem ninguém tocar na tela.</div>
+
+    <div class="grade-2" style="margin-top:6mm;">
+        <div class="cartao">
+            <div class="icone">📺</div>
+            <div class="titulo">Telão pra TV do clube</div>
+            <p>Abre num link, em tela cheia, e se atualiza sozinho. Mostra saque e sets, os próximos jogos com horário e o último resultado primeiro — que é o que quem acabou de chegar quer saber. Dá pra filtrar por clube quando o torneio roda em mais de um.</p>
+        </div>
+        <div class="cartao">
+            <div class="icone">🎥</div>
+            <div class="titulo">Câmera na quadra</div>
+            <p>Tem transmissão? Cole o link da câmera uma vez e ele vale pra todos os jogos daquela quadra — inclusive os que nascem depois e os que mudam de quadra. Na página do jogo aparece o botão pra assistir.</p>
+        </div>
+        <div class="cartao">
+            <div class="icone">🎯</div>
+            <div class="titulo">Mesa de Controle</div>
+            <p>Todas as quadras numa tela: − e + no game, "fechar set", "finalizar partida". Grava a cada toque; se a internet do clube falhar, o placar fica na fila e sobe no toque seguinte. A fase seguinte se monta quando a anterior fecha.</p>
+        </div>
+        <div class="cartao">
+            <div class="icone">📸</div>
+            <div class="titulo">Arte pronta pro story</div>
+            <p>Cada jogo vira uma imagem pronta pro Instagram, e a programação do dia sai em arte pra mandar no grupo. Mudou o horário, a arte acompanha.</p>
+        </div>
+    </div>
+
+    <div class="caixa borda-verde" style="margin-top:2mm;">
+        <h3>Uma fonte só de verdade</h3>
+        <p style="margin:0;">O celular de quem está em casa, a TV do bar do clube, a notificação e a arte do story leem o mesmo placar — o que você lançou na Mesa de Controle. Ninguém pergunta "quanto tá?" na mesa da organização, e nenhuma tela diz uma coisa enquanto a outra diz outra.</p>
+    </div>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>4</span></div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 5 — PALPITÔMETRO ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">Palpitômetro</span>
+    <h2>A torcida aposta em cada jogo — sem dinheiro, só pela resenha</h2>
+
+    <div class="duas-colunas">
+        <div>
+            <div class="celular">
+                <div class="tela">
+                    <div class="notch"></div>
+                    <div class="app-topo">
+                        <div class="marca">Copa Padelizou</div>
+                        <div style="font-size:5.8pt; color:#aeb9d4;">Jogos · Agendadas</div>
+                    </div>
+                    <div class="app-corpo">
+                        <div class="app-card">
+                            <div style="display:flex; justify-content:space-between;"><span class="mini-titulo">Final · 4ª Masculina</span><span class="mini-titulo">16:40</span></div>
+                            <div class="mini-titulo" style="color:var(--navy); margin-top:1mm;">🔮 Palpitômetro — quem ganha?</div>
+                            <span class="nome-voto on">✓ Bruno / Diego</span>
+                            <span class="nome-voto">Rafa / Leo</span>
+                            <div class="barra-dupla"><i style="width:64%; background:var(--verde);"></i><i style="width:36%; background:#33456e;"></i></div>
+                            <div style="display:flex; justify-content:space-between; font-size:5.8pt; font-weight:700;"><span>64%</span><span>36%</span></div>
+                            <div style="font-size:5.8pt; color:#4a5470; margin:1.2mm 0 .6mm;">E o placar? <span style="color:#8a93a8;">(opcional)</span></div>
+                            <span class="ficha">6x0</span><span class="ficha">6x1</span><span class="ficha">6x2</span><span class="ficha">6x3</span><span class="ficha on">6x4</span><span class="ficha">7x5</span><span class="ficha">7x6</span>
+                            <div style="font-size:5.6pt; color:#8a93a8; text-align:center; margin-top:.6mm;">Placar mais palpitado: <b style="color:var(--navy);">6 x 4</b> (9 de 21) · 33 votos</div>
+                        </div>
+                        <div class="app-card">
+                            <div class="mini-titulo">🏅 Palpiteiros do torneio</div>
+                            <table class="ranking">
+                                <tr><td>1º</td><td>Marina S.</td><td class="n">31 pts</td></tr>
+                                <tr><td>2º</td><td>Otávio R.</td><td class="n">27 pts</td></tr>
+                                <tr><td>3º</td><td>Lu Campos</td><td class="n">26 pts</td></tr>
+                                <tr><td>4º</td><td>Jorge P.</td><td class="n">22 pts</td></tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="legenda-mock">Um toque no nome pra palpitar; o placar é o segundo toque, se quiser.</div>
+        </div>
+
+        <div class="col">
+            <h3>Como funciona</h3>
+            <ul class="lista compacta">
+                <li><b>Um toque no nome</b> de quem vai ganhar. Quem quiser arrisca também <b>o placar</b>, numa ficha.</li>
+                <li>A <b>barra mostra pra quem a galera está torcendo</b> e qual o placar mais palpitado — com o número de votos ao lado, pra ninguém confundir 3 votos com consenso.</li>
+                <li>Dá pra palpitar <b>até o jogo começar</b>. Acabou o jogo, o sistema confere sozinho.</li>
+                <li><b>Quem votou em quem</b> só aparece depois que o jogo começa — antes disso, ninguém fica constrangido de votar contra o amigo.</li>
+            </ul>
+
+            <h3>Você no controle</h3>
+            <ul class="lista compacta">
+                <li>Liga o Palpitômetro <b>no torneio todo ou só nas categorias</b> que quiser.</li>
+                <li><b>"Ocultar quem votou"</b>: a torcida vê a barra, mas os nomes ficam só com a organização.</li>
+            </ul>
+
+            <div class="citacao">É o que rende conversa no grupo de WhatsApp no domingo à noite: quem cravou a final, quem errou tudo.</div>
+        </div>
+    </div>
+
+    <h3 style="margin-top:2mm;">Quanto vale cada palpite</h3>
+    <div class="regua">
+        <div class="top"><div class="pts">3</div><div class="o-que"><b style="color:#fff;">Cravou</b> o placar exato</div></div>
+        <div><div class="pts">2</div><div class="o-que"><b>Chegou perto</b>: acertou o vencedor e errou por um game de cada lado</div></div>
+        <div><div class="pts">1</div><div class="o-que">Acertou <b>só o vencedor</b></div></div>
+        <div><div class="pts" style="color:#b9c2d8;">0</div><div class="o-que">Errou o vencedor</div></div>
+    </div>
+    <ul class="lista compacta">
+        <li><b>Ranking de palpiteiros</b> do torneio, no Ranking geral e no perfil de cada um. Ordena por pontos — quem palpita mais e acerta mais fica na frente.</li>
+        <li><b>Justo por construção:</b> quem está em quadra pode votar no próprio jogo, mas esse palpite não conta pro ranking. E se você corrigir um placar depois, os pontos se refazem sozinhos.</li>
+    </ul>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>5</span></div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 6 — MVP ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">MVP do torneio</span>
+    <h2>O melhor do torneio, eleito por quem jogou</h2>
+
+    <div class="duas-colunas">
+        <div>
+            <div class="celular">
+                <div class="tela">
+                    <div class="notch"></div>
+                    <div class="app-topo">
+                        <div class="marca">⭐ MVP do torneio</div>
+                        <div style="font-size:5.8pt; color:#aeb9d4;">Copa Padelizou · encerra 13/12 às 18h00</div>
+                    </div>
+                    <div class="app-corpo">
+                        <div class="app-card">
+                            <div class="mini-titulo">MVP Feminino · vote numa campeã</div>
+                            <div class="cedula-item on"><span class="avatar">AN</span><div>Ana Lima<small>Campeã · Feminina B</small></div><span class="radio on"></span></div>
+                            <div class="cedula-item"><span class="avatar">LI</span><div>Lia Souza<small>Campeã · Mista</small></div><span class="radio"></span></div>
+                            <div class="cedula-item"><span class="avatar">MA</span><div>Mari Torres<small>Campeã · Feminina A</small></div><span class="radio"></span></div>
+                        </div>
+                        <div class="app-card">
+                            <div class="mini-titulo">MVP Masculino · vote num campeão</div>
+                            <div class="cedula-item"><span class="avatar">BR</span><div>Bruno Alves<small>Campeão · 4ª Masculina</small></div><span class="radio"></span></div>
+                            <div class="cedula-item on"><span class="avatar">RA</span><div>Rafa Melo<small>Campeão · 6ª Masculina</small></div><span class="radio on"></span></div>
+                            <div class="cedula-item"><span class="avatar">TO</span><div>Tom Reis<small>Campeão · Mista</small></div><span class="radio"></span></div>
+                        </div>
+                        <div style="text-align:center; margin-top:1mm;"><span class="app-btn">📣 Chamar a galera pra votar</span></div>
+                        <div style="font-size:5.4pt; color:#8a93a8; text-align:center; margin-top:1mm;">Você pode trocar o voto até a votação fechar.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="legenda-mock">A cédula: os campeões de cada categoria. Quem esteve na chave vota.</div>
+        </div>
+
+        <div class="col">
+            <h3>Quem concorre, quem vota</h3>
+            <ul class="lista compacta">
+                <li><b>Concorrem os campeões</b> de cada categoria.</li>
+                <li><b>Vota todo mundo que esteve na chave</b> — inclusive quem caiu na primeira rodada. Eleitorado grande é eleição difícil de combinar entre amigos.</li>
+                <li><b>MVP Feminino e MVP Masculino</b>, cada um com o seu voto. <span style="color:#8a93a8;">(No Americano não há MVP — fica só a enquete.)</span></li>
+            </ul>
+
+            <h3>Como a votação corre</h3>
+            <ul class="lista compacta">
+                <li>Abre sozinha quando o torneio termina e fica aberta por <b>24 horas</b>.</li>
+                <li>Os inscritos recebem o <b>aviso no app</b> — e quem ainda não votou ganha um <b>lembrete 6 horas antes</b> de fechar.</li>
+                <li><b>O resultado só aparece quando a votação fecha.</b> Ninguém vota no que já está ganhando.</li>
+                <li>Botão <b>"Chamar a galera pra votar"</b>: manda o link com o prazo no WhatsApp, num toque.</li>
+                <li><b>Você acompanha a parcial</b> enquanto ela corre — só a organização vê os números.</li>
+                <li>Com menos de <b>3 votos</b> não tem MVP: pouca gente não elege o melhor de ninguém.</li>
+            </ul>
+
+            <div class="caixa borda-verde" style="margin-top:3mm;">
+                <h3>De brinde: "Como foi o torneio?"</h3>
+                <p style="margin:0; font-size:9.3pt;">Depois de votar, a cédula se recolhe e aparece uma enquete rápida sobre o evento. Você recebe a opinião de quem jogou enquanto o torneio ainda está quente.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="caixa navy" style="margin-top:4mm;">
+        <div class="duas-colunas" style="align-items:center;">
+            <div class="col">
+                <h3>Por que isso importa pra você</h3>
+                <p style="margin-bottom:0;">O MVP é o que <span class="verde-txt">traz o inscrito comum de volta depois que o torneio acaba</span>. Ele perdeu na segunda rodada, mas no domingo à noite está no site votando, compartilhando o link e chamando os amigos — e o seu torneio continua sendo assunto até a próxima etapa.</p>
+            </div>
+            <div style="text-align:center; flex-shrink:0; width:38mm;">
+                <div class="num-grande" style="color:var(--verde); font-size:28pt;">24h</div>
+                <div class="num-legenda" style="color:#93a2c4;">de torneio<br>depois do torneio</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>6</span></div>
+</div>
+
+<!-- ═══════════════════════ PÁGINA 7 — O RESTO + COMO COMEÇA ═══════════════════════ -->
+<div class="pagina">
+    <span class="eyebrow">E por trás do show</span>
+    <h2>O torneio inteiro roda no mesmo lugar</h2>
+    <p>Ao Vivo, Palpitômetro e MVP são a parte que a galera vê. Por baixo, o sistema faz o trabalho pesado da organização:</p>
+
+    <div class="grade-3" style="margin:4mm 0 6mm;">
+        <div class="cartao"><div class="icone">📝</div><div class="titulo">Inscrição e Pix</div><p>Inscrição pelo link, convite pro parceiro, lista de espera automática e pagamento caindo na sua conta.</p></div>
+        <div class="cartao"><div class="icone">🎲</div><div class="titulo">Chaves e grade</div><p>Grupos e mata-mata sorteados, com horário e quadra de cada jogo, respeitando os impedimentos das duplas.</p></div>
+        <div class="cartao"><div class="icone">📊</div><div class="titulo">Classificação sozinha</div><p>A tabela dos grupos e a chave se atualizam a cada placar, com os critérios de desempate aplicados.</p></div>
+        <div class="cartao"><div class="icone">🔔</div><div class="titulo">Avisos no celular</div><p>"Seu jogo é o próximo", "as chaves saíram", "atrasou 1h" — pra todos ou só uma categoria.</p></div>
+        <div class="cartao"><div class="icone">✅</div><div class="titulo">Check-in</div><p>Uma tela com todos os inscritos e quantos já chegaram ao clube.</p></div>
+        <div class="cartao"><div class="icone">💰</div><div class="titulo">Financeiro e relatório</div><p>Arrecadado, aguardando e líquido por categoria, e o relatório do evento pronto pra salvar.</p></div>
+    </div>
+
+    <div class="caixa" style="padding:6mm;">
+        <span class="eyebrow">Como começa</span>
+        <h2 style="margin-bottom:3mm;">Do primeiro contato ao primeiro sábado</h2>
+        <ul class="lista">
+            <li><b>A gente libera o seu perfil de organizador</b> — o pedido sai de dentro do site.</li>
+            <li><b>Você cria o torneio em uma tela:</b> categorias, valor, vagas, quadras, datas e formato. O primeiro a gente monta junto, ao vivo.</li>
+            <li><b>Manda o link no grupo.</b> As inscrições entram sozinhas e você acompanha pelo celular.</li>
+            <li><b>No dia, você só lança placar.</b> O ao vivo, o telão, o Palpitômetro e o MVP vêm junto.</li>
+        </ul>
+    </div>
+
+    <div class="caixa navy" style="text-align:center; padding:8mm 6mm; margin-top:6mm;">
+        <div class="marca-grande" style="font-size:24pt; font-weight:800; color:#fff;">PADEL<span style="color:var(--verde);">IZOU</span></div>
+        <div style="font-size:12pt; color:#dfe6f5; margin-top:2mm;">Seu próximo torneio, ao vivo no celular de todo mundo.</div>
+        <div style="color:var(--verde); font-weight:800; font-size:13pt; margin-top:4mm;">padelizou.com.br</div>
+    </div>
+
+    <div class="rodape"><span><b>Padelizou</b> · seu torneio vira evento</span><span>7</span></div>
+</div>
+
+</body>
+</html>
