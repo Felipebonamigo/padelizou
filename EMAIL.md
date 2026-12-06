@@ -77,6 +77,13 @@ entrada continuam). O que mudou:
 | Pico de um dia | 150+ | **~40 a 60** |
 | Estimativa mensal | ~1.000 | **~300 a 500** |
 
+**03/12/2026 — inscrição saiu do e-mail.** Depois do aviso de "perto do teto do dia", o Felipe
+pediu: *"remove os emails de inscrição, deixa só de recusa de inscrição"*. 21 avisos de
+inscrição (dupla montada/trocada, saiu do torneio, parceiro desistiu, impedimento mudou, lista de
+espera, abriu vaga, inscrição confirmada ou cancelada, lembrete e pergunta de não pagos, sem
+parceiro) passaram a `AppSemEmail` — os que iam pro WhatsApp continuam indo. A recusa
+(`TorneiosController.RecusaDaInscricao`) segue com e-mail. Trava: `InscricaoSemEmailTests`.
+
 ⚠️ **O que importa não é o tamanho do corte, é a FORMA dele**: nenhum aviso é mais proporcional
 ao tamanho da base. O maior disparo possível hoje é "chaves saíram" de um torneio grande, que
 cresce com o torneio e não com quantas pessoas se cadastraram. Era o "Novo torneio aberto" (87,

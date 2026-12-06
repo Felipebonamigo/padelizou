@@ -109,7 +109,10 @@ public class OQuePrecisaParaPassarNoCardDoGrupoTests
         // um game que o Felipe levantou. Vencendo por 4 (9x5) o Paulo empata o saldo com o
         // Marcelo em −1, e o desempate seguinte — games a favor — fica com o Marcelo, 14 a 13.
         Assert.Equal(OQuePrecisaParaClassificar.Estado.Depende, Da(quadro, 3).Estado);
-        Assert.Equal("Só passa vencendo por 9x4 ou mais folgado — 9x5 não basta.",
+        //
+        // ⚠️ 05/12/2026: com o confronto direto ANTES dos games a favor (ConfrontoDiretoAntesDosGamesTests),
+        // o 9x5 passou a bastar — empatados em vitórias e saldo, Paulo venceu o jogo contra o Marcelo.
+        Assert.Equal("Só passa vencendo por 9x5 ou mais folgado — 9x6 não basta.",
             Da(quadro, 3).Frase);
     }
 
@@ -125,7 +128,8 @@ public class OQuePrecisaParaPassarNoCardDoGrupoTests
         // a PRÓPRIA derrota.
         Assert.Equal(OQuePrecisaParaClassificar.Estado.Depende, Da(quadro, 1).Estado);
         Assert.Equal(
-            "Vencendo, passa com qualquer placar. Perdendo, o pior placar que ainda serve é 5x9 — 4x9 já elimina.",
+            // 05/12/2026: perdendo por 5x9 empata em vitórias e saldo e perde o confronto direto.
+            "Vencendo, passa com qualquer placar. Perdendo, o pior placar que ainda serve é 6x9 — 5x9 já elimina.",
             Da(quadro, 1).Frase);
 
         // ⚠️ O NOME É O MESMO DA LISTA DE JOGOS LOGO ABAIXO DA TABELA ("Marcelo / Enio"), e não

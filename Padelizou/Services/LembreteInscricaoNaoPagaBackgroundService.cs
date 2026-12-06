@@ -161,5 +161,5 @@ public class LembreteInscricaoNaoPagaBackgroundService : BackgroundService
         push.EnviarParaJogadorAsync(jogadorId,
             LembreteDeInscricaoNaoPaga.Titulo,
             LembreteDeInscricaoNaoPaga.Frase(torneio.Nome, valor, prazo, agora),
-            $"/Torneios/Details/{torneio.Id}");
+            $"/Torneios/Details/{torneio.Id}", alcance: AlcanceDoAviso.AppSemEmail);
 }
