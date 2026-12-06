@@ -948,11 +948,25 @@ namespace Padelizou.Controllers
             {
                 var doTorneio = await _context.Quadras
                     .Where(q => q.TorneioId == partida.TorneioId)
-                    .Select(q => q.Nome)
+                    .Select(q => new { q.Nome, q.ClubeId })
                     .ToListAsync();
 
-                if (doTorneio.Count == 0 || doTorneio.Contains(nomeQuadra))
+                var escolhida = doTorneio.FirstOrDefault(q => q.Nome == nomeQuadra);
+                if (doTorneio.Count == 0 || escolhida != null)
+                {
+                    // ⚠️ A QUADRA LEVA O CLUBE JUNTO (06/12/2026). 🗣️ Felipe, na 3ª Etapa EPT: a Quartas 3
+                    // foi pro Radar 1 por aqui e ficou com o clube do Er — esta porta trocava só o nome.
+                    // Mesma régua da troca de horários (TorneiosController.Chaves): clube da quadra,
+                    // senão o do torneio; jogo e quadra sem clube continuam sem.
+                    if (escolhida != null && partida.NomeQuadra != nomeQuadra
+                        && (partida.ClubeId != null || escolhida.ClubeId != null))
+                    {
+                        partida.ClubeId = escolhida.ClubeId
+                            ?? await _context.Torneios.Where(t => t.Id == partida.TorneioId)
+                                .Select(t => t.ClubeId).FirstOrDefaultAsync();
+                    }
                     partida.NomeQuadra = nomeQuadra;
+                }
             }
             else
             {
