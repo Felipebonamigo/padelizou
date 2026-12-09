@@ -1102,7 +1102,7 @@ namespace Padelizou.Controllers
                 await _pushService.EnviarParaJogadorAsync(deFora.JogadorId,
                     JuntarInscricoes.TituloDoImpedimentoQueNaoEntrou,
                     JuntarInscricoes.CorpoDoImpedimentoQueNaoEntrou(torneio.Nome, deFora.Turno, daDupla),
-                    url);
+                    url, alcance: AlcanceDoAviso.AppSemEmail);
             }
         }
 
@@ -1933,16 +1933,16 @@ namespace Padelizou.Controllers
                 {
                     await _pushService.EnviarParaJogadorAsync(antigo.Id,
                         "Você saiu de uma dupla",
-                        $"{dupla.Jogador1.Nome} trocou de parceiro em {torneio.Nome}.", url);
+                        $"{dupla.Jogador1.Nome} trocou de parceiro em {torneio.Nome}.", url, alcance: AlcanceDoAviso.AppSemEmail);
                 }
 
                 await _pushService.EnviarParaJogadorAsync(novo.Id,
                     "Você entrou numa dupla!",
-                    $"{dupla.Jogador1.Nome} te escolheu como parceiro em {torneio.Nome} · {dupla.Categoria.Nome}.", url);
+                    $"{dupla.Jogador1.Nome} te escolheu como parceiro em {torneio.Nome} · {dupla.Categoria.Nome}.", url, alcance: AlcanceDoAviso.AppSemEmail);
 
                 await _pushService.EnviarParaJogadorAsync(dupla.Jogador1Id,
                     "Dupla atualizada",
-                    $"Seu parceiro em {torneio.Nome} agora é {novo.Nome}.", url);
+                    $"Seu parceiro em {torneio.Nome} agora é {novo.Nome}.", url, alcance: AlcanceDoAviso.AppSemEmail);
             }
             catch (Exception ex)
             {
@@ -1991,7 +1991,7 @@ namespace Padelizou.Controllers
                 try
                 {
                     await _pushService.EnviarParaJogadorAsync(jogadorId, titulo, corpo,
-                        inscritoPorOutro ? urlDaRecusa : url);
+                        inscritoPorOutro ? urlDaRecusa : url, alcance: AlcanceDoAviso.AppSemEmail);
                 }
                 catch (Exception ex)
                 {

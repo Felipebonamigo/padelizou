@@ -210,12 +210,20 @@ namespace Padelizou.Controllers
             // "OCULTAR QUEM VOTOU" (21/11/2026, Torneio.OcultarQuemPalpitou): com a opção ligada, só
             // quem organiza (ou o admin) recebe os nomes. ⚠️ É AQUI que vale — esconder o botão sem
             // recusar a lista deixaria os nomes a um GET de distância.
-            var torneioDoJogo = await _context.Partidas.Where(p => p.Id == partidaId)
-                .Select(p => p.TorneioId)
+            //
+            // E ANTES DO JOGO COMEÇAR, SÓ O ADMIN (05/12/2026, Services/QuemVotouNoPalpitometro). 🗣️
+            // Felipe: *"só vai mostrar quem votou em quem quando começar os jogos, antes disso,
+            // somente eu vejo"*.
+            var jogoDosVotos = await _context.Partidas.Where(p => p.Id == partidaId)
+                .Select(p => new { p.TorneioId, p.Status })
                 .FirstOrDefaultAsync();
-            if (torneioDoJogo is int idDoTorneio
-                && await _context.Torneios.AnyAsync(t => t.Id == idDoTorneio && t.OcultarQuemPalpitou)
-                && !await OrganizaOTorneioAsync(idDoTorneio))
+            var meuId = ObterJogadorIdLogado();
+            bool souAdmin = meuId != null
+                && await _context.Jogadores.AnyAsync(j => j.Id == meuId && (j.IsAdminRaiz || j.IsAdminGeral));
+            bool ocultou = jogoDosVotos?.TorneioId is int idDoTorneio
+                && await _context.Torneios.AnyAsync(t => t.Id == idDoTorneio && t.OcultarQuemPalpitou);
+            bool organiza = ocultou && jogoDosVotos?.TorneioId is int idOrg && await OrganizaOTorneioAsync(idOrg);
+            if (!QuemVotouNoPalpitometro.PodeVer(souAdmin, jogoDosVotos?.Status, ocultou, organiza))
                 return Forbid();
 
             return Json(votantes);
@@ -940,11 +948,25 @@ namespace Padelizou.Controllers
             {
                 var doTorneio = await _context.Quadras
                     .Where(q => q.TorneioId == partida.TorneioId)
-                    .Select(q => q.Nome)
+                    .Select(q => new { q.Nome, q.ClubeId })
                     .ToListAsync();
 
-                if (doTorneio.Count == 0 || doTorneio.Contains(nomeQuadra))
+                var escolhida = doTorneio.FirstOrDefault(q => q.Nome == nomeQuadra);
+                if (doTorneio.Count == 0 || escolhida != null)
+                {
+                    // ⚠️ A QUADRA LEVA O CLUBE JUNTO (06/12/2026). 🗣️ Felipe, na 3ª Etapa EPT: a Quartas 3
+                    // foi pro Radar 1 por aqui e ficou com o clube do Er — esta porta trocava só o nome.
+                    // Mesma régua da troca de horários (TorneiosController.Chaves): clube da quadra,
+                    // senão o do torneio; jogo e quadra sem clube continuam sem.
+                    if (escolhida != null && partida.NomeQuadra != nomeQuadra
+                        && (partida.ClubeId != null || escolhida.ClubeId != null))
+                    {
+                        partida.ClubeId = escolhida.ClubeId
+                            ?? await _context.Torneios.Where(t => t.Id == partida.TorneioId)
+                                .Select(t => t.ClubeId).FirstOrDefaultAsync();
+                    }
                     partida.NomeQuadra = nomeQuadra;
+                }
             }
             else
             {
@@ -989,7 +1011,12 @@ namespace Padelizou.Controllers
             // Aplica o link (e a quadra) a todos os PRÓXIMOS jogos da mesma quadra — a câmera
             // costuma cobrir a quadra o dia inteiro. Só toca jogos ainda não finalizados; os que
             // já aconteceram ficam com o link que já tinham (histórico preservado).
-            if (aplicarLinkNaQuadra && !string.IsNullOrWhiteSpace(nomeQuadra) && partida.TorneioId.HasValue)
+            //
+            // ⚠️ LINK VAZIO NÃO SE ESPALHA (04/12/2026): a caixa passou a vir MARCADA, então ela viaja
+            // em todo "Salvar" — e salvar o placar de um jogo sem link apagava a câmera de todos os
+            // próximos da quadra. Tirar o link de vários jogos é coisa de fazer jogo a jogo.
+            if (aplicarLinkNaQuadra && !string.IsNullOrWhiteSpace(linkTransmissao)
+                && !string.IsNullOrWhiteSpace(nomeQuadra) && partida.TorneioId.HasValue)
             {
                 var proximosDaQuadra = await _context.Partidas
                     .Where(p => p.TorneioId == partida.TorneioId

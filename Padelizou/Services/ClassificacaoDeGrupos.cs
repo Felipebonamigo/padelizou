@@ -168,6 +168,49 @@ public static class ClassificacaoDeGrupos
     {
         var saida = new List<Linha>(porCampanha.Count);
 
+        // ⚠️ CONFRONTO DIRETO ANTES DOS GAMES A FAVOR, QUANDO SOBRAM DUAS (05/12/2026). 🗣️ Mila
+        // (Er), grupo D da 5ª masculina da 3ª Etapa EPT: *"no confronto direto, quem passou foi o
+        // Jonas e o Cabeça, e o sistema passou o Maickel"* — Felipe: *"pode fazer"*. Três duplas
+        // com 1 vitória; o saldo separou o 1º e deixou DUAS em −1, e os games a favor (16 × 15)
+        // decidiam antes do jogo entre elas. Agora: vitórias → saldo → (exatamente duas iguais
+        // nisso) quem venceu o confronto → games a favor → ranking → sorteio.
+        foreach (var grosso in BlocosPorVitoriasESaldo(porCampanha))
+        {
+            if (grosso.Count == 2 && ConfrontoDireto(grosso[0].Dupla.Id, grosso[1].Dupla.Id, partidas) is { } venceuNaQuadra)
+            {
+                saida.AddRange(grosso.OrderByDescending(l => l.Dupla.Id == venceuNaQuadra));
+                continue;
+            }
+            saida.AddRange(DesempatarPorGames(grosso, partidas, pontosPorJogador));
+        }
+
+        return saida;
+    }
+
+    // Os trechos vizinhos com as mesmas vitórias e o mesmo saldo (sem olhar games a favor).
+    private static List<List<Linha>> BlocosPorVitoriasESaldo(List<Linha> porCampanha)
+    {
+        var blocos = new List<List<Linha>>();
+        int i = 0;
+        while (i < porCampanha.Count)
+        {
+            int ini = i;
+            while (i < porCampanha.Count
+                   && porCampanha[i].Vitorias == porCampanha[ini].Vitorias
+                   && porCampanha[i].Saldo == porCampanha[ini].Saldo) i++;
+            blocos.Add(porCampanha.GetRange(ini, i - ini));
+        }
+        return blocos;
+    }
+
+    // A régua de antes, dentro de um bloco de vitórias e saldo iguais: games a favor (o bloco já
+    // vem ordenado por eles), e o que ainda empatar cai no confronto/ranking/sorteio.
+    private static List<Linha> DesempatarPorGames(
+        List<Linha> porCampanha, IReadOnlyList<Partida> partidas,
+        IReadOnlyDictionary<int, int> pontosPorJogador)
+    {
+        var saida = new List<Linha>(porCampanha.Count);
+
         foreach (var bloco in BlocosEmpatados(porCampanha))
         {
             if (bloco.Count == 1)
