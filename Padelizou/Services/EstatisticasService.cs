@@ -559,9 +559,13 @@ public class EstatisticasService : IEstatisticasService
         // fora daqui (ver RankingHubVM.PeriodoDe).
         vm.PeriodoDe = dePeriodo;
 
-        // Todas as categorias cadastradas no sistema (para o dropdown da aba "Por categoria").
-        vm.TodasCategorias = await _context.Categorias
-            .Select(c => c.Nome).Distinct().OrderBy(n => n).ToListAsync();
+        // As categorias do dropdown da aba "Por categoria": só as que CONTAM no ranking, pela mesma
+        // régua dos pontos (09/12/2026). 🗣️ Felipe: *"daqui pode tirar os DTN, Módulo e Finalíssima"*
+        // — eram do Treta (restrito), e escolher uma delas dava tabela vazia. Em memória porque a
+        // régua lê o torneio inteiro; são algumas centenas de linhas.
+        vm.TodasCategorias = (await _context.Categorias.AsNoTracking().Include(c => c.Torneio).ToListAsync())
+            .Where(CategoriaContaNoRanking)
+            .Select(c => c.Nome).Distinct().OrderBy(n => n).ToList();
 
         // O movimento agora é O QUE O ÚLTIMO TORNEIO FEZ, e não "vs ~1 mês atrás" — ver
         // Services/MovimentoNoRanking, inclusive a decisão dos 7 dias de validade. Janela
