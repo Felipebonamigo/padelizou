@@ -56,8 +56,16 @@ A campanha passa a falar direto no número:
 | Campanha na categoria | Ajuste |
 |---|---|
 | Campeão | **+5** (era +10) |
-| Caiu na estreia do mata-mata | **−3** (era −5) |
-| Não saiu da chave (ficou nos grupos) | **−5** (era −10) |
+| Caiu na estreia do mata-mata | **0** desde 09/12/2026 (era −3; antes −5) |
+| Não saiu da chave (ficou nos grupos) | **−2** desde 09/12/2026 (era −5; antes −10) |
+
+⚠️ **QUASE SOMA ZERO DESDE 09/12/2026** (opção B do Felipe, depois da análise de produção). Com
++5 / −5 / −3 a campanha tirou **−756 PDZ** em 5 torneios (224 penas × 21 bônus): jogos somam zero,
+então o sistema inteiro afundava devagar pro fundo das faixas — o mediano de cada categoria já
+estava abaixo da entrada (4ª em 586 com entrada 600). Com +5 / −2 / 0, os mesmos 5 torneios teriam
+drenado −85. A pena de quem fica no grupo continua existindo — é ela o "caminho de volta" de quem
+subiu e não se segura —, só que menor. ⚠️ **Exige o replay** (Admin → Recalcular Padelímetro) depois
+do deploy. Testes: `CampanhaEquilibradaTests`.
 
 - O tamanho é UM JOGO típico de propósito (K estável entre iguais ≈ ±6 desde 09/11/2026; era ±10): "título vale um
   jogo ganho a mais, ficar na chave custa um jogo perdido a mais" é uma frase que qualquer
