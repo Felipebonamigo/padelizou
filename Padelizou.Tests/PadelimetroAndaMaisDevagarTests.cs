@@ -40,18 +40,18 @@ public class PadelimetroAndaMaisDevagarTests
     }
 
     [Fact]
-    public void Quem_nao_sai_da_chave_perde_5()
+    public void Quem_nao_sai_da_chave_perde_2()
     {
+        // Era −5; −2 desde 09/12/2026 (campanha quase soma zero, CampanhaEquilibradaTests).
         var ajuste = CampanhaNoPadelimetro.Ajuste(600, CampanhaNoPadelimetro.FicouNaChave, "Quartas", Quarta);
-        Assert.Equal(-5, ajuste?.Delta);
+        Assert.Equal(-2, ajuste?.Delta);
     }
 
     [Fact]
-    public void Quem_cai_na_estreia_do_mata_mata_perde_3___metade_de_novo_arredondada()
+    public void Quem_cai_na_estreia_do_mata_mata_nao_perde_nada()
     {
-        // Era −5 (metade da chave). Cortado pela metade junto com o resto: −2,5 → −3, pra
-        // continuar MENOR que a pena da chave e não sumir.
+        // Era −5, depois −3; desde 09/12/2026 não há pena de estreia (CampanhaEquilibradaTests).
         var ajuste = CampanhaNoPadelimetro.Ajuste(600, "Quartas", "Quartas", Quarta);
-        Assert.Equal(-3, ajuste?.Delta);
+        Assert.Null(ajuste);
     }
 }

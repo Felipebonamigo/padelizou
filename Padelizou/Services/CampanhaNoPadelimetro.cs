@@ -33,10 +33,14 @@ public static class CampanhaNoPadelimetro
     public const int BonusDoCampeao = 5;
 
     // Ficou na fase de grupos enquanto a categoria seguiu adiante.
-    public const int PenaDeNaoSairDaChave = -5;
+    // ⚠️ QUASE SOMA ZERO DESDE 09/12/2026 (opção B do Felipe). Com +5 / −5 / −3 a campanha tirou
+    // −756 PDZ em 5 torneios (224 penas × 21 bônus): o jogador mediano afundava pro fundo da faixa
+    // sem ter piorado. Agora: campeão +5, não saiu do grupo −2, estreia do mata-mata 0 — nos mesmos
+    // 5 torneios, −85. Exige o replay (Admin → Recalcular Padelímetro). Ver RANKING.md.
+    public const int PenaDeNaoSairDaChave = -2;
 
     // Saiu da chave e caiu logo na estreia do mata-mata — metade da pena de quem nem saiu.
-    public const int PenaDeCairNaEstreia = -3;
+    public const int PenaDeCairNaEstreia = 0;   // sem pena desde 09/12/2026
 
     // A fase de quem nunca foi eliminado no mata-mata: Dupla.UltimaFase nasce valendo isso
     // e jogo de grupo não carimba o perdedor (ver FinalizarPartida).
@@ -96,7 +100,7 @@ public static class CampanhaNoPadelimetro
             : ultimaFase == primeiraFaseDoMataMata && primeiraFaseDoMataMata != "Final"
                 ? (PenaDeCairNaEstreia, $"Caiu na estreia do mata-mata da {nomeCategoria} — ajuste de campanha")
             : null;
-        if (pena == null) return null;
+        if (pena == null || pena.Value.Valor == 0) return null;
 
         int linhaDeDescida = FaixasDePadelimetro.LinhaDeDescida(faixa);
 
