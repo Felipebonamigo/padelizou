@@ -20,16 +20,23 @@ public class FechamentoDeDesafiosBackgroundService : BackgroundService
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<FechamentoDeDesafiosBackgroundService> _logger;
+    private readonly DesafiosSettings _desafios;
 
     public FechamentoDeDesafiosBackgroundService(IServiceScopeFactory scopeFactory,
-        ILogger<FechamentoDeDesafiosBackgroundService> logger)
+        ILogger<FechamentoDeDesafiosBackgroundService> logger,
+        Microsoft.Extensions.Options.IOptions<DesafiosSettings> desafios)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _desafios = desafios.Value;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        // Módulo desligado (`Desafios__Habilitado` false) = ninguém entra, admin incluído. Rodar
+        // aqui seria placar confirmado com push pra /Desafios/Meus, que daria 404 pra todo mundo. Religar exige reiniciar o serviço, e aí este laço volta.
+        if (!_desafios.Habilitado) return;
+
         using var timer = new PeriodicTimer(IntervaloTick);
 
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))

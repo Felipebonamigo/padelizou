@@ -77,17 +77,18 @@ public class AbasDoRankingTests
     }
 
     [Fact]
-    public async Task Em_construcao_so_o_admin_recebe_a_aba_de_desafios()
+    public async Task Desligado_ninguem_recebe_a_aba_de_desafios_nem_o_admin()
     {
         // A MESMA régua do menu e do /Desafios — PortaDosDesafios. Se a aba tivesse um `if`
         // próprio, ela seria a segunda cópia, e a que continuaria abrindo o módulo no dia em que
-        // a régua de verdade mudasse.
+        // a régua de verdade mudasse. Desde 09/12/2026 desligado é desligado pra todo mundo:
+        // o Felipe pediu o módulo oculto, admin incluído.
         using var ctx = TestInfra.NovoContexto();
         var comum = await JogadorAsync(ctx);
         var admin = await JogadorAsync(ctx, admin: true);
 
         Assert.Null((await HubAsync(ctx, comum.Id)).Desafios);
-        Assert.NotNull((await HubAsync(ctx, admin.Id)).Desafios);
+        Assert.Null((await HubAsync(ctx, admin.Id)).Desafios);
     }
 
     [Fact]
