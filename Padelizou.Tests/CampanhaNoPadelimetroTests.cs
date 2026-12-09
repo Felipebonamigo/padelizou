@@ -37,12 +37,11 @@ public class CampanhaNoPadelimetroMotorTests
         Assert.Contains("Campeão da 4ª Categoria Masculina", campeao.Value.Motivo);
 
         var naChave = CampanhaNoPadelimetro.Ajuste(600, "Grupos", "Semifinal", Quarta);
-        Assert.Equal(-5, naChave!.Value.Delta);
+        Assert.Equal(-2, naChave!.Value.Delta);   // −5 → −2 em 09/12/2026 (CampanhaEquilibradaTests)
         Assert.Contains("Não saiu da chave", naChave.Value.Motivo);
 
-        var estreia = CampanhaNoPadelimetro.Ajuste(600, "Semifinal", "Semifinal", Quarta);
-        Assert.Equal(-3, estreia!.Value.Delta);
-        Assert.Contains("estreia do mata-mata", estreia.Value.Motivo);
+        // Estreia do mata-mata: sem pena desde 09/12/2026 (era −3).
+        Assert.Null(CampanhaNoPadelimetro.Ajuste(600, "Semifinal", "Semifinal", Quarta));
 
         // Vice e fase do meio: o Elo já pagou esses degraus jogo a jogo.
         Assert.Null(CampanhaNoPadelimetro.Ajuste(600, "Final", "Semifinal", Quarta));
@@ -57,14 +56,14 @@ public class CampanhaNoPadelimetroMotorTests
         // grupo seguem valendo.
         Assert.Null(CampanhaNoPadelimetro.Ajuste(600, "Final", "Final", Quarta));
         Assert.Equal(5, CampanhaNoPadelimetro.Ajuste(600, "Campeao", "Final", Quarta)!.Value.Delta);
-        Assert.Equal(-5, CampanhaNoPadelimetro.Ajuste(600, "Grupos", "Final", Quarta)!.Value.Delta);
+        Assert.Equal(-2, CampanhaNoPadelimetro.Ajuste(600, "Grupos", "Final", Quarta)!.Value.Delta);
     }
 
     [Fact]
     public void A_pena_para_na_linha_de_descida_e_nao_atravessa()
     {
-        // 505 na 4ª (linha de descida 500): a pena de −10 vira −5 e PARA na porta.
-        Assert.Equal(-5, CampanhaNoPadelimetro.Ajuste(505, "Grupos", "Semifinal", Quarta)!.Value.Delta);
+        // 501 na 4ª (linha de descida 500): a pena de −2 vira −1 e PARA na porta.
+        Assert.Equal(-1, CampanhaNoPadelimetro.Ajuste(501, "Grupos", "Semifinal", Quarta)!.Value.Delta);
 
         // Na porta ou abaixo dela, nada: dali pra baixo só derrota de verdade move.
         Assert.Null(CampanhaNoPadelimetro.Ajuste(500, "Grupos", "Semifinal", Quarta));
@@ -218,11 +217,11 @@ public class CampanhaNoPadelimetroServiceTests
 
         await new PadelimetroService(ctx).AplicarCampanhaAsync(cenario.Categoria.Id);
 
-        // Campanha ±5 / −3 desde 09/11/2026 (era +10 / −5 / −10).
+        // Campanha +5 / −2 / estreia 0 desde 09/12/2026 (era +5 / −5 / −3; antes +10 / −10 / −5).
         Assert.All(cenario.Campeoes, j => Assert.Equal(605, j.Padelimetro));
         Assert.All(cenario.Vices, j => Assert.Equal(600, j.Padelimetro));
-        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(597, j.Padelimetro));
-        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(595, j.Padelimetro));
+        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(600, j.Padelimetro));
+        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(598, j.Padelimetro));
 
         // Campanha não é jogo: não conta pro K nem pra contagem de jogos.
         Assert.All(ctx.Jogadores, j => Assert.Equal(12, j.JogosDePadelimetro));
@@ -230,7 +229,7 @@ public class CampanhaNoPadelimetroServiceTests
         // Extrato: linha de campanha tem categoria e NÃO tem partida — 2 do campeão,
         // 4 da estreia, 4 da chave; vice sem linha.
         var linhas = ctx.HistoricosDePadelimetro.Where(h => h.CategoriaId != null).ToList();
-        Assert.Equal(10, linhas.Count);
+        Assert.Equal(6, linhas.Count);   // 2 do campeão + 4 da chave (estreia sem linha desde 09/12/2026)
         Assert.All(linhas, h => Assert.Null(h.PartidaId));
         Assert.All(linhas, h => Assert.Equal(cenario.Categoria.Id, h.CategoriaId));
         Assert.DoesNotContain(linhas, h => cenario.Vices.Any(v => v.Id == h.JogadorId));
@@ -247,7 +246,7 @@ public class CampanhaNoPadelimetroServiceTests
         await service.AplicarCampanhaAsync(cenario.Categoria.Id);
 
         Assert.All(cenario.Campeoes, j => Assert.Equal(605, j.Padelimetro));
-        Assert.Equal(10, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));
+        Assert.Equal(6, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));   // 2 campeão + 4 chave
     }
 
     [Fact]
@@ -264,23 +263,23 @@ public class CampanhaNoPadelimetroServiceTests
         await new PadelimetroService(ctx).AplicarCampanhaAsync(cenario.Categoria.Id);
 
         // E (jogou) leva a pena; F (só W.O.) fica intocada.
-        Assert.All(cenario.FicaramNaChave.Take(2), j => Assert.Equal(595, j.Padelimetro));
+        Assert.All(cenario.FicaramNaChave.Take(2), j => Assert.Equal(598, j.Padelimetro));
         Assert.All(cenario.FicaramNaChave.Skip(2), j => Assert.Equal(600, j.Padelimetro));
-        Assert.Equal(8, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));
+        Assert.Equal(4, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));   // 2 campeão + 2 chave
     }
 
     [Fact]
     public async Task As_penas_do_servico_param_na_linha_de_descida()
     {
         using var ctx = TestInfra.NovoContexto();
-        // Todo mundo a 502 — a 2 pontos da porta de descida da 4ª (500), MENOS que as duas
-        // penas (−5 e −3, desde 09/11/2026): as duas param na porta.
+        // Todo mundo a 502 — a 2 pontos da porta de descida da 4ª (500). A pena da chave (−2 desde
+        // 09/12/2026) chega exatamente na porta; a estreia não tem mais pena.
         var cenario = MontarCategoriaJogada(ctx, nivelInicial: 502);
 
         await new PadelimetroService(ctx).AplicarCampanhaAsync(cenario.Categoria.Id);
 
         Assert.All(cenario.FicaramNaChave, j => Assert.Equal(500, j.Padelimetro));
-        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(500, j.Padelimetro));
+        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(502, j.Padelimetro));
         Assert.All(cenario.Campeoes, j => Assert.Equal(507, j.Padelimetro));
     }
 
@@ -333,8 +332,8 @@ public class CampanhaNoPadelimetroServiceTests
         Assert.All(cenario.Campeoes, j => Assert.Equal(612, j.Padelimetro));
         // Vices: −7 do jogo (K 12), campanha não mexe.
         Assert.All(cenario.Vices, j => Assert.Equal(593, j.Padelimetro));
-        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(597, j.Padelimetro));   // −3
-        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(595, j.Padelimetro));    // −5
+        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(600, j.Padelimetro));   // estreia sem pena (09/12/2026)
+        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(598, j.Padelimetro));    // −2
 
         // O carimbo saiu do CoroarCampeao de verdade.
         Assert.Equal("Campeao", ctx.Duplas.Single(d => d.Id == cenario.Final.VencedorId).UltimaFase);
@@ -343,7 +342,7 @@ public class CampanhaNoPadelimetroServiceTests
         await encerramento.AplicarAsync(cenario.Final, acabouDeTerminar: false,
             new EncerramentoDaPartida.LinksDoAviso(null, null));
         Assert.All(cenario.Campeoes, j => Assert.Equal(612, j.Padelimetro));
-        Assert.Equal(10, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));
+        Assert.Equal(6, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));   // 2 campeão + 4 chave
     }
 
     [Fact]
@@ -357,11 +356,11 @@ public class CampanhaNoPadelimetroServiceTests
 
         await service.RecalcularTudoAsync();
 
-        // Quem ficou na chave e quem caiu na estreia levou a pena por cima do Elo.
+        // Quem ficou na chave levou a pena por cima do Elo; quem caiu na estreia, não (09/12/2026).
         var linhasDeCampanha = ctx.HistoricosDePadelimetro.Where(h => h.CategoriaId != null).ToList();
         var idsComPena = linhasDeCampanha.Select(h => h.JogadorId).ToHashSet();
         Assert.All(cenario.FicaramNaChave, j => Assert.Contains(j.Id, idsComPena));
-        Assert.All(cenario.CairamNaEstreia, j => Assert.Contains(j.Id, idsComPena));
+        Assert.All(cenario.CairamNaEstreia, j => Assert.DoesNotContain(j.Id, idsComPena));
 
         // Os campeões venceram 3 jogos em calibração. Com K 40 o Elo já os levava ACIMA da
         // linha de subida da 4ª (650) e o bônus nem entrava; com K 24 (09/11/2026) eles
@@ -415,7 +414,7 @@ public class CampanhaNoPadelimetroServiceTests
         ctx.Duplas.Single(d => d.Id == cenario.Final.Dupla2Id).UltimaFase = "Final";
         ctx.SaveChanges();
         await service.AplicarCampanhaAsync(cenario.Categoria.Id);
-        Assert.Equal(10, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));
+        Assert.Equal(6, ctx.HistoricosDePadelimetro.Count(h => h.CategoriaId != null));   // 2 campeão + 4 chave
     }
 
     [Fact]
@@ -434,16 +433,16 @@ public class CampanhaNoPadelimetroServiceTests
         await service.AplicarAsync(cenario.Final.Id);
         await service.AplicarCampanhaAsync(cenario.Categoria.Id);
 
-        // Quem ficou na chave (600 − 5 = 595) joga a MISTA da noite e ganha +12: o
+        // Quem ficou na chave (600 − 2 = 598) joga a MISTA da noite e ganha +12: o
         // mesmo número, movido por outra categoria DEPOIS da campanha.
         var jogador = cenario.FicaramNaChave[0];
-        Assert.Equal(595, jogador.Padelimetro);
-        jogador.Padelimetro = 607;
+        Assert.Equal(598, jogador.Padelimetro);
+        jogador.Padelimetro = 610;
         ctx.HistoricosDePadelimetro.Add(new HistoricoDePadelimetro
         {
             JogadorId = jogador.Id,
             PartidaId = 9099,
-            NivelAntes = 595,
+            NivelAntes = 598,
             Delta = 12,
             Motivo = "Vitória 6x2 na Mista",
             CriadoEm = cenario.Final.PlacarMarcadoEm!.Value.AddHours(3),
@@ -453,7 +452,7 @@ public class CampanhaNoPadelimetroServiceTests
         var controller = TestInfra.NovoPartidasController(ctx, org.Id);
         await controller.ReabrirPartida(cenario.Final.Id);
 
-        // Desfazer a campanha devolve SÓ a pena (−5 de volta): a mista fica de pé.
+        // Desfazer a campanha devolve SÓ a pena (−2 de volta): a mista fica de pé.
         // Restaurar o nível absoluto de antes apagaria o +12 junto.
         Assert.Equal(612, jogador.Padelimetro);
     }
@@ -466,7 +465,7 @@ public class CampanhaNoPadelimetroServiceTests
 
         // Dado torto: um jogador da dupla F ("Grupos", Id menor) também aparece numa
         // dupla nova que caiu na estreia ("Semifinal", Id maior). A melhor campanha —
-        // a estreia, −5 — é a que vale; por Id, a pior venceria.
+        // a estreia, sem pena desde 09/12/2026 — é a que vale; por Id, a pior (−2) venceria.
         var jogadorRepetido = cenario.FicaramNaChave[2];
         var duplaNova = new Dupla
         {
@@ -497,10 +496,9 @@ public class CampanhaNoPadelimetroServiceTests
 
         await new PadelimetroService(ctx).AplicarCampanhaAsync(cenario.Categoria.Id);
 
-        var linha = ctx.HistoricosDePadelimetro
-            .Single(h => h.CategoriaId != null && h.JogadorId == jogadorRepetido.Id);
-        Assert.Equal(-3, linha.Delta);   // estreia: −3 desde 09/11/2026
-        Assert.Equal(597, jogadorRepetido.Padelimetro);
+        Assert.DoesNotContain(ctx.HistoricosDePadelimetro,
+            h => h.CategoriaId != null && h.JogadorId == jogadorRepetido.Id);
+        Assert.Equal(600, jogadorRepetido.Padelimetro);
     }
 
     [Fact]
@@ -539,8 +537,8 @@ public class CampanhaNoPadelimetroServiceTests
         // B: 600 +7 (ganhou o jogo de verdade, K 12) +5 (bônus de campeão) = 612.
         Assert.All(cenario.Campeoes, j => Assert.Equal(593, j.Padelimetro));
         Assert.All(cenario.Vices, j => Assert.Equal(612, j.Padelimetro));
-        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(597, j.Padelimetro));   // −3
-        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(595, j.Padelimetro));    // −5
+        Assert.All(cenario.CairamNaEstreia, j => Assert.Equal(600, j.Padelimetro));   // estreia sem pena (09/12/2026)
+        Assert.All(cenario.FicaramNaChave, j => Assert.Equal(598, j.Padelimetro));    // −2
 
         var linhasDeCampeao = ctx.HistoricosDePadelimetro
             .Where(h => h.CategoriaId != null && h.Motivo.Contains("Campeão"))

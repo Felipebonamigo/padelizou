@@ -218,6 +218,11 @@ public class RankingHubVM
     // em RANKING.md; a lista respeita o mesmo filtro regional do resto do hub.
     public List<PadelimetroLinhaVM> Padelimetro { get; set; } = new();
 
+    // A mesma lista, como a aba mostra desde 09/12/2026: masculino/feminino e, em cada um, a tabela
+    // oficial (10+ jogos, com posição) e quem ainda calibra. Ver Services/ListasDoPadelimetro.
+    public Padelizou.Services.ListasDoPadelimetro.Listas PadelimetroListas { get; set; } =
+        Padelizou.Services.ListasDoPadelimetro.Separar(Array.Empty<PadelimetroLinhaVM>());
+
     // Aba Ranking Americano (Trilha C do RANKING.md): separada do ranking oficial porque
     // rodízio e torneio de chave não se somam. Só entra Americano contratado, pago e com o
     // piso de 8 pessoas — a regra inteira mora em Services/RankingAmericanoService.
