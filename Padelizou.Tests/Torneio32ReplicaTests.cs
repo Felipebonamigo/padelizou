@@ -111,6 +111,79 @@ public class Torneio32ReplicaTests(Xunit.Abstractions.ITestOutputHelper saida)
         Assert.True(buracos.Count == 0, "sábado com quadra parada às " + string.Join(", ", buracos) + "\n" + Mapa());
     }
 
+    // 🗣️ Felipe, 03/12/2026: *"eu havia solicitado para evitar os impedimentos, como critério, por
+    // que manteve impedimentos mesmo após o sorteio?"*. O jogo 1091 × 1122 (5ª M, Grupo B) não
+    // tinha horário: a 1091 não joga sexta, a 1122 não joga sábado, e os grupos acabam antes do
+    // mata-mata de sábado à noite. Com os grupos REAIS do sorteio, o ajuste de agora
+    // (Services/GruposSemConflito) separa as duas — e nenhum grupo do torneio fica com par sem
+    // horário em comum.
+    [Fact]
+    public async Task Os_grupos_do_torneio_32_ficariam_sem_par_sem_horario()
+    {
+        var ctx = TestInfra.NovoContexto();
+        var t = new Torneio
+        {
+            Id = 32, Nome = "Réplica 32", Codigo = "R32", ClubeId = 8,
+            DataInicio = Sexta, DataFim = Sexta.AddDays(2),
+            HoraInicioDoDia = new TimeSpan(18, 0, 0), HoraInicioDiasSeguintes = new TimeSpan(8, 0, 0),
+            HoraFimDoDia = new TimeSpan(23, 0, 0), QuantidadeQuadras = 6, TempoPrevistoPartidaMinutos = 50,
+        };
+        ctx.Torneios.Add(t);
+        ctx.Clubes.Add(new Clube { Id = 8, Nome = "Er Padel" });
+        ctx.Clubes.Add(new Clube { Id = 7, Nome = "Radar" });
+        var ate = Sexta.AddDays(2).AddHours(19).AddMinutes(40);
+        ctx.Quadras.Add(new Quadra { TorneioId = 32, Nome = "Arena Nclass", DisponivelDe = Sexta.AddHours(18), DisponivelAte = ate });
+        ctx.Quadras.Add(new Quadra { TorneioId = 32, Nome = "Arena Loja 7", DisponivelDe = Sexta.AddHours(18), DisponivelAte = ate });
+        var sabado = Sexta.AddDays(1);
+        for (int r = 1; r <= 3; r++)
+            ctx.Quadras.Add(new Quadra { TorneioId = 32, Nome = $"Radar {r}", ClubeId = 7,
+                DisponivelDe = sabado.AddHours(10).AddMinutes(30), DisponivelAte = sabado.AddHours(11).AddMinutes(40) });
+        ctx.Quadras.Add(new Quadra { TorneioId = 32, Nome = "Radar 4", ClubeId = 7,
+            DisponivelDe = sabado.AddHours(9).AddMinutes(40), DisponivelAte = sabado.AddHours(10).AddMinutes(30) });
+        await ctx.SaveChangesAsync();
+        var sedes = await new RoboDoChaveamento(ctx, TestInfra.EstatisticasFalsas()).SedesAsync(32);
+
+        var duplas = Duplas.ToDictionary(d => d.Id, d => new Dupla
+        {
+            Id = d.Id, CategoriaId = d.Cat, ImpedimentoSextaNoite = d.SexN, ImpedimentoSabadoManha = d.SabM,
+            ImpedimentoSabadoTarde = d.SabT, ConcentrarJogosEm = (TurnoDeConcentracao?)d.Concentrar,
+        });
+        foreach (var h in Horarios)
+            duplas[h.Dupla].HorariosDoOrganizador.Add(new HorarioDaDupla
+                { PodeJogar = h.Pode, Inicio = DateTime.Parse(h.Inicio), Fim = DateTime.Parse(h.Fim) });
+
+        // 36 jogos de mata-mata no 32: os grupos vão até onde eles ainda cabem depois.
+        var horarios = GruposSemConflito.HorariosDaFaseDeGrupos(t, 36, sedes);
+        Assert.NotNull(horarios);
+        Assert.True(horarios!.Last() < Sexta.AddDays(2), $"a fase de grupos foi até {horarios.Last():ddd HH:mm}");
+        var custo = GruposSemConflito.Custo(t, horarios);
+
+        // Os grupos do sorteio, cada dupla na posição em que o sorteio a pôs: o jogo é gerado
+        // com a de posição MENOR como Dupla1, então a posição é quantas vezes ela é Dupla1.
+        var trocas = new List<string>();
+        var semHorario = new List<string>();
+        var grupoDa = new Dictionary<int, string>();
+        foreach (var categoria in Jogos.GroupBy(j => j.Cat))
+        {
+            var grupos = categoria.GroupBy(j => j.Fase).OrderBy(g => g.Key)
+                .Select(g => g.SelectMany(j => new[] { j.D1, j.D2 }).Distinct()
+                    .OrderByDescending(id => g.Count(j => j.D1 == id))
+                    .Select(id => duplas[id]).ToList())
+                .ToList();
+            int primeiro = grupos.TakeWhile(g => g.Count == 2).Count();
+
+            var ajuste = GruposSemConflito.Ajustar(grupos, primeiro, custo);
+            trocas.AddRange(ajuste.Trocas.Select(x => $"{categoria.Key}: {x.Saiu.Id} ⇄ {x.Entrou.Id}"));
+            semHorario.AddRange(ajuste.SemHorarioComum.Select(x => $"{categoria.Key}: {x.A.Id} × {x.B.Id}"));
+            for (int g = 0; g < grupos.Count; g++)
+                foreach (var d in grupos[g]) grupoDa[d.Id] = $"{categoria.Key}-{g}";
+        }
+        saida.WriteLine("Trocas: " + string.Join(" · ", trocas));
+
+        Assert.NotEqual(grupoDa[1091], grupoDa[1122]);
+        Assert.True(semHorario.Count == 0, "par sem horário em comum: " + string.Join(", ", semHorario));
+    }
+
     // (Id, CategoriaId, SextaNoite, SabadoManha, SabadoTarde, ConcentrarJogosEm)
     static readonly (int Id, int Cat, bool SexN, bool SabM, bool SabT, int? Concentrar)[] Duplas =
     {

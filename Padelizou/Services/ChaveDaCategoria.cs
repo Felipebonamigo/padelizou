@@ -24,8 +24,14 @@ public class ChaveDaCategoria
     // Grava os grupos da categoria e põe os jogos dela em `jogosPraAgendar` (sem horário).
     // Devolve o motivo quando a categoria não pode ser sorteada; nulo quando sorteou ou não há
     // o que sortear (menos de 2 duplas, DTN).
+    //
+    // `horariosDosGrupos` (03/12/2026, Services/GruposSemConflito): os horários em que a fase de
+    // grupos pode acontecer. Com eles, o sorteio troca de grupo — na mesma faixa, nunca o cabeça —
+    // a dupla que cairia com outra sem horário em comum, e escreve em `avisos` o que trocou e o
+    // que não deu pra separar. Nulo: os grupos saem só pelo ranking, como antes.
     public async Task<string?> SortearAsync(Torneio torneio, Categoria categoria,
-        IReadOnlyDictionary<int, int> pontosPorJogador, List<Partida> jogosPraAgendar)
+        IReadOnlyDictionary<int, int> pontosPorJogador, List<Partida> jogosPraAgendar,
+        IReadOnlyList<DateTime>? horariosDosGrupos = null, List<string>? avisos = null)
     {
         // Treta: DTN e Finalíssima não se sorteiam — o robô as monta (Services/ChaveDtn).
         // A DTN pode estar aqui VAZIA, criada pra prévia: tratá-la como chave direta
@@ -156,6 +162,9 @@ public class ChaveDaCategoria
         //     o resto (9) fecha em 3 grupos de 3.
         int n = duplasOrdenadas.Count;
         var gruposDeDuplas = new List<List<Dupla>>();
+        // Quantos grupos do começo são só de cabeças (os de 2, quando o total não fecha em 3) —
+        // esses ficam fora do ajuste de horário. Grupo único também: não há com quem trocar.
+        int primeiroGrupoPorFaixa = 0;
 
         // QUANTOS GRUPOS, quando o organizador disse (Services/SorteioDosGrupos, 27/11/2026):
         // a mesma régua de faixas, em N grupos. Número que não fecha (menos de 2 duplas
@@ -184,11 +193,13 @@ public class ChaveDaCategoria
                 gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[0], duplasOrdenadas[3] });
                 gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[1], duplasOrdenadas[2] });
                 restantes = duplasOrdenadas.Skip(4).ToList();
+                primeiroGrupoPorFaixa = 2;
             }
             else if (resto == 2)
             {
                 gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[0], duplasOrdenadas[1] });
                 restantes = duplasOrdenadas.Skip(2).ToList();
+                primeiroGrupoPorFaixa = 1;
             }
             else
             {
@@ -227,6 +238,25 @@ public class ChaveDaCategoria
                 }
                 gruposDeDuplas.AddRange(bucket);
             }
+        }
+
+        // ── NINGUÉM NO MESMO GRUPO SEM HORÁRIO EM COMUM (03/12/2026, Services/GruposSemConflito) ──
+        // Os grupos por faixa (bucket e "N grupos") guardam a faixa na POSIÇÃO de cada dupla no
+        // grupo — é isso que deixa a troca de mesma posição manter cabeças e equilíbrio.
+        if (horariosDosGrupos is { Count: > 0 } && !categoria.TodosContraTodos
+            && gruposDeDuplas.Count - primeiroGrupoPorFaixa > 1)
+        {
+            var ajuste = GruposSemConflito.Ajustar(gruposDeDuplas, primeiroGrupoPorFaixa,
+                GruposSemConflito.Custo(torneio, horariosDosGrupos));
+
+            foreach (var (saiu, entrou) in ajuste.Trocas)
+                avisos?.Add($"{categoria.Nome}: {saiu.NomeDeExibicao} trocou de grupo com "
+                    + $"{entrou.NomeDeExibicao} (mesma faixa do ranking), pra que todo jogo do grupo "
+                    + "tenha um horário que sirva às duas duplas.");
+            foreach (var (a, b) in ajuste.SemHorarioComum)
+                avisos?.Add($"{categoria.Nome}: {a.NomeDeExibicao} × {b.NomeDeExibicao} não têm horário em "
+                    + "comum antes do mata-mata e nenhuma troca de grupo resolveu — o jogo vai cair "
+                    + "dentro de um impedimento. Confira antes de publicar.");
         }
 
         var gruposCriados = new List<GrupoTorneio>();
@@ -323,6 +353,9 @@ public class ChaveDaCategoria
         var pontos = await _estatisticas.ObterPontosPorJogadorAsync(ids);
 
         var novos = new List<Partida>();
+        // atalho: o refazer de UMA categoria sorteia só pelo ranking, sem o ajuste de horário
+        // (GruposSemConflito) — a janela dos grupos dependeria da grade das outras categorias,
+        // que fica intocada. O Conferir grade acusa o que cair no impedimento.
         if (await SortearAsync(torneio, categoria, pontos, novos) is { } erro) return erro;
         if (novos.Count == 0) return null;
         novos = LevasDaGrade.OrdemDaFila(novos, torneio.QuantidadeQuadras);

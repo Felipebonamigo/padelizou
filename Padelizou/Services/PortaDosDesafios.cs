@@ -1,6 +1,3 @@
-using Microsoft.EntityFrameworkCore;
-using Padelizou.Models;
-
 namespace Padelizou.Services;
 
 // Quem pode abrir os Desafios — uma régua, um lugar.
@@ -15,39 +12,28 @@ namespace Padelizou.Services;
 // endereço na barra.
 //
 // ⚠️ E aqui NÃO há a divisão ver × editar do resto do sistema. Isto não é um perfil de
-// permissão: é uma feature que ainda não nasceu, e um módulo em construção com meia porta
-// aberta é pior do que fechado. Enquanto `Desafios__Habilitado` for false, quem entra são os
-// dois admins — a mesma régua do ModuloDoBar, e de propósito SEM o assistente: o desafio é
-// atividade de jogador (publicar anúncio, aceitar, lançar placar), e deixá-lo entrar num
-// módulo em obra seria convidá-lo a escrever, que é justamente o que a flag dele proíbe.
+// permissão: é uma chave de liga/desliga do módulo inteiro. Desde 09/12/2026, a pedido do
+// Felipe ("ocultar a parte de desafios do sistema"), desligado é desligado pra TODO MUNDO —
+// admin incluído. Antes, desligado era "em construção" e os dois admins entravam; o pedido
+// foi esconder o módulo, e um admin vendo a aba seria a porta que ficou aberta.
+// Os varredores (FechamentoDeDesafios, VigiaDoCinturao, ResumoSemanal) leem a mesma flag.
 public class PortaDosDesafios
 {
-    private readonly DbPadelContext _context;
     private readonly DesafiosSettings _settings;
 
-    public PortaDosDesafios(DbPadelContext context, Microsoft.Extensions.Options.IOptions<DesafiosSettings> settings)
+    public PortaDosDesafios(Microsoft.Extensions.Options.IOptions<DesafiosSettings> settings)
     {
-        _context = context;
         _settings = settings.Value;
     }
 
-    // Em construção = só admin do Padelizou. É isto que mantém o módulo invisível sem branch
-    // separada (ver DesafiosSettings).
+    // Desligado. Com a régua de 09/12 ninguém entra assim, então as faixas de "em construção"
+    // das telas (Desafios/Index, Ranking, aba do hub) não aparecem mais — ficam pro dia em que
+    // voltar a existir uma fase de teste só com admin.
     public bool EmConstrucao => !_settings.Habilitado;
 
-    public async Task<bool> PodeUsarAsync(int? usuarioId)
-    {
-        if (usuarioId == null) return false;
-        if (!EmConstrucao) return true;
-
-        return await EhAdminDoPadelizouAsync(usuarioId);
-    }
+    public Task<bool> PodeUsarAsync(int? usuarioId) =>
+        Task.FromResult(usuarioId != null && _settings.Habilitado);
 
     // Mesma pergunta, com o nome do que a tela faz com a resposta.
     public Task<bool> MostrarNoMenuAsync(int? usuarioId) => PodeUsarAsync(usuarioId);
-
-    // As mesmas duas flags de PoderesNoSistema.PodeEditarTudo. Consultadas direto pra não
-    // arrastar a linha inteira do jogador numa pergunta que roda em toda requisição.
-    private Task<bool> EhAdminDoPadelizouAsync(int? usuarioId) =>
-        _context.Jogadores.AnyAsync(j => j.Id == usuarioId && (j.IsAdminGeral || j.IsAdminRaiz));
 }
