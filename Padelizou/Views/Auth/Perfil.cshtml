@@ -22,6 +22,10 @@
     {
         <div class="alert alert-success">@TempData["Sucesso"]</div>
     }
+    @if (TempData["Erro"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Erro"]</div>
+    }
     @* CEP que não existe não recusa o cadastro (o campo é opcional) — mas some calado seria
        pior: a pessoa acharia que salvou. *@
     @if (TempData["AvisoCep"] != null)
@@ -132,6 +136,39 @@
                     <a asp-controller="Aulas" asp-action="MinhaEvolucao" class="btn btn-outline-primary mt-3 rounded-pill w-100">
                         <i class="bi bi-graph-up-arrow me-1"></i> Minha evolução
                     </a>
+                }
+                @* CREDENCIADOS (CREDENCIADOS.md): o avaliador abre o painel; o jogador vê a
+                   situação dele em cada grupo e pede quando ainda não tem pedido aberto. *@
+                @if (ViewBag.SouAvaliador == true)
+                {
+                    <a asp-controller="Credenciados" asp-action="Painel" class="btn btn-outline-success mt-3 rounded-pill w-100">
+                        <i class="bi bi-patch-check-fill me-1"></i> Painel do avaliador
+                    </a>
+                }
+                @foreach (var (grupoId, grupoNome, situacao) in (List<(int, string, string?)>)ViewBag.Credenciamentos)
+                {
+                    <div class="border rounded-3 p-2 mt-3 text-start small">
+                        <div class="fw-bold"><i class="bi bi-patch-check"></i> @grupoNome</div>
+                        @if (situacao == Padelizou.Models.SituacaoDoCredenciado.Aprovado)
+                        {
+                            <span class="badge bg-success">Você é credenciado</span>
+                        }
+                        else if (situacao == Padelizou.Models.SituacaoDoCredenciado.Pendente)
+                        {
+                            <span class="badge bg-warning text-dark">Pedido com o avaliador</span>
+                        }
+                        else
+                        {
+                            @if (situacao == Padelizou.Models.SituacaoDoCredenciado.Recusado)
+                            {
+                                <div class="text-muted mb-1">Seu último pedido não foi aceito.</div>
+                            }
+                            <form asp-controller="Credenciados" asp-action="Pedir" method="post" class="mt-1">
+                                <input type="hidden" name="grupoId" value="@grupoId" />
+                                <button type="submit" class="btn btn-sm btn-outline-success rounded-pill">Pedir credenciamento</button>
+                            </form>
+                        }
+                    </div>
                 }
                 <a asp-controller="Auth" asp-action="EditarPerfil" class="btn btn-outline-primary mt-3 rounded-pill w-100">
                     <i class="bi bi-pencil-square me-1"></i> Editar Perfil

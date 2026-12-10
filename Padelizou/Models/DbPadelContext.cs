@@ -172,6 +172,9 @@ public partial class DbPadelContext : DbContext
     public DbSet<AvaliacaoDoTorneio> AvaliacoesDeTorneio { get; set; }
     public DbSet<ChamadoDoMural> ChamadosDoMural { get; set; }
     public DbSet<AcessoAoSite> AcessosAoSite { get; set; }
+    public DbSet<GrupoDeCredenciados> GruposDeCredenciados { get; set; }
+    public DbSet<AvaliadorDosCredenciados> AvaliadoresDosCredenciados { get; set; }
+    public DbSet<Credenciado> Credenciados { get; set; }
 
     //    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     //#warning To protect potentially sensitive information in your connection string, you should move it out of source code. You can avoid scaffolding the connection string by using the Name= syntax to read it from configuration - see https://go.microsoft.com/fwlink/?linkid=2131148. For more guidance on storing connection strings, see https://go.microsoft.com/fwlink/?LinkId=723263.
@@ -1965,6 +1968,38 @@ public partial class DbPadelContext : DbContext
         // Toda leitura das Métricas filtra por "Quando >= hoje" — sem índice, a tabela cresce
         // (é registro de tráfego, sem limpeza) e cada visita à tela de Métricas passa a varrer
         // linha por linha pra achar o corte do dia.
+        // CREDENCIADOS (CREDENCIADOS.md). Os índices únicos são a trava do clique duplo:
+        // nomear duas vezes, ou pedir duas vezes, não vira duas linhas.
+        modelBuilder.Entity<GrupoDeCredenciados>(entity =>
+        {
+            entity.Property(e => e.Nome).HasMaxLength(120);
+            entity.HasOne(e => e.CategoriaPadrao).WithMany()
+                .HasForeignKey(e => e.CategoriaPadraoId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<AvaliadorDosCredenciados>(entity =>
+        {
+            entity.HasKey(e => new { e.GrupoId, e.JogadorId });
+            entity.HasOne(e => e.Grupo).WithMany()
+                .HasForeignKey(e => e.GrupoId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Jogador).WithMany()
+                .HasForeignKey(e => e.JogadorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Credenciado>(entity =>
+        {
+            entity.HasIndex(e => new { e.GrupoId, e.JogadorId }).IsUnique();
+            entity.Property(e => e.Situacao).HasMaxLength(20);
+            entity.Property(e => e.Motivo).HasMaxLength(300);
+            entity.HasOne(e => e.Grupo).WithMany()
+                .HasForeignKey(e => e.GrupoId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(e => e.Jogador).WithMany()
+                .HasForeignKey(e => e.JogadorId).OnDelete(DeleteBehavior.Cascade);
+            // Quem decidiu sai do sistema: a decisão fica, sem o nome.
+            entity.HasOne(e => e.DecididoPor).WithMany()
+                .HasForeignKey(e => e.DecididoPorId).OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<AcessoAoSite>(entity =>
         {
             entity.HasIndex(e => e.Quando);

@@ -1,6 +1,6 @@
-# Credenciados — design (rascunho para aprovação)
+# Credenciados — design aprovado
 
-> Escrito em 10/12/2026. **Nada implementado ainda.** É `architectural` pela régua do
+> Escrito e **aprovado** em 10/12/2026. É `architectural` pela régua do
 > CLAUDE.md: papel de acesso novo (Avaliador) + migration. Código só depois do "aprovado".
 
 ## O que é
@@ -29,7 +29,7 @@ Primeiro uso: a 2ª categoria. O avaliador confere se o jogador é mesmo de 2ª.
 
 | Tabela | Campos | Trava no banco |
 |---|---|---|
-| `GrupoDeCredenciados` | Id, Nome ("Credenciados da 2ª"), Ativo | — |
+| `GrupoDeCredenciados` | Id, Nome ("Credenciados da 2ª Masculina"), CategoriaPadraoId, Ativo | — |
 | `AvaliadorDosCredenciados` | GrupoId, JogadorId, NomeadoEm | PK composta (segura o clique duplo) |
 | `Credenciado` | GrupoId, JogadorId, Situacao, PedidoEm, DecididoPorId, DecididoEm, Motivo | único (GrupoId, JogadorId) |
 | `Categoria.CredenciamentoExigidoId` | int? → GrupoDeCredenciados | nulo = inscrição aberta |
@@ -110,6 +110,9 @@ A API de torneios **não muda** nesta fase.
 
 ## Fases
 
+> **Andamento:** 1a (grupos, avaliadores, pedido pelo perfil, painel) feita em 10/12/2026. Falta 1b (caixa no
+> torneio), 1c (regra na inscrição) e a fase 2 (ranking).
+
 - **Fase 1:** tabelas, régua, painel do avaliador, pedido pelo perfil e filtro na
   inscrição.
 - **Fase 2:** Ranking dos Credenciados. Só tem dado depois dos primeiros torneios.
@@ -120,21 +123,12 @@ A API de torneios **não muda** nesta fase.
 - **B:** ao aceitar, o avaliador escolhe entre "credenciar de vez" e "só neste torneio".
 - **C:** a opção fica em Gerenciar torneio e só aparece se houver 2ª categoria.
 
-## Perguntas em aberto
+## Decisões da 3ª rodada (10/12/2026) — aprovado
 
-**D. Cobrança segurada até o aceite** (ver "Dinheiro"). Sugestão: sim. É o que mantém a
-decisão A sem estorno.
-
-**E. Avaliador recusa: o que acontece com a dupla?**
-- Sugestão: **sai só o jogador recusado**. A dupla fica incompleta, com a vaga mantida, e o
-  outro recebe aviso para escolher outro parceiro. Se o recusado for quem criou a dupla, ela
-  é desfeita.
-
-**F. Mesma regra para os dois lados?** Sugestão: sim. Não importa se o não credenciado é
-quem convida ou quem é convidado: vira pendência, com uma regra só. A fila do avaliador
-pode ter pedidos de gente que claramente não é de 2ª, e ele recusa.
-
-**G. Sorteio bloqueado com pendência aberta.** Sugestão: sim.
-
-**H. Um grupo só para 2ª Masc e 2ª Fem** ("Credenciados da 2ª"), com o ranking separado
-por sexo? Ou dois grupos? Sugestão: um grupo.
+- **D, E, F, G:** como a sugestão. A cobrança fica segurada até o aceite; na recusa sai só o
+  recusado (se ele criou a dupla, ela é desfeita); a regra vale igual pros dois lados; o
+  sorteio fica bloqueado enquanto houver pendência.
+- **H:** **um grupo por sexo.** Por enquanto existe só **"Credenciados da 2ª Masculina"**. O
+  grupo aponta para uma `CategoriaPadrao`, e a caixa em Gerenciar torneio aparece para a
+  categoria do torneio cujo nome casa com a do grupo (mesmo palpite do Ranking RS). Torneio
+  só com 2ª Feminina não mostra a caixa.

@@ -253,6 +253,12 @@ public class JogadoresController : Controller
         // site, então esconder o selo e seguir consultando gastaria a cota deles pra jogar a
         // resposta no lixo.
 
+        // Selo de CREDENCIADO (CREDENCIADOS.md): os grupos onde a pessoa está aprovada.
+        ViewBag.SelosDeCredenciado = await _context.Credenciados
+            .Where(c => c.JogadorId == id && c.Situacao == SituacaoDoCredenciado.Aprovado && c.Grupo.Ativo)
+            .Select(c => c.Grupo.Nome)
+            .ToListAsync();
+
         return View((jogador, historicoDuplas));
     }
 

@@ -365,6 +365,23 @@ namespace padelizou.Controllers
             // mas cuja ficha o professor não liberou descobriria que ela existe.
             ViewBag.TenhoAvaliacao = await _context.AvaliacoesDeAluno
                 .AnyAsync(a => a.AlunoId == jogadorId && a.VisivelParaAluno);
+
+            // CREDENCIADOS (CREDENCIADOS.md): o cartão com a situação em cada grupo ativo e o
+            // botão de pedir. O grupo da 2ª Masculina não aparece pra quem marcou feminino.
+            var gruposDeCredenciados = await _context.GruposDeCredenciados
+                .Where(g => g.Ativo)
+                .Select(g => new { g.Id, g.Nome, Categoria = g.CategoriaPadrao != null ? g.CategoriaPadrao.Nome : null })
+                .ToListAsync();
+            var minhasSituacoes = await _context.Credenciados
+                .Where(c => c.JogadorId == jogadorId)
+                .ToDictionaryAsync(c => c.GrupoId, c => c.Situacao);
+            ViewBag.Credenciamentos = gruposDeCredenciados
+                .Where(g => minhasSituacoes.ContainsKey(g.Id)
+                    || Credenciamento.ServeParaOSexo(g.Categoria ?? g.Nome, jogador.Sexo))
+                .Select(g => (g.Id, g.Nome, minhasSituacoes.GetValueOrDefault(g.Id)))
+                .ToList();
+            ViewBag.SouAvaliador = PoderesNoSistema.PodeEditarTudo(jogador)
+                || await _context.AvaliadoresDosCredenciados.AnyAsync(a => a.JogadorId == jogadorId);
             ViewBag.HistoricoTorneios = await _context.Duplas
                 .Include(d => d.Categoria).ThenInclude(c => c.Torneio)
                 .Where(d => d.Jogador1Id == jogadorId || d.Jogador2Id == jogadorId)

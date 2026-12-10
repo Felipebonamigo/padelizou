@@ -352,6 +352,27 @@ namespace Padelizou.Migrations
                     b.ToTable("AvaliacaoProfessor");
                 });
 
+            modelBuilder.Entity("Padelizou.Models.AvaliadorDosCredenciados", b =>
+                {
+                    b.Property<int>("GrupoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("JogadorId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("NomeadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("NomeadoPorId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("GrupoId", "JogadorId");
+
+                    b.HasIndex("JogadorId");
+
+                    b.ToTable("AvaliadoresDosCredenciados");
+                });
+
             modelBuilder.Entity("Padelizou.Models.AvisoDoJogador", b =>
                 {
                     b.Property<int>("Id")
@@ -1211,6 +1232,50 @@ namespace Padelizou.Migrations
                     b.ToTable("ConsultaAoRankingRs");
                 });
 
+            modelBuilder.Entity("Padelizou.Models.Credenciado", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime?>("DecididoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("DecididoPorId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GrupoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("JogadorId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Motivo")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("PedidoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Situacao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DecididoPorId");
+
+                    b.HasIndex("JogadorId");
+
+                    b.HasIndex("GrupoId", "JogadorId")
+                        .IsUnique();
+
+                    b.ToTable("Credenciados");
+                });
+
             modelBuilder.Entity("Padelizou.Models.CurtidaDoComentario", b =>
                 {
                     b.Property<int>("Id")
@@ -1731,6 +1796,35 @@ namespace Padelizou.Migrations
                     b.HasIndex("JogadorId");
 
                     b.ToTable("GanhadorDoSorteio");
+                });
+
+            modelBuilder.Entity("Padelizou.Models.GrupoDeCredenciados", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Ativo")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("CategoriaPadraoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Nome")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoriaPadraoId");
+
+                    b.ToTable("GruposDeCredenciados");
                 });
 
             modelBuilder.Entity("Padelizou.Models.HistoricoDePadelimetro", b =>
@@ -4637,6 +4731,25 @@ namespace Padelizou.Migrations
                     b.Navigation("Professor");
                 });
 
+            modelBuilder.Entity("Padelizou.Models.AvaliadorDosCredenciados", b =>
+                {
+                    b.HasOne("Padelizou.Models.GrupoDeCredenciados", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("GrupoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Padelizou.Models.Jogador", "Jogador")
+                        .WithMany()
+                        .HasForeignKey("JogadorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Grupo");
+
+                    b.Navigation("Jogador");
+                });
+
             modelBuilder.Entity("Padelizou.Models.AvisoDoJogador", b =>
                 {
                     b.HasOne("Padelizou.Models.Jogador", "Jogador")
@@ -4973,6 +5086,32 @@ namespace Padelizou.Migrations
                     b.Navigation("Torneio");
                 });
 
+            modelBuilder.Entity("Padelizou.Models.Credenciado", b =>
+                {
+                    b.HasOne("Padelizou.Models.Jogador", "DecididoPor")
+                        .WithMany()
+                        .HasForeignKey("DecididoPorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Padelizou.Models.GrupoDeCredenciados", "Grupo")
+                        .WithMany()
+                        .HasForeignKey("GrupoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Padelizou.Models.Jogador", "Jogador")
+                        .WithMany()
+                        .HasForeignKey("JogadorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DecididoPor");
+
+                    b.Navigation("Grupo");
+
+                    b.Navigation("Jogador");
+                });
+
             modelBuilder.Entity("Padelizou.Models.CurtidaDoComentario", b =>
                 {
                     b.HasOne("Padelizou.Models.ComentarioPerfil", "Comentario")
@@ -5179,6 +5318,16 @@ namespace Padelizou.Migrations
                     b.Navigation("Jogador");
 
                     b.Navigation("Sorteio");
+                });
+
+            modelBuilder.Entity("Padelizou.Models.GrupoDeCredenciados", b =>
+                {
+                    b.HasOne("padelizou.Models.CategoriaPadrao", "CategoriaPadrao")
+                        .WithMany()
+                        .HasForeignKey("CategoriaPadraoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CategoriaPadrao");
                 });
 
             modelBuilder.Entity("Padelizou.Models.HistoricoDePadelimetro", b =>

@@ -180,6 +180,9 @@ declare "funciona" sem rodar a suíte.
   `TorneiosController.EhOrganizadorAsync`, `DuplasController.UsuarioEhOrganizadorAsync`,
   `PartidasController.PodeControlarPlacarAsync` (mais `PodeOperarODiaDeJogoAsync` pro
   marcador). Uma dessincronia já quebrou a Mesa de Controle em 31/07.
+- **Avaliador dos Credenciados** é régua própria, separada das de organizador:
+  `Credenciamento.EhAvaliadorAsync` (avaliador do grupo ou admin). Organizador de torneio **não**
+  decide quem é credenciado. Ver `CREDENCIADOS.md`.
 - **DateTime.Now é hora LOCAL** (colunas `timestamp without time zone`, modo legado do
   Npgsql). O fuso do VPS precisa ser America/Sao_Paulo — não está garantido em lugar nenhum
   do código, só documentado em `infra/vps/README.md`.

@@ -1,0 +1,182 @@
+@model Padelizou.ViewModels.PainelDosCredenciadosVM
+@{
+    ViewData["Title"] = "Credenciados - Padelizou";
+    var g = Model.Grupo;
+}
+
+@* O painel do AVALIADOR (CREDENCIADOS.md). Ele aceita ou recusa pedidos, adiciona direto e
+   remove. A gestão de grupos e avaliadores, no fim, só aparece pro admin. *@
+<div class="container mt-4 mb-5" style="max-width: 820px;">
+    <h2 class="fw-bold mb-1" style="color: var(--pdz-ink);"><i class="bi bi-patch-check-fill"></i> Credenciados</h2>
+    <p class="text-muted">Quem é credenciado pode se inscrever nas categorias que exigem credenciamento.</p>
+
+    @if (TempData["Sucesso"] != null)
+    {
+        <div class="alert alert-success">@TempData["Sucesso"]</div>
+    }
+    @if (TempData["Erro"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Erro"]</div>
+    }
+
+    @if (Model.Grupos.Count > 1)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            @foreach (var grupo in Model.Grupos)
+            {
+                <a asp-action="Painel" asp-route-grupoId="@grupo.Id"
+                   class="btn btn-sm rounded-pill @(grupo.Id == g?.Id ? "btn-padel" : "btn-outline-secondary")">@grupo.Nome</a>
+            }
+        </div>
+    }
+
+    @if (g == null)
+    {
+        <div class="alert alert-info">Nenhum grupo criado ainda.</div>
+    }
+    else
+    {
+        <h4 class="fw-bold">@g.Nome @if (!g.Ativo) { <span class="badge bg-secondary">desativado</span> }</h4>
+
+        @* ── Pedidos ── *@
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <h5 class="fw-bold">Pedidos esperando decisão <span class="badge bg-warning text-dark">@Model.Pendentes.Count</span></h5>
+                @if (Model.Pendentes.Count == 0)
+                {
+                    <p class="text-muted mb-0">Nenhum pedido agora.</p>
+                }
+                <div class="list-group list-group-flush">
+                    @foreach (var p in Model.Pendentes)
+                    {
+                        <div class="list-group-item px-0">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <a asp-controller="Jogadors" asp-action="Perfil" asp-route-id="@p.JogadorId" class="fw-bold">@p.Nome</a>
+                                    <div class="small text-muted">pediu em @p.Quando.ToString("dd/MM/yyyy HH:mm")</div>
+                                </div>
+                                <div class="d-flex gap-2 flex-wrap">
+                                    <form asp-action="Aceitar" method="post">
+                                        <input type="hidden" name="grupoId" value="@g.Id" />
+                                        <input type="hidden" name="jogadorId" value="@p.JogadorId" />
+                                        <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Aceitar</button>
+                                    </form>
+                                    <form asp-action="Recusar" method="post" class="d-flex gap-1">
+                                        <input type="hidden" name="grupoId" value="@g.Id" />
+                                        <input type="hidden" name="jogadorId" value="@p.JogadorId" />
+                                        <input type="text" name="motivo" maxlength="300" class="form-control form-control-sm" placeholder="Motivo (opcional)" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Recusar</button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @* ── Credenciados ── *@
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <h5 class="fw-bold">Credenciados <span class="badge bg-success">@Model.Credenciados.Count</span></h5>
+
+                <label class="form-label fw-bold small mt-2">Adicionar jogador</label>
+                @{
+                    ViewData["BuscaOrgActionUrl"] = Url.Action("Adicionar", "Credenciados");
+                    ViewData["BuscaOrgExtraFieldName"] = "grupoId";
+                    ViewData["BuscaOrgExtraFieldValue"] = g.Id;
+                }
+                <partial name="_BuscaOrganizador" />
+                @{
+                    ViewData["BuscaOrgActionUrl"] = null;
+                    ViewData["BuscaOrgExtraFieldName"] = null;
+                    ViewData["BuscaOrgExtraFieldValue"] = null;
+                }
+
+                <div class="list-group list-group-flush">
+                    @foreach (var c in Model.Credenciados)
+                    {
+                        <div class="list-group-item px-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <a asp-controller="Jogadors" asp-action="Perfil" asp-route-id="@c.JogadorId" class="fw-bold">@c.Nome</a>
+                                <div class="small text-muted">desde @c.Quando.ToString("dd/MM/yyyy")</div>
+                            </div>
+                            <form asp-action="Remover" method="post" class="d-flex gap-1"
+                                  onsubmit="return confirm('Remover @c.Nome dos credenciados? As inscrições já feitas continuam valendo.');">
+                                <input type="hidden" name="grupoId" value="@g.Id" />
+                                <input type="hidden" name="jogadorId" value="@c.JogadorId" />
+                                <input type="text" name="motivo" maxlength="300" class="form-control form-control-sm" placeholder="Motivo (opcional)" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Remover</button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        @if (Model.EhAdmin)
+        {
+            @* ── Avaliadores: só o admin nomeia (Felipe, 10/12/2026). ── *@
+            <div class="card shadow-sm border-0 mb-4">
+                <div class="card-body">
+                    <h5 class="fw-bold">Avaliadores</h5>
+                    <div class="list-group list-group-flush mb-2">
+                        @foreach (var a in Model.Avaliadores)
+                        {
+                            <div class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">@a.Nome</span>
+                                <form asp-action="TirarAvaliador" method="post">
+                                    <input type="hidden" name="grupoId" value="@g.Id" />
+                                    <input type="hidden" name="jogadorId" value="@a.JogadorId" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">Tirar</button>
+                                </form>
+                            </div>
+                        }
+                        @if (Model.Avaliadores.Count == 0)
+                        {
+                            <div class="list-group-item px-0 text-muted">Nenhum avaliador ainda — só você (admin) decide.</div>
+                        }
+                    </div>
+                    <label class="form-label fw-bold small">Nomear avaliador</label>
+                    @{
+                        ViewData["BuscaOrgActionUrl"] = Url.Action("NomearAvaliador", "Credenciados");
+                        ViewData["BuscaOrgExtraFieldName"] = "grupoId";
+                        ViewData["BuscaOrgExtraFieldValue"] = g.Id;
+                    }
+                    <partial name="_BuscaOrganizador" />
+                    @{
+                        ViewData["BuscaOrgActionUrl"] = null;
+                        ViewData["BuscaOrgExtraFieldName"] = null;
+                        ViewData["BuscaOrgExtraFieldValue"] = null;
+                    }
+                </div>
+            </div>
+        }
+    }
+
+    @if (Model.EhAdmin)
+    {
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <h5 class="fw-bold">Novo grupo</h5>
+                <form asp-action="CriarGrupo" method="post" class="row g-2">
+                    <div class="col-md-6">
+                        <input type="text" name="nome" maxlength="120" required class="form-control" placeholder="Ex.: Credenciados da 2ª Masculina" />
+                    </div>
+                    <div class="col-md-4">
+                        <select name="categoriaPadraoId" class="form-select">
+                            <option value="">Categoria (opcional)</option>
+                            @foreach (var c in Model.CategoriasPadrao)
+                            {
+                                <option value="@c.Id">@c.Nome</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-padel w-100">Criar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    }
+</div>

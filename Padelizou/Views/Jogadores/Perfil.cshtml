@@ -89,6 +89,14 @@
                     }
                 </p>
             }
+            @* Selo de CREDENCIADO (CREDENCIADOS.md): só o que está aprovado. *@
+            @if (ViewBag.SelosDeCredenciado is List<string> selos)
+            {
+                @foreach (var selo in selos)
+                {
+                    <span class="badge bg-success mb-1"><i class="bi bi-patch-check-fill"></i> @selo</span>
+                }
+            }
 
             @if (Model.jogador.EnderecoPublico
                  && (!string.IsNullOrWhiteSpace(Model.jogador.Logradouro) || !string.IsNullOrWhiteSpace(Model.jogador.Bairro)))
