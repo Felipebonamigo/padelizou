@@ -84,6 +84,18 @@ public static class CruzamentoDoMataMata
         return new Mapa(confrontos, byes);
     }
 
+    /// <summary>
+    /// Se os confrontos da abertura ainda podem mudar conforme a campanha — o que a prévia avisa.
+    /// </summary>
+    /// <remarks>
+    /// Com o cruzamento gravado (o sorteio grava desde 12/09/2026) a chave é fixa por colocação:
+    /// 🗣️ Felipe, 02/12/2026, *"é muito importante que o chaveamento não mude depois de gerado"*.
+    /// Depende só sem desenho (o motor monta pela campanha quando os grupos fecham) e com a folga
+    /// pros melhores 1ºs — cuja marca <see cref="Ler"/> também devolve nula.
+    /// </remarks>
+    public static bool ConfrontosDependemDaCampanha(Models.Categoria categoria) =>
+        Ler(categoria.CruzamentoDoMataMata) == null;
+
     // "1A" → (1, "A"). Grupo é o que vem depois do número, e vale qualquer nome (o cadastro deixa
     // renomear grupo); só não pode ser vazio.
     private static Vaga? LerVaga(string? texto)
@@ -208,12 +220,14 @@ public static class CruzamentoDoMataMata
         var metadePorVaga = new Dictionary<string, int>();
         for (int i = 0; i < mapa.Confrontos.Count; i++)
         {
-            int lado = ChaveamentoMataMata.LadoDaVaga(vagas, i);
+            int lado = ChaveamentoMataMata.LadoDaVaga(vagas,
+                ChaveamentoMataMata.PosicaoDoVencedor(mapa.Confrontos.Count, mapa.Byes.Count, i));
             metadePorVaga[mapa.Confrontos[i].Lado1.ToString()] = lado;
             metadePorVaga[mapa.Confrontos[i].Lado2.ToString()] = lado;
         }
         for (int b = 0; b < mapa.Byes.Count; b++)
-            metadePorVaga[mapa.Byes[b].ToString()] = ChaveamentoMataMata.LadoDaVaga(vagas, mapa.Confrontos.Count + b);
+            metadePorVaga[mapa.Byes[b].ToString()] = ChaveamentoMataMata.LadoDaVaga(vagas,
+                ChaveamentoMataMata.PosicaoDaFolga(mapa.Confrontos.Count, mapa.Byes.Count, b));
 
         foreach (var doGrupo in todas.GroupBy(v => v.Grupo).Where(g => g.Count() > 1))
         {

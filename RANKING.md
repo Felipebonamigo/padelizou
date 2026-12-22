@@ -56,8 +56,16 @@ A campanha passa a falar direto no número:
 | Campanha na categoria | Ajuste |
 |---|---|
 | Campeão | **+5** (era +10) |
-| Caiu na estreia do mata-mata | **−3** (era −5) |
-| Não saiu da chave (ficou nos grupos) | **−5** (era −10) |
+| Caiu na estreia do mata-mata | **0** desde 09/12/2026 (era −3; antes −5) |
+| Não saiu da chave (ficou nos grupos) | **−2** desde 09/12/2026 (era −5; antes −10) |
+
+⚠️ **QUASE SOMA ZERO DESDE 09/12/2026** (opção B do Felipe, depois da análise de produção). Com
++5 / −5 / −3 a campanha tirou **−756 PDZ** em 5 torneios (224 penas × 21 bônus): jogos somam zero,
+então o sistema inteiro afundava devagar pro fundo das faixas — o mediano de cada categoria já
+estava abaixo da entrada (4ª em 586 com entrada 600). Com +5 / −2 / 0, os mesmos 5 torneios teriam
+drenado −85. A pena de quem fica no grupo continua existindo — é ela o "caminho de volta" de quem
+subiu e não se segura —, só que menor. ⚠️ **Exige o replay** (Admin → Recalcular Padelímetro) depois
+do deploy. Testes: `CampanhaEquilibradaTests`.
 
 - O tamanho é UM JOGO típico de propósito (K estável entre iguais ≈ ±6 desde 09/11/2026; era ±10): "título vale um
   jogo ganho a mais, ficar na chave custa um jogo perdido a mais" é uma frase que qualquer
@@ -297,6 +305,22 @@ acima da 4ª (o perfil dele diz "Categoria prevista: 4ª — chegou à final").
   (decisão de 14/09) — mas na escada do **sexo do cadastro**: uma mulher que só jogou mista
   aparecia "7ª" da escada masculina no perfil e no card, e "—" no ranking. Sem sexo informado,
   masculina. Porta única: `FaixasDePadelimetro.FaixaDoJogador` / `FaltaPraMudarDoJogador`.
+
+### A aba do ranking: masculino × feminino, e só quem saiu da calibração tem posição (09/12/2026)
+
+📊 Análise de produção em 09/12: **274 jogadores com número, só 22 fora da calibração** (mediana de 4
+jogos), e **25 dos 30 primeiros** do "Brasil todo" tinham menos de 10 jogos — o topo era decidido por
+um fim de semana. E como a escala feminina é mais baixa por desenho (tabela acima), toda mulher
+aparecia no fim da lista única. 🗣️ Felipe: *"pode fazer todos"*.
+
+- **Duas sub-abas, Masculino e Feminino**, pela escada do rótulo (a mesma que pinta "4ª fem").
+  Sem escada conhecida → masculina.
+- **Tabela oficial = 10+ jogos**, com posição e o selo do último torneio (contado DENTRO da tabela:
+  quem completou os 10 jogos no torneio entra como "novo").
+- **"Em calibração"** logo abaixo, recolhida, sem posição, com "N de 10" jogos.
+- **Nenhum número muda** — é só onde cada um aparece. O cartão de compartilhar usa a oficial masculina.
+- Implementação: `Services/ListasDoPadelimetro` + `PadelimetroService.AplicarMovimentoAsync(minimoDeJogosAntes)`.
+  Testes: `PadelimetroOficialEPorSexoTests`.
 
 ### Fases de lançamento (para não queimar o produto)
 

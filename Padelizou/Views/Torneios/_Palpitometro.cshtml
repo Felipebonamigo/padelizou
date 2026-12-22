@@ -31,6 +31,10 @@
     // Jogador.VerQuemPalpitou). Ausente (visitante deslogado), vale `true` — o padrão de
     // sempre. Ela NÃO esconde a barra nem a contagem: some só a porta pros nomes.
     bool verQuemPalpitou = ViewData["VerQuemPalpitou"] as bool? ?? true;
+    // Antes do jogo começar, os nomes são só do admin (05/12/2026, Services/QuemVotouNoPalpitometro) —
+    // o servidor recusa; aqui só não se desenha a porta que daria 403.
+    verQuemPalpitou = verQuemPalpitou && (Padelizou.Services.QuemVotouNoPalpitometro.JogoJaComecou(Model.partida.Status)
+        || ViewData["SouAdminDaPlataforma"] as bool? == true);
 }
 <div class="pdz-palpitometro mt-2 pt-2 border-top text-start" data-partida-id="@Model.partida.Id"
      data-dupla1-id="@Model.partida.Dupla1Id" data-meu-voto="@meuVoto">

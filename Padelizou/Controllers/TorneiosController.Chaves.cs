@@ -88,248 +88,27 @@ namespace Padelizou.Controllers
             }
 
             var jogosPraAgendar = new List<Partida>();
+            var sedesDoTorneio = await SedesAsync(torneio.Id);
+
+            // ── OS GRUPOS JÁ NASCEM COM HORÁRIO POSSÍVEL PRA TODO JOGO (03/12/2026) ───────────
+            // 🗣️ Felipe, depois do 32: *"eu havia solicitado para evitar os impedimentos, como
+            // critério"*. A janela é até onde os grupos podem ir sem tirar a vaga do mata-mata — a
+            // mesma previsão que decide o "não cabe" acima. Ver Services/GruposSemConflito.
+            var previsaoDoSorteio = MontarPrevisaoDaGrade(torneio);
+            var horariosDosGrupos = PrecisaDeHorario(torneio)
+                ? GruposSemConflito.HorariosDaFaseDeGrupos(torneio,
+                    previsaoDoSorteio.VagasNecessarias - previsaoDoSorteio.JogosDeGrupo, sedesDoTorneio)
+                : null;
+            var avisosDoSorteio = new List<string>();
 
             foreach (var categoria in torneio.Categorias)
             {
-                // Treta: DTN e Finalíssima não se sorteiam — o robô as monta (Services/ChaveDtn).
-                // A DTN pode estar aqui VAZIA, criada pra prévia: tratá-la como chave direta
-                // recusaria o sorteio inteiro por "duplas insuficientes".
-                if (categoria.PapelDaChave != null) continue;
-
-                // ---- Ramo de TIMES: grupos definidos pelo organizador, sorteio aleatório ----
-                // (time não tem ranking de pontos — cabeça de chave aqui seria loteria fingida)
-                if (categoria.DeTimes)
+                if (await new ChaveDaCategoria(_context, _estatisticas)
+                        .SortearAsync(torneio, categoria, pontosPorJogador, jogosPraAgendar,
+                            horariosDosGrupos, avisosDoSorteio) is { } erroDaCategoria)
                 {
-                    var times = categoria.Duplas.Where(d => d.EhTime && !d.EmListaDeEspera).ToList();
-                    if (times.Count < 2) continue;
-
-                    var embaralhados = times.OrderBy(_ => Guid.NewGuid()).ToList();
-                    var gruposDeTimes = CategoriaDeTimes.Distribuir(embaralhados, categoria.QuantidadeGrupos!.Value);
-
-                    var gruposDeTimesCriados = new List<GrupoTorneio>();
-                    for (int i = 0; i < gruposDeTimes.Count; i++)
-                    {
-                        var novoGrupo = new GrupoTorneio { CategoriaId = categoria.Id, Nome = $"Grupo {(char)('A' + i)}" };
-                        _context.Add(novoGrupo);
-                        gruposDeTimesCriados.Add(novoGrupo);
-                    }
-                    await _context.SaveChangesAsync();
-
-                    for (int i = 0; i < gruposDeTimes.Count; i++)
-                    {
-                        char letra = (char)('A' + i);
-                        foreach (var time in gruposDeTimes[i])
-                        {
-                            time.GrupoTorneioId = gruposDeTimesCriados[i].Id;
-                            time.Grupo = letra.ToString();
-                        }
-
-                        // Todos contra todos dentro do grupo — a mesma Partida das duplas.
-                        for (int a = 0; a < gruposDeTimes[i].Count; a++)
-                        {
-                            for (int b = a + 1; b < gruposDeTimes[i].Count; b++)
-                            {
-                                jogosPraAgendar.Add(new Partida
-                                {
-                                    TorneioId = torneio.Id,
-                                    CategoriaId = categoria.Id,
-                                    Dupla1Id = gruposDeTimes[i][a].Id,
-                                    Dupla2Id = gruposDeTimes[i][b].Id,
-                                    Fase = $"Grupo {letra}",
-                                    Status = "Agendada",
-                                    Codigo = Guid.NewGuid().ToString().Substring(0, 6).ToUpper()
-                                });
-                            }
-                        }
-                    }
-                    continue;   // o caminho de duplas abaixo não vale pra times
-                }
-                // Quem entra no sorteio: todo mundo com vaga confirmada. Desde 09/09/2026 a
-                // inscrição SEM PARCEIRO entra também, ocupando a vaga dela com a segunda posição
-                // em aberto (ver Services/ForaDoSorteio) — só a lista de espera fica fora.
-                var duplas = categoria.Duplas.Where(d => !ForaDoSorteio.FicaDeFora(d)).ToList();
-
-                // CORREÇÃO DA REGRA DE OURO:
-                // O mínimo para ter jogo não é 3, é 2 duplas (Para uma chave final direta)!
-                if (duplas.Count < 2) continue;
-
-                // ---- Ramo de CHAVE DIRETA: mata-mata puro, sem grupo nenhum ----
-                // Sorteio limpo, sem cabeça de chave: as duplas aqui são remontadas
-                // misturando categorias, então ninguém tem campanha comparável — semear por
-                // ranking seria dar ares de critério a um chute.
-                if (categoria.ChaveDireta)
-                {
-                    if (ChaveamentoMataMata.ProblemaNaChaveDireta(duplas.Count) is { } problemaChave)
-                    {
-                        TempData["Erro"] = $"{categoria.Nome}: {problemaChave}";
-                        return RedirectToAction("Details", new { id });
-                    }
-
-                    var sorteadas = duplas.OrderBy(_ => Guid.NewGuid()).Select(d => d.Id).ToList();
-                    var primeiraRodada = ChaveamentoMataMata.MontarChaveDireta(sorteadas);
-
-                    jogosPraAgendar.AddRange(primeiraRodada.Confrontos.Select(confronto => new Partida
-                    {
-                        TorneioId = torneio.Id,
-                        CategoriaId = categoria.Id,
-                        Dupla1Id = confronto.Dupla1Id,
-                        Dupla2Id = confronto.Dupla2Id,
-                        Fase = primeiraRodada.Fase,
-                        Status = "Agendada",
-                        Codigo = Guid.NewGuid().ToString().Substring(0, 6).ToUpper()
-                    }));
-
-                    // Quem pegou bye não ganha partida agora — é a AUSÊNCIA de partida que
-                    // o robô lê depois pra somá-lo aos vencedores da primeira rodada.
-                    continue;
-                }
-
-                // ORDENAÇÃO PELO RANKING (Define os Cabeças de Chave)
-                //
-                // ⚠️ O `ThenBy(Guid)` É O SORTEIO, e sem ele NÃO HAVIA SORTEIO NENHUM aqui
-                // (09/09/2026 — Felipe: "por que que toda vez q eu gero o sorteio, esta vindo
-                // igual, o chaveamento, os horarios dos jogos e tudo mais?"). Daqui pra baixo
-                // tudo é função PURA desta lista: os grupos de 2 do resto, o zigue-zague, a
-                // letra do grupo, os confrontos — e a grade de horários por tabela, já que ela
-                // nasce da lista de jogos e de `AberturaDaGrade`, que é data fixa.
-                //
-                // E `OrderByDescending` do LINQ é ordenação ESTÁVEL: o empate preservava a
-                // ordem de carga do EF, então com quase todo mundo em 0 ponto a chave saía na
-                // ordem de INSCRIÇÃO, igual a cada clique. Os `OrderBy(Guid.NewGuid())` que
-                // sorteiam de verdade só existiam nos ramos de times e de chave direta.
-                //
-                // ⚠️ SORTEIA O DESEMPATE, NÃO A ORDEM INTEIRA: quem tem ranking continua
-                // semeado por ranking, que é o que impede dois favoritos no mesmo grupo.
-                // ⚠️ O SEGUNDO JOGADOR PODE NÃO EXISTIR (09/09/2026): dupla inscrita sozinha
-                // entra na chave com a vaga em aberto. Aqui morava `d.Jogador2Id!.Value`, e o
-                // `!` só calava o compilador — no primeiro sorteio com inscrição sozinha isso
-                // era `InvalidOperationException` e um 500 na cara do organizador, antes de
-                // gravar grupo nenhum. Quem tem meia dupla soma meia semeadura, que é o certo:
-                // o ranking dela é só o do jogador que existe.
-                //
-                // 11/11/2026: os cabeças ESCOLHIDOS pelo organizador vêm antes do ranking — a
-                // régua inteira mora em Services/CabecasDeChave.
-                var duplasOrdenadas = CabecasDeChave.Ordenar(duplas,
-                    d => pontosPorJogador.GetValueOrDefault(d.Jogador1Id)
-                         + (d.Jogador2Id is int parceiro ? pontosPorJogador.GetValueOrDefault(parceiro) : 0));
-
-                // O normal dos torneios é fechar em grupos de 3 duplas. Quando o total não é
-                // múltiplo de 3, os melhores rankeados resolvem em grupo(s) de 2 (chave direta),
-                // e o restante (sempre múltiplo de 3 depois disso) fecha em grupos de 3 normalmente:
-                //   - sobra 2 (ex: 14 duplas): 1º x 2º vira um grupo de 2 só, o resto (12) fecha em 4 grupos de 3.
-                //   - sobra 1 (ex: 13 duplas): os 4 melhores viram 2 grupos de 2 (1º x 4º e 2º x 3º),
-                //     o resto (9) fecha em 3 grupos de 3.
-                int n = duplasOrdenadas.Count;
-                var gruposDeDuplas = new List<List<Dupla>>();
-
-                // QUANTOS GRUPOS, quando o organizador disse (Services/SorteioDosGrupos, 27/11/2026):
-                // a mesma régua de faixas, em N grupos. Número que não fecha (menos de 2 duplas
-                // por grupo) cai na regra de sempre em vez de travar o sorteio.
-                if (categoria.QuantidadeGrupos is int quantosGrupos && SorteioDosGrupos.Valido(quantosGrupos, n))
-                {
-                    gruposDeDuplas.AddRange(SorteioDosGrupos.EmGrupos(duplasOrdenadas, quantosGrupos));
-                }
-                else if (n < 3)
-                {
-                    gruposDeDuplas.Add(duplasOrdenadas); // 2 duplas: só dá pra ter a chave direta 1x2
-                }
-                else
-                {
-                    int resto = n % 3;
-                    List<Dupla> restantes;
-
-                    if (resto == 1)
-                    {
-                        gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[0], duplasOrdenadas[3] });
-                        gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[1], duplasOrdenadas[2] });
-                        restantes = duplasOrdenadas.Skip(4).ToList();
-                    }
-                    else if (resto == 2)
-                    {
-                        gruposDeDuplas.Add(new List<Dupla> { duplasOrdenadas[0], duplasOrdenadas[1] });
-                        restantes = duplasOrdenadas.Skip(2).ToList();
-                    }
-                    else
-                    {
-                        restantes = duplasOrdenadas;
-                    }
-
-                    int numGruposDeTres = restantes.Count / 3;
-                    if (numGruposDeTres > 0)
-                    {
-                        var bucket = new List<Dupla>[numGruposDeTres];
-                        for (int i = 0; i < numGruposDeTres; i++) bucket[i] = new List<Dupla>();
-
-                        // DISTRIBUIÇÃO POR FAIXAS (1 cabeça de chave forte/médio/fraco por grupo).
-                        //
-                        // A lista chega ordenada do melhor pro pior e é fatiada em FAIXAS de
-                        // `numGruposDeTres`. A primeira faixa abre os grupos na ordem (o 1º do
-                        // ranking abre o Grupo A); TODA faixa seguinte entra INVERTIDA, então o
-                        // grupo do cabeça mais forte recebe o PIOR de cada faixa.
-                        //
-                        // ⚠️ ISTO NÃO É A SERPENTINA CLÁSSICA, e a diferença foi pedida pelo
-                        // Felipe (09/09/2026): "Grupo A (1º do ranking, 9º do ranking e 6º) /
-                        // Grupo B (2º, 8º, 5º) / Grupo C (3º, 7º, 4º)". A serpentina (A→C, C→A,
-                        // A→C) recomeçava em A na terceira faixa e dava Grupo A = 1º, 6º, 7º
-                        // contra Grupo C = 3º, 4º, 9º — somando as colocações, o grupo do LÍDER
-                        // saía o mais forte (14) e o do 3º cabeça o mais fraco (16). Ser cabeça
-                        // de chave PUNIA. O equilíbrio aqui é o mesmo (as somas continuam
-                        // 14/15/16), só que agora a favor de quem se classificou melhor, que é
-                        // a convenção de todo torneio semeado.
-                        for (int posicao = 0; posicao < restantes.Count; posicao++)
-                        {
-                            int dentroDaFaixa = posicao % numGruposDeTres;
-                            int grupoIndex = posicao < numGruposDeTres
-                                ? dentroDaFaixa                                 // 1ª faixa: A, B, C…
-                                : numGruposDeTres - 1 - dentroDaFaixa;          // as demais: …C, B, A
-                            bucket[grupoIndex].Add(restantes[posicao]);
-                        }
-                        gruposDeDuplas.AddRange(bucket);
-                    }
-                }
-
-                var gruposCriados = new List<GrupoTorneio>();
-                for (int i = 0; i < gruposDeDuplas.Count; i++)
-                {
-                    char letra = (char)('A' + i);
-                    var novoGrupo = new GrupoTorneio { CategoriaId = categoria.Id, Nome = $"Grupo {letra}" };
-                    _context.Add(novoGrupo);
-                    gruposCriados.Add(novoGrupo);
-                }
-                await _context.SaveChangesAsync();
-
-                // Vincula as duplas aos grupos E gera os jogos. Antes, este passo só setava o
-                // GrupoTorneioId: as duplas ficavam com Grupo(str) nulo e NENHUMA partida era
-                // criada, então o torneio travava em "Fase de Grupos" sem jogos pra registrar e
-                // sem como avançar pro mata-mata (que agrupa por dupla.Grupo).
-                for (int i = 0; i < gruposDeDuplas.Count; i++)
-                {
-                    char letra = (char)('A' + i);
-                    var duplasDoGrupo = gruposDeDuplas[i];
-
-                    foreach (var dupla in duplasDoGrupo)
-                    {
-                        dupla.GrupoTorneioId = gruposCriados[i].Id;
-                        dupla.Grupo = letra.ToString();
-                    }
-
-                    // Todos contra todos dentro do grupo.
-                    for (int a = 0; a < duplasDoGrupo.Count; a++)
-                    {
-                        for (int b = a + 1; b < duplasDoGrupo.Count; b++)
-                        {
-                            jogosPraAgendar.Add(new Partida
-                            {
-                                TorneioId = torneio.Id,
-                                CategoriaId = categoria.Id,
-                                Dupla1Id = duplasDoGrupo[a].Id,
-                                Dupla2Id = duplasDoGrupo[b].Id,
-                                Fase = $"Grupo {letra}",
-                                Status = "Agendada",
-                                Codigo = Guid.NewGuid().ToString().Substring(0, 6).ToUpper()
-                            });
-                        }
-                    }
+                    TempData["Erro"] = erroDaCategoria;
+                    return RedirectToAction("Details", new { id });
                 }
             }
 
@@ -350,8 +129,6 @@ namespace Padelizou.Controllers
             // pulava a grade inteira e saía com tudo nulo. Agora ele calcula igual e só apaga
             // a QUADRA no fim — ver Services/OrdemDeLiberacao, que explica por que a quadra
             // precisa ser distribuída antes de ser apagada.
-            var sedesDoTorneio = await SedesAsync(torneio.Id);
-
             EncaixarNasLevas(torneio, jogosPraAgendar,
                 OcupantesPorDupla(torneio), await QuadrasDoTorneioAsync(torneio.Id),
                 quadrasPorCategoria: await QuadrasPreferidasAsync(torneio.Id),
@@ -372,6 +149,12 @@ namespace Padelizou.Controllers
 
             await AvisarSeNaoCoubeAsync(torneio, jogosPraAgendar, sedesDoTorneio);
 
+            // O que o sorteio trocou de grupo (e o que não deu pra separar) vai na frente do aviso
+            // da grade: é a primeira coisa que o organizador precisa conferir antes de publicar.
+            if (avisosDoSorteio.Count > 0)
+                TempData["Aviso"] = string.Join(" ", avisosDoSorteio)
+                    + (TempData["Aviso"] is string daGrade ? " " + daGrade : "");
+
             // O clube ANTES de a quadra ir embora — ver OrdemDeLiberacao.CarimbarOClube.
             OrdemDeLiberacao.CarimbarOClube(torneio, jogosPraAgendar, sedesDoTorneio);
             OrdemDeLiberacao.ApagarAsQuadras(torneio, jogosPraAgendar);
@@ -389,6 +172,9 @@ namespace Padelizou.Controllers
             foreach (var modulo in torneio.Categorias.Where(c => c.DuplasNoDtnPorGrupo > 0 && c.PapelDaChave == null).ToList())
                 await ChaveDtn.GarantirCategoriaAsync(_context, modulo);
 
+            // ── O MATA-MATA NÃO CABE? O JOGO DE GRUPO SOBE (02/12/2026, Services/SubidaDosGrupos) ──
+            await SubirGruposSeFaltarHorarioAsync(torneio, sedesDoTorneio);
+
             // ── E DEPOIS, PELA GRADE DE VERDADE ────────────────────────────────────────────
             // A conta de vagas não enxerga que a final espera a semifinal, nem a dupla presa a um
             // turno. Se a grade sorteada (jogos + prévia do mata-mata) deixou jogo sem hora, a mesma
@@ -404,19 +190,107 @@ namespace Padelizou.Controllers
             return ParaAsChaves(torneio.Id);
         }
 
+        // 🗣️ *"nao pode ficar jogo sem horario"*: se a grade (jogos + prévia) deixou jogo sem hora, o
+        // jogo de grupo do último dia sobe pra uma vaga livre de um dia antes — dentro do impedimento,
+        // se não houver outra. Grava se melhorou; senão, desfaz.
+        private async Task SubirGruposSeFaltarHorarioAsync(Torneio torneio, SedesDoTorneio sedes)
+        {
+            if (!PrecisaDeHorario(torneio)) return;
+            var partidas = await _context.Partidas.Where(p => p.TorneioId == torneio.Id).ToListAsync();
+
+            var subidos = await SubidaDosGrupos.SubirAsync(torneio, partidas,
+                OcupantesPorDupla(torneio), await QuadrasDoTorneioAsync(torneio.Id),
+                JanelasDeImpedimento.PorDupla(torneio), sedes, () => ForaDaGradeAsync(torneio, partidas));
+            if (subidos > 0) await _context.SaveChangesAsync();
+
+            // ── PLANO B: A GRADE INTEIRA DE NOVO, COM O IMPEDIMENTO COMO "SE DER" ─────────────
+            // 🗣️ Felipe, 02/12/2026: *"se o problema era apenas impedimento, coloca dentro do
+            // impedimento e depois tentamos arrumar na mao o que nao deu. nao pode ficar a quadra
+            // sem jogo algum horario"*. A subida move um jogo por vez pra uma vaga livre; um grupo de
+            // 3 (três jogos em sequência) às vezes só cabe se os OUTROS grupos andarem também. Então
+            // refaz a grade sem o impedimento — primeiro só de quem ficou com jogo de grupo no último
+            // dia, depois de todo mundo — e fica com a que deixa menos jogo fora. O reparo do
+            // recálculo ainda tenta tirar cada jogo do impedimento por troca, e o que sobrar dentro
+            // dele o Conferir grade avisa. Empate fica com a grade que respeita o impedimento.
+            // (SubidaDosGruposTests)
+            //
+            // ⚠️ E A ORDEM VALE MAIS QUE O IMPEDIMENTO (03/12/2026). 🗣️ Felipe, depois do Refazer
+            // grade do 32: *"por que tem semis antes de jogo de chave?"* — pra caber, a prévia
+            // desligava a ordem entre categorias e o plano B só contava jogo fora do horário. Agora
+            // a nota é (fora do horário, fora de ordem): primeiro caber, depois nenhuma eliminatória
+            // antes do último jogo de grupo e nenhuma final antes de semifinal; só então o
+            // impedimento. (Torneio32ReplicaTests)
+            var nota = await NotaDaGradeAsync(torneio, partidas);
+            if (nota == (0, 0)) return;
+
+            var agendadas = partidas.Where(p => p.Status == "Agendada").ToList();
+            Dictionary<Partida, (DateTime?, string?, int?, int?)> Foto() => agendadas.ToDictionary(p => p,
+                p => (p.HorarioPrevisto, p.NomeQuadra, p.ClubeId, p.OrdemNoHorario));
+            var melhor = Foto();
+
+            var todas = JanelasDeImpedimento.PorDupla(torneio);
+            var diaFinal = agendadas.Where(p => FasesTorneio.EhFaseDeGrupos(p.Fase) && p.HorarioPrevisto != null)
+                .Select(p => p.HorarioPrevisto!.Value.Date).DefaultIfEmpty().Max();
+            var noDiaFinal = agendadas
+                .Where(p => FasesTorneio.EhFaseDeGrupos(p.Fase) && p.HorarioPrevisto?.Date == diaFinal)
+                .SelectMany(p => new[] { p.Dupla1Id, p.Dupla2Id }).ToHashSet();
+            var tentativas = new[]
+            {
+                todas.Where(kv => !noDiaFinal.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value),
+                new Dictionary<int, (DateTime Inicio, DateTime Fim)[]>(),
+            };
+            foreach (var impedimentos in tentativas)
+            {
+                await RecalcularAGradeAsync(torneio, partidas, impedimentos);
+                var agora = await NotaDaGradeAsync(torneio, partidas);
+                if (agora.CompareTo(nota) < 0) { nota = agora; melhor = Foto(); }
+                if (nota == (0, 0)) break;
+            }
+            foreach (var (p, (h, q, c, o)) in melhor)
+                (p.HorarioPrevisto, p.NomeQuadra, p.ClubeId, p.OrdemNoHorario) = (h, q, c, o);
+            await _context.SaveChangesAsync();
+        }
+
+        // (jogos fora do horário permitido, jogos fora de ordem) — menor é melhor, nessa ordem.
+        // Fora de ordem: eliminatória (real ou prevista) no horário do último jogo de grupo ou
+        // antes; final no horário da última semifinal ou antes.
+        private async Task<(int Fora, int ForaDeOrdem)> NotaDaGradeAsync(Torneio torneio, List<Partida> partidas)
+        {
+            var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
+            var limite = HorarioDoDia.Do(torneio).UltimoInicio;
+            bool Fora(DateTime? h) => h == null || (limite is DateTime l && h > l);
+            var grade = partidas.Where(p => p.Status == "Agendada").Select(p => (p.Fase, Hora: p.HorarioPrevisto))
+                .Concat(projecao.Jogos.Select(j => (j.Fase, Hora: j.Horario))).ToList();
+            var ultimoGrupo = grade.Where(x => FasesTorneio.EhFaseDeGrupos(x.Fase)).Max(x => x.Hora);
+            var ultimaSemi = grade.Where(x => x.Fase == "Semifinal").Max(x => x.Hora);
+            int foraDeOrdem = grade.Count(x => !FasesTorneio.EhFaseDeGrupos(x.Fase) && x.Hora <= ultimoGrupo)
+                + grade.Count(x => x.Fase == "Final" && x.Hora <= ultimaSemi);
+            return (grade.Count(x => Fora(x.Hora)), foraDeOrdem);
+        }
+
         // A pergunta "cabe?" só faz sentido com prazo (`DataFim`) e com horário de verdade: no "por
         // ordem de liberação" ninguém promete hora, e sem prazo a grade só empurra pra frente.
         private static bool PrecisaDeHorario(Torneio torneio) =>
             torneio.Formato == FormatoDoTorneio.Padrao && torneio.DataFim != null && !torneio.SemHorarioPrevisto;
 
-        // Jogos reais agendados sem hora + jogos previstos do mata-mata sem hora — a mesma conta que o
-        // Planejamento mostra como "Não cabe".
+        // Jogos reais agendados + previstos do mata-mata que ficaram SEM HORA ou DEPOIS do último
+        // horário permitido do torneio — a mesma conta que o Planejamento mostra como "Não cabe".
+        // 🗣️ Felipe, 02/12/2026: *"se nao couber, coloca um horario depois do permitido do ultimo
+        // jogo e avisa na tela"* — o jogo que estoura ganha hora, mas conta como fora da grade.
         private async Task<int> JogosSemHorarioNaGradeAsync(int torneioId)
         {
+            var torneio = await _context.Torneios.AsNoTracking().FirstAsync(t => t.Id == torneioId);
             var partidas = await _context.Partidas.Where(p => p.TorneioId == torneioId).ToListAsync();
-            var projecao = await Robo.ProjetarProximasFasesAsync(torneioId, partidas);
-            return partidas.Count(p => p.Status == "Agendada" && p.HorarioPrevisto == null)
-                + projecao.Jogos.Count(j => j.Horario == null);
+            return await ForaDaGradeAsync(torneio, partidas);
+        }
+
+        private async Task<int> ForaDaGradeAsync(Torneio torneio, List<Partida> partidas)
+        {
+            var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
+            var limite = HorarioDoDia.Do(torneio).UltimoInicio;
+            bool Fora(DateTime? h) => h == null || (limite is DateTime l && h > l);
+            return partidas.Count(p => p.Status == "Agendada" && Fora(p.HorarioPrevisto))
+                + projecao.Jogos.Count(j => Fora(j.Horario));
         }
 
         // ── CANCELAR QUEM FICOU SEM PARCEIRO, NA HORA DE SORTEAR ────────────────────────────
@@ -556,7 +430,7 @@ namespace Padelizou.Controllers
                 await AvisarAsync(candidatosDoMural, "A inscrição saiu do torneio",
                     $"A inscrição de {nome} em {torneio.Nome} foi cancelada, então o seu pedido pra "
                     + "fechar dupla não tem mais resposta. Tem outras inscrições procurando parceiro "
-                    + "por lá — toque pra ver.", torneio.Id);
+                    + "por lá — toque pra ver.", torneio.Id, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             TempData["Sucesso"] = $"Inscrição de {nome} cancelada."
@@ -686,6 +560,16 @@ namespace Padelizou.Controllers
                                 : Array.Empty<EliminatoriasNoMesmoHorario.Jogo>())
                             .ToList());
                 }));
+
+            // 🗣️ Felipe, 02/12/2026: *"se nao couber, coloca um horario depois do permitido do ultimo
+            // jogo e avisa na tela"* — o mata-mata previsto que estourou o último horário do torneio.
+            ViewBag.ForaDoHorarioPermitido = HorarioDoDia.Do(torneio).UltimoInicio is DateTime limite
+                ? projetados.Where(j => j.Horario > limite)
+                    .OrderBy(j => j.Horario)
+                    .Select(j => $"{j.Categoria} — {j.FaseNumerada}: {j.Horario:dd/MM 'às' HH:mm} "
+                        + $"(o último horário permitido é {limite:dd/MM 'às' HH:mm})")
+                    .ToList()
+                : new List<string>();
 
             return View(AuditoriaDaGrade.Conferir(torneio, jogos, duplas, sedesDaConferencia));
         }
@@ -867,6 +751,7 @@ namespace Padelizou.Controllers
             {
                 if (categoria.CruzamentoDoMataMata != null) continue;
                 if (categoria.GruposTorneio.Count == 0) continue;
+                if (categoria.TodosContraTodos) continue;   // não tem mata-mata pra congelar
 
                 var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
                 var desenho = CruzamentoDoMataMata.Padrao(
@@ -1478,6 +1363,7 @@ namespace Padelizou.Controllers
             // Depois do SaveChanges de propósito: a promessa sai da grade JÁ remarcada, não da
             // que estava no ar um instante atrás.
             await _context.SaveChangesAsync();
+            await SubirGruposSeFaltarHorarioAsync(torneio, await SedesAsync(torneio.Id));
             await GravarAGradePrevistaAsync(torneio);
             await _context.SaveChangesAsync();
 
@@ -1529,7 +1415,10 @@ namespace Padelizou.Controllers
         // Devolve (o que foi remarcado, o que ficou intocado), que é o material das duas
         // mensagens de sucesso.
         private async Task<(List<Partida> Remarcados, List<Partida> Intocados)> RecalcularAGradeAsync(
-            Torneio torneio, List<Partida> todos)
+            Torneio torneio, List<Partida> todos,
+            // Nulo = o impedimento de verdade. O plano B do "não cabe" (SubirGruposSeFaltarHorarioAsync)
+            // passa um recorte dele.
+            Dictionary<int, (DateTime Inicio, DateTime Fim)[]>? impedimentos = null)
         {
             // ⚠️ POR ID, e isto é a grade inteira (10/09/2026). O sorteio grava os jogos NA ORDEM DA
             // FILA (OrdemDaFila → AddRange → Ids crescentes); quem lê `Partidas.Where(...)` sem
@@ -1578,7 +1467,7 @@ namespace Padelizou.Controllers
                 OcupantesPorDupla(torneio), await QuadrasEmUsoAsync(torneio.Id),
                 AberturaDoRecalculo(torneio, intocados), intocados,
                 await QuadrasPreferidasAsync(torneio.Id),
-                JanelasDeImpedimento.PorDupla(torneio),
+                impedimentos ?? JanelasDeImpedimento.PorDupla(torneio),
                 ConcentracaoDeJogos.De(torneio),
                 EliminatoriaNoSabado.PorCategoria(torneio),
                 await SedesAsync(torneio.Id));
@@ -1689,7 +1578,13 @@ namespace Padelizou.Controllers
                 jogos.FirstOrDefault(p => p.Id == refA.PartidaId),
                 jogos.FirstOrDefault(p => p.Id == refB.PartidaId));
 
-            return Json(new { grau = impacto.Grau.ToString().ToLowerInvariant(), texto = impacto.Texto });
+            return Json(new
+            {
+                grau = impacto.Grau.ToString().ToLowerInvariant(),
+                texto = impacto.Texto,
+                piorou = impacto.Piorou,
+                melhorou = impacto.Melhorou,
+            });
         }
 
         // AJUSTAR HORÁRIOS — o irmão manso do "Recalcular horários" (10/09/2026).
@@ -2587,15 +2482,19 @@ namespace Padelizou.Controllers
                 // fechada que o sorteio deixa de fora. Num cenário com uma sozinha e uma na espera
                 // os dois erros se cancelavam — foi assim que a suíte ficou verde.
                 int daCategoria = categoria.Duplas.Count(d => !ForaDoSorteio.FicaDeFora(d));
-                var (g, jogos) = categoria.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, daCategoria)
-                    ? (pedidos, CategoriaDeTimes.JogosDeGrupo(daCategoria, pedidos))   // o mesmo do sorteio
-                    : PrevisaoDoTorneio.FaseDeGrupos(daCategoria);
+                // Todos contra todos: um grupo de N, N×(N−1)/2 jogos e nenhum mata-mata.
+                var (g, jogos) = categoria.TodosContraTodos
+                    ? (1, daCategoria * (daCategoria - 1) / 2)
+                    : categoria.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, daCategoria)
+                        ? (pedidos, CategoriaDeTimes.JogosDeGrupo(daCategoria, pedidos))   // o mesmo do sorteio
+                        : PrevisaoDoTorneio.FaseDeGrupos(daCategoria);
+                int mataMataDaCategoria = categoria.TodosContraTodos ? 0 : PrevisaoDoTorneio.MataMata(g);
 
                 duplas += daCategoria;
                 grupos += g;
                 jogosDeGrupo += jogos;
-                jogosDeMataMata += PrevisaoDoTorneio.MataMata(g);
-                vagasDeMataMata += PrevisaoDoTorneio.VagasDoMataMata(torneio, PrevisaoDoTorneio.MataMata(g));
+                jogosDeMataMata += mataMataDaCategoria;
+                vagasDeMataMata += PrevisaoDoTorneio.VagasDoMataMata(torneio, mataMataDaCategoria);
             }
 
             int total = jogosDeGrupo + jogosDeMataMata;

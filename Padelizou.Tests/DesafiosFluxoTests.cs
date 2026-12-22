@@ -80,13 +80,16 @@ public class DesafiosFluxoTests
     }
 
     [Fact]
-    public async Task Em_construcao_o_admin_entra()
+    public async Task Desligado_nem_o_admin_entra()
     {
+        // Pedido do Felipe em 09/12/2026: "ocultar a parte de desafios do sistema", e ninguém
+        // vê — admin incluído. Até ali, desligado era "em construção": só admin entrava.
         var c = Montar(admin: true);
         using var _ = c.Ctx;
         var controller = TestInfra.NovoDesafiosController(c.Ctx, c.Jogadores[0], habilitado: false);
 
-        Assert.IsType<ViewResult>(await controller.Index(null, null));
+        Assert.IsType<NotFoundResult>(await controller.Index(null, null));
+        Assert.IsType<NotFoundResult>(await controller.Meus());
     }
 
     [Fact]

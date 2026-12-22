@@ -358,7 +358,7 @@ public static class TestInfra
     }
 
     // DesafiosController pronto pra uso. `habilitado` é o interruptor de DesafiosSettings: em
-    // produção ele nasce FALSE (módulo em construção, só admin entra), e por isso o padrão
+    // produção ele nasce FALSE (módulo desligado: ninguém entra, admin incluído), e por isso o padrão
     // aqui é true — a maioria dos testes quer exercitar a regra, não a porta. Quem testa a
     // porta passa false de propósito.
     // DuplasController pronto pra uso — inscrição, troca de parceiro, convite.
@@ -469,8 +469,10 @@ public static class TestInfra
     // A porta dos Desafios pros testes. `habilitado: false` é o PADRÃO porque é o estado de
     // produção hoje — quem testa o módulo passa true de propósito, e quem só precisa da porta
     // como dependência (o perfil do jogador) recebe o mundo real: módulo em construção.
+    // O `ctx` fica na assinatura só pra não mexer nos chamadores: desde 09/12/2026 a porta não
+    // consulta mais o banco (desligado = ninguém, admin incluído).
     public static PortaDosDesafios PortaDosDesafiosDe(DbPadelContext ctx, bool habilitado = false) =>
-        new(ctx, Microsoft.Extensions.Options.Options.Create(new DesafiosSettings { Habilitado = habilitado }));
+        new(Microsoft.Extensions.Options.Options.Create(new DesafiosSettings { Habilitado = habilitado }));
 
     // A pasta com a Poppins de verdade. Card sem fonte responde 404 ANTES de qualquer regra
     // (ver CartoesController), então um teste de porta com fonte dublada testaria o 404 errado.

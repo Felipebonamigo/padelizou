@@ -26,7 +26,9 @@ public interface IPadelimetroService
 
     // Quantas posições cada um ganhou/perdeu desde `corte` — o instante antes do último
     // torneio. Preenche PadelimetroLinhaVM.Movimento. Ver Services/MovimentoNoRanking.
-    Task AplicarMovimentoAsync(List<PadelimetroLinhaVM> linhas, DateTime corte);
+    // `minimoDeJogosAntes`: a lista só tinha, ANTES do torneio, quem já tinha esse tanto de jogos
+    // (a tabela oficial, 10+). Quem cruzou a linha neste torneio entra como NOVO.
+    Task AplicarMovimentoAsync(List<PadelimetroLinhaVM> linhas, DateTime corte, int? minimoDeJogosAntes = null);
 }
 
 // Quem decide QUAIS partidas movem o Padelímetro e escreve o resultado no banco.
@@ -426,7 +428,7 @@ public class PadelimetroService : IPadelimetroService
     // de antes é o de hoje MENOS tudo que entrou depois do corte, o que é exato e custa uma
     // consulta. Refazer o Elo do zero até a data daria o mesmo número por um caminho caro e
     // com uma segunda implementação da mesma matemática pra divergir.
-    public async Task AplicarMovimentoAsync(List<PadelimetroLinhaVM> linhas, DateTime corte)
+    public async Task AplicarMovimentoAsync(List<PadelimetroLinhaVM> linhas, DateTime corte, int? minimoDeJogosAntes = null)
     {
         if (linhas.Count == 0) return;
 
@@ -469,6 +471,7 @@ public class PadelimetroService : IPadelimetroService
                 Pdz = l.Pdz - deltaDepois.GetValueOrDefault(l.Jogador.Id),
                 Jogos = l.Jogos - quantosDepois.GetValueOrDefault(l.Jogador.Id),
             })
+            .Where(x => minimoDeJogosAntes == null || x.Jogos >= minimoDeJogosAntes)
             .OrderByDescending(x => x.Pdz)
             .ThenByDescending(x => x.Jogos)
             .ThenBy(x => x.Nome)

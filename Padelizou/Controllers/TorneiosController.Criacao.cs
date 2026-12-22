@@ -1174,11 +1174,9 @@ namespace Padelizou.Controllers
 
             var torneio = await _context.Torneios.FindAsync(torneioId);
             if (torneio == null) return NotFound();
-            if (!torneio.ForaDoRanking)
-            {
-                TempData["Erro"] = "Categoria com nome próprio só em torneio fora do ranking (como o Treta).";
-                return Voltar();
-            }
+            // ⚠️ Em torneio que CONTA, a categoria nasce fora do ranking (🗣️ Felipe, 01/12/2026: *"pode
+            // liberar, já nascendo fora do ranking"*): o ranking agrupa pelo nome, e um nome livre
+            // criaria uma categoria de ranking que o catálogo não tem. Até ali, era recusada.
 
             nome = (nome ?? "").Trim();
             // 50 = a coluna Categoria.Nome.
@@ -1204,6 +1202,7 @@ namespace Padelizou.Controllers
                 Codigo = new string(nome.Where(char.IsLetterOrDigit).Take(40).ToArray()).ToUpperInvariant() is { Length: > 0 } cod
                     ? cod : "CAT",
                 LimiteDuplas = limiteDuplas is > 0 ? limiteDuplas : null,
+                ForaDoRanking = !torneio.ForaDoRanking,
                 // Nasce já com DTN quando o torneio é Treta, como as do catálogo na criação.
                 DuplasNoDtnPorGrupo = await _context.Categorias.AnyAsync(c =>
                     c.TorneioId == torneioId && c.PapelDaChave == null && c.DuplasNoDtnPorGrupo > 0) ? 1 : 0,

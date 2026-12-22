@@ -3130,14 +3130,6 @@ a.pdz-grupo-jogo[href]:focus-visible {
    e no 3G do clube isso acontece. */
 .pdz-live-passo:disabled { opacity: .45; }
 
-.pdz-live-salvar-barra {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: .25rem;
-    margin-bottom: .9rem;
-}
-
 /* "Vencedor Primeira Rodada 1" como LINK pro jogo citado. Sublinhado pontilhado em vez de
    cor de link: numa lista de 80 linhas, dezenas de links azuis virariam ruído — o pontilhado
    diz "dá pra clicar" sem gritar. */
@@ -4372,3 +4364,11 @@ a.pdz-grupo-jogo[href]:focus-visible {
 .pdz-sua-inscricao .badge { font-weight: 600; white-space: nowrap; }
 .pdz-sua-inscricao-seta { transition: transform .15s; }
 .pdz-sua-inscricao[open] .pdz-sua-inscricao-seta { transform: rotate(180deg); }
+
+/* AS ETAPAS DO PLANEJAMENTO RECOLHEM (02/12/2026, 🗣️ Felipe: "permita minimizar as etapas").
+   Cada etapa é um <details open>; o cabeçalho do cartão é o <summary>. */
+.pdz-etapa > summary { list-style: none; cursor: pointer; }
+.pdz-etapa > summary::-webkit-details-marker { display: none; }
+.pdz-etapa:not([open]) > summary { border-bottom: 0; }
+.pdz-etapa-seta { transition: transform .15s; }
+.pdz-etapa:not([open]) .pdz-etapa-seta { transform: rotate(-90deg); }

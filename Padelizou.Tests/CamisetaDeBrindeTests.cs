@@ -316,4 +316,91 @@ public class CamisetaDeBrindeTests
         Assert.Contains(nameof(Torneio.TamanhosDeCamiseta), DuplicacaoDeTorneio.Copiadas);
         Assert.DoesNotContain(nameof(Torneio.CamisetaEscolhaAte), DuplicacaoDeTorneio.Copiadas);
     }
+
+    // ── O organizador muda pelo selo (02/12/2026) ─────────────────────────────────────────
+    // 🗣️ Felipe: "permita o organizador alterar o tamanho da camisa dos inscritos, clicando e
+    // selecionando".
+
+    [Fact]
+    public async Task Organizador_muda_o_tamanho_de_um_inscrito()
+    {
+        var c = Montar();
+
+        var r = await TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id)
+            .DefinirCamisetaDoInscrito(c.Torneio.Id, c.Atleta.Id, "G");
+
+        Assert.IsType<RedirectToActionResult>(r);
+        Assert.Equal("G", (await CamisetaDe(c, c.Atleta.Id))?.Tamanho);
+    }
+
+    [Fact]
+    public async Task Organizador_muda_mesmo_depois_do_prazo_e_nao_mexe_no_perfil_preenchido()
+    {
+        // O prazo é do atleta; o organizador acerta a lista até a encomenda. E escolher POR
+        // alguém não sobrescreve o perfil dele (régua de GuardarNoPerfil).
+        var c = Montar();
+        c.Torneio.CamisetaEscolhaAte = DateTime.Now.AddDays(-1);
+        c.Atleta.TamanhoCamiseta = "P";
+        c.Ctx.SaveChanges();
+
+        await TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id)
+            .DefinirCamisetaDoInscrito(c.Torneio.Id, c.Atleta.Id, "M");
+
+        Assert.Equal("M", (await CamisetaDe(c, c.Atleta.Id))?.Tamanho);
+        Assert.Equal("P", (await c.Ctx.Jogadores.SingleAsync(j => j.Id == c.Atleta.Id)).TamanhoCamiseta);
+    }
+
+    [Fact]
+    public async Task Organizador_tira_a_camiseta_de_um_inscrito()
+    {
+        var c = Montar();
+        await TestInfra.NovoTorneiosController(c.Ctx, c.Atleta.Id).EscolherCamiseta(c.Torneio.Id, "P");
+
+        await TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id)
+            .DefinirCamisetaDoInscrito(c.Torneio.Id, c.Atleta.Id, "");
+
+        Assert.Null(await CamisetaDe(c, c.Atleta.Id));
+    }
+
+    [Fact]
+    public async Task Quem_nao_organiza_nao_muda_a_camiseta_do_outro()
+    {
+        var c = Montar();
+
+        var r = await TestInfra.NovoTorneiosController(c.Ctx, c.Parceiro.Id)
+            .DefinirCamisetaDoInscrito(c.Torneio.Id, c.Atleta.Id, "G");
+
+        Assert.IsType<ForbidResult>(r);
+        Assert.Null(await CamisetaDe(c, c.Atleta.Id));
+    }
+
+    [Fact]
+    public async Task Organizador_nao_poe_camiseta_em_quem_nao_esta_inscrito_nem_tamanho_fora_da_lista()
+    {
+        var c = Montar();
+        var curioso = TestInfra.NovoJogador(71);
+        c.Ctx.Jogadores.Add(curioso);
+        c.Ctx.SaveChanges();
+        var ctrl = TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id);
+
+        await ctrl.DefinirCamisetaDoInscrito(c.Torneio.Id, curioso.Id, "M");
+        await TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id)
+            .DefinirCamisetaDoInscrito(c.Torneio.Id, c.Atleta.Id, "GG");
+
+        Assert.Null(await CamisetaDe(c, curioso.Id));
+        Assert.Null(await CamisetaDe(c, c.Atleta.Id));
+    }
+
+    [Fact]
+    public void O_selo_vira_seletor_so_pra_quem_organiza()
+    {
+        DirectoryInfo? dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, ".github", "workflows"))) dir = dir.Parent;
+        var raiz = dir ?? throw new DirectoryNotFoundException();
+        var selo = TestInfra.SemComentarios(File.ReadAllText(Path.Combine(raiz.FullName, "Padelizou", "Views", "Torneios", "_CamisetaAoLadoDoNome.cshtml")));
+        Assert.Contains("asp-action=\"DefinirCamisetaDoInscrito\"", selo);
+        Assert.Contains("ViewData[\"PodeMudarCamiseta\"] is true", selo);
+        var tela = TestInfra.SemComentarios(File.ReadAllText(Path.Combine(raiz.FullName, "Padelizou", "Views", "Torneios", "Details.cshtml")));
+        Assert.Contains("[\"PodeMudarCamiseta\"] = ViewBag.PodeGerenciar == true", tela);
+    }
 }

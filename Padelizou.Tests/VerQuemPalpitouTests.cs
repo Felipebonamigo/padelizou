@@ -420,6 +420,9 @@ public class VerQuemPalpitouTests
         var servico = new PalpiteService(ctx);
         var torcedor = await NovoTorcedorAsync(ctx, "Quem Votou", "55540000009");
         await servico.RegistrarVotoAsync(partida.Id, torcedor.Id, duplas[0].Id, 6, 4);
+        // Começado: antes disso os nomes são só do admin (05/12/2026).
+        partida.Status = "AoVivo";
+        await ctx.SaveChangesAsync();
 
         var controller = TestInfra.NovoPartidasController(ctx, usuarioLogadoId: null, palpites: servico);
 

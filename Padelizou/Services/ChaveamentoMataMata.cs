@@ -173,8 +173,9 @@ public static class ChaveamentoMataMata
     // desembocam na MESMA semifinal.
     //
     // 🕳️ E O BYE TAMBÉM TEM LADO (ensaio do Er, 10/09/2026). A rodada seguinte é montada
-    // sobre a lista [vencedores na ordem dos jogos, byes do melhor pro pior]
-    // (AvancoDaChave.QuemAvancaAsync), cruzada primeiro × último (ParearVencedores) — e
+    // sobre a lista [vencedores na ordem dos jogos, byes do melhor pro pior] — ou com os byes
+    // na frente, quando são mais que os jogos (RodadaDepoisDaFolga) —, cruzada primeiro ×
+    // último (ParearVencedores) — e
     // esse cruzamento, repetido até a final, é a GEOMETRIA da chave: cada vaga dessa lista
     // cai numa metade fixa. Num quadro de 8 com 2 jogos e 2 byes, a semifinal 1 é
     // "vencedor do jogo 1 × pior bye" e a 2 é "vencedor do jogo 2 × melhor bye". Até aqui a
@@ -187,11 +188,11 @@ public static class ChaveamentoMataMata
         int vagas = jogos + byes.Count;   // a lista da rodada seguinte, na ordem de AvancoDaChave
 
         var ladoDoJogo = new int[jogos];
-        for (int k = 0; k < jogos; k++) ladoDoJogo[k] = LadoDaVaga(vagas, k);
+        for (int k = 0; k < jogos; k++) ladoDoJogo[k] = LadoDaVaga(vagas, PosicaoDoVencedor(jogos, byes.Count, k));
 
         var gruposDosByes = new[] { new HashSet<string>(), new HashSet<string>() };
         for (int b = 0; b < byes.Count; b++)
-            gruposDosByes[LadoDaVaga(vagas, jogos + b)].Add(byes[b].Grupo);
+            gruposDosByes[LadoDaVaga(vagas, PosicaoDaFolga(jogos, byes.Count, b))].Add(byes[b].Grupo);
 
         // A semeadura de sempre: os melhores abrem os jogos, na ordem, cada um contra o pior
         // que cabe no lado dele. Quando ela cumpre a promessa, é ela que vale — a chave cheia
@@ -433,6 +434,42 @@ public static class ChaveamentoMataMata
 
         return new PrimeiraRodadaDaChave(NomeFase(quadro), confrontos, passamDireto);
     }
+
+    // ---- A RODADA DEPOIS DA FOLGA: em que ordem entram vencedores e folgas ----
+    //
+    // A rodada seguinte à primeira é a lista [vencedores, folgas] cruzada primeiro × último
+    // (ParearVencedores). Com tantas folgas quanto vencedores (ou menos), vencedor na frente
+    // casa cada vencedor com uma folga — é a ordem de sempre, e continua sendo ela.
+    //
+    // 🕳️ COM MAIS FOLGA DO QUE VENCEDOR ela entrega as PIORES folgas aos vencedores e cruza as
+    // melhores entre si. 🗣️ Felipe, 02/12/2026, no print de 5 grupos (2 Oitavas, 6 folgas):
+    // *"por que nesse chaveamento os primeiros se enfrentam ao inves de enfrentar um segundo"* —
+    // saíam 1ºA × 1ºD e 1ºB × 1ºC, com o 2ºA e o 1ºE pegando quem veio das Oitavas. Com a
+    // FOLGA NA FRENTE, as melhores folgas pegam os vencedores e só as que sobram se cruzam,
+    // melhor × pior: 1ºA × vencedor, 1ºB × vencedor, 1ºC × 2ºA, 1ºD × 1ºE.
+    //
+    // ⚠️ Só nesse caso, de propósito: com folgas = vencedores a folga na frente daria os MESMOS
+    // confrontos com a numeração invertida (a Semifinal 1 virando 2), e o quadro dos torneios
+    // já jogados passaria a ligar os jogos errados. Ordem fixa por colocação — nada aqui olha
+    // campanha (*"é muito importante que o chaveamento não mude depois de gerado"*).
+    //
+    // TODO lugar que monta essa rodada passa por aqui: o robô (AvancoDaChave), a prévia
+    // (ChaveProjetada, ProximasFasesDaChave), o quadro (QuadroDoMataMata) e quem calcula a
+    // metade de cada vaga (Semear, CruzamentoDoMataMata.Avisos). Um que divergisse prometeria
+    // um confronto que o robô não faz.
+    public static bool FolgaNaFrente(int vencedores, int folgas) => folgas > vencedores;
+
+    public static List<T> RodadaDepoisDaFolga<T>(IReadOnlyList<T> vencedores, IReadOnlyList<T> folgas) =>
+        FolgaNaFrente(vencedores.Count, folgas.Count)
+            ? folgas.Concat(vencedores).ToList()
+            : vencedores.Concat(folgas).ToList();
+
+    // Onde o vencedor do jogo `jogo` (base 0) e a folga `folga` (base 0) ficam nessa lista.
+    public static int PosicaoDoVencedor(int jogos, int folgas, int jogo) =>
+        FolgaNaFrente(jogos, folgas) ? folgas + jogo : jogo;
+
+    public static int PosicaoDaFolga(int jogos, int folgas, int folga) =>
+        FolgaNaFrente(jogos, folgas) ? folga : jogos + folga;
 
     // Pareia os vencedores de uma fase concluída para a próxima (1º x último da lista).
     //

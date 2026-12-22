@@ -760,8 +760,24 @@ namespace Padelizou.Migrations
                     b.Property<bool>("EliminatoriaNoSabadoANoite")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("ForaDoRanking")
+                        .HasColumnType("boolean");
+
+                    b.Property<int?>("GamesFinalProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("GamesGruposProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("GamesMataMataProprio")
+                        .HasColumnType("integer");
+
                     b.Property<int>("GruposAmericano")
                         .HasColumnType("integer");
+
+                    b.Property<string>("HorariosPreferidos")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<int?>("LimiteDuplas")
                         .HasColumnType("integer");
@@ -785,6 +801,15 @@ namespace Padelizou.Migrations
                     b.Property<bool>("PodeJogarNaSedeExtra")
                         .HasColumnType("boolean");
 
+                    b.Property<int?>("PontosTieBreakFinalProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PontosTieBreakGruposProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PontosTieBreakMataMataProprio")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("QuantidadeGrupos")
                         .HasColumnType("integer");
 
@@ -793,6 +818,18 @@ namespace Padelizou.Migrations
 
                     b.Property<int?>("RankingRsCategoriaId")
                         .HasColumnType("integer");
+
+                    b.Property<int?>("SetsFinalProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SetsGruposProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SetsMataMataProprio")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("TodosContraTodos")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("TorneioId")
                         .HasColumnType("integer");

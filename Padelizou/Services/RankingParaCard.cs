@@ -95,7 +95,8 @@ public static class RankingParaCard
 
         AbaDoRanking.Padelimetro => (
             "PADELÍMETRO",
-            DeJogadores(hub.Padelimetro, l => l.Jogador, l => $"{l.Pdz} PDZ")),
+            // A tabela OFICIAL masculina — a que tem posição (09/12/2026, ListasDoPadelimetro).
+            DeJogadores(hub.PadelimetroListas.Masculino, l => l.Jogador, l => $"{l.Pdz} PDZ")),
 
         AbaDoRanking.AmericanoIndividual => (
             "AMERICANO",

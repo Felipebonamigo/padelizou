@@ -202,6 +202,10 @@ public class PrevisaoGradeVM
     public int Dias { get; set; }
     public bool EstouraOPrazo { get; set; }
 
+    // Jogos que o encaixe de verdade (a Prévia por fase) não conseguiu pôr em horário nenhum.
+    // Sem isto, "o último jogo termina às X" esconderia que as finais nem cabem.
+    public int JogosQueNaoCabem { get; set; }
+
     // Torneio por ordem de liberação: a contagem de jogos continua valendo (é o tamanho do
     // dia), mas relógio nenhum vale — não há horário a prever nem prazo a estourar.
     public bool SemHorarioPrevisto { get; set; }
@@ -263,6 +267,18 @@ public class PlanejamentoDeQuadrasVM
     // do torneio — `Torneio.QuantidadeQuadras` é reescrita a cada salvamento pra nunca mais
     // divergir da lista (o jogo sem quadra de 05/08/2026 nasceu dessa divergência).
     public List<Quadra> Quadras { get; set; } = new();
+
+    // Quantos jogos cada quadra rende NO EXPEDIENTE, dia a dia (PlanejamentoDeQuadras.VagasDaQuadraPorDia),
+    // por Id. O total é a soma.
+    public Dictionary<int, List<int>> RendePorDiaDaQuadra { get; set; } = new();
+    public int RendeDaNovaQuadra { get; set; }
+    // A terceira saída do "Faltam" (PlanejamentoDeQuadras.EstenderUltimoDia). Nula = não serve.
+    public (int Quadras, TimeSpan Ate)? EstenderUltimoDia { get; set; }
+    // A query da simulação (com "?"), que salvar/remover quadra levam de volta.
+    public string QueryDaSimulacao { get; set; } = "";
+    // A duração da semifinal e da final na simulação (0 = igual aos grupos, como no torneio).
+    public int TempoSemifinal { get; set; }
+    public int TempoFinal { get; set; }
 
     // O catálogo pro seletor de local, e o nome do clube do torneio (a opção "aqui mesmo").
     public List<Clube> Clubes { get; set; } = new();

@@ -1138,7 +1138,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                 await _push.EnviarParaJogadorAsync(id, "Inscrição cancelada",
                     $"O pagamento de {torneio?.Nome ?? "um torneio"} foi estornado e a inscrição foi desfeita. "
                     + "Se foi engano, dá pra se inscrever de novo enquanto as inscrições estiverem abertas.",
-                    torneio != null ? $"/Torneios/Details/{torneio.Id}" : null);
+                    torneio != null ? $"/Torneios/Details/{torneio.Id}" : null, alcance: AlcanceDoAviso.AppSemEmail);
             }
             catch (Exception ex)
             {
@@ -1196,7 +1196,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                     // ⚠️ Fora do WhatsApp desde 21/08/2026 (ver Services/EncerramentoDaPartida).
                     // O gêmeo deste aviso mora em TorneiosController.Inscricoes, no caminho da
                     // desistência sem pagamento — os dois têm que dizer a mesma coisa.
-                    torneio != null ? $"/Torneios/Details/{torneio.Id}" : null, AlcanceDoAviso.SoApp);
+                    torneio != null ? $"/Torneios/Details/{torneio.Id}" : null, AlcanceDoAviso.AppSemEmail);
             }
             catch (Exception ex)
             {
@@ -1662,7 +1662,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                     // recusa, não o da página mais longa do site.
                     inscritoPorOutro && pagamento.ReferenciaId is int duplaId
                         ? $"/Torneios/RecusarInscricao?duplaId={duplaId}"
-                        : $"/Torneios/Details/{torneio.Id}");
+                        : $"/Torneios/Details/{torneio.Id}", alcance: AlcanceDoAviso.AppSemEmail);
             }
             catch (Exception ex)
             {

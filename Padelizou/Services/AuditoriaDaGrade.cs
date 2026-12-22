@@ -109,7 +109,7 @@ public static class AuditoriaDaGrade
                 {
                     achados.Add(new Achado(Impedimento,
                         $"{Nome(duplaId)} joga {quando:dd/MM 'às' HH:mm}, dentro do impedimento "
-                        + $"\"{AlteracaoDeImpedimento.Rotulo(AlteracaoDeImpedimento.TurnoAtual(dupla))}\".",
+                        + $"\"{NaoPode(dupla)}\".",
                         quando));
                 }
 
@@ -224,6 +224,29 @@ public static class AuditoriaDaGrade
                     + $"{jogo.HorarioPrevisto:dd/MM 'às' HH:mm}, antes de a fase anterior do torneio "
                     + $"terminar ({anterior.Acaba:dd/MM 'às' HH:mm}).",
                     jogo.HorarioPrevisto));
+            }
+        }
+
+        // ── 1b. A FINAL ANTES DE JOGO DE GRUPO (02/12/2026) ──────────────────────────────
+        // 🗣️ *"a final nunca pode ser antes de jogo de grupo"*. A grade e a prévia já obedecem
+        // (OrdemDasFases.FimAntesDoPosto); o que chega aqui é troca na mão, que vale — mas avisa.
+        // Pelo ÚLTIMO jogo de grupo, retardatário incluído: é justamente ele que a régua do bloco
+        // acima deixa passar. A final que a regra acima já acusou não sai duas vezes.
+        if (porPosto.FirstOrDefault(p => p.Posto == OrdemDasFases.PostoDaFaseDeGrupos) is { } fase0)
+        {
+            var ultimoGrupo = fase0.Jogos.Max(j => j.HorarioPrevisto!.Value);
+
+            foreach (var final in porPosto.Where(p => p.Posto == OrdemDasFases.PostoDaFinal)
+                         .SelectMany(p => p.Jogos)
+                         .Where(j => j.HorarioPrevisto <= ultimoGrupo))
+            {
+                var texto = $"{final.Fase} de {Nome(final.Dupla1Id)} × {Nome(final.Dupla2Id)} está "
+                    + $"{final.HorarioPrevisto:dd/MM 'às' HH:mm}, antes do último jogo de grupo do torneio "
+                    + $"({ultimoGrupo:dd/MM 'às' HH:mm}) — a final vai pro fim do torneio.";
+                if (achados.Any(a => a.Regra == FaseForaDeOrdem && a.Quando == final.HorarioPrevisto
+                                     && a.Descricao.StartsWith($"{final.Fase} de {Nome(final.Dupla1Id)}")))
+                    continue;
+                achados.Add(new Achado(FaseForaDeOrdem, texto, final.HorarioPrevisto));
             }
         }
 
@@ -387,14 +410,17 @@ public static class AuditoriaDaGrade
                 return false;
             }
 
+            // 🗣️ Felipe, 03/12/2026: *"'Thales Mauer & Anderson Andrade tem sem restrição' nao faz
+            // sentido"*. A frase lia só o "Pôr os 2 jogos em" e o impedimento da inscrição; o "pode
+            // jogar entre" que o organizador combinou já pesava na CONTA acima e sumia do TEXTO.
+            // Agora a frase lê os mesmos dois mapas que a conta — o que proíbe é o que se nomeia.
             string Restricao(int duplaId, bool ehGrupo)
             {
-                if (!porId.TryGetValue(duplaId, out var d)) return "sem restrição";
-                if (ehGrupo && d.ConcentrarJogosEm is TurnoDeConcentracao turno && turno != TurnoDeConcentracao.Nenhuma)
-                    return $"\"{ConcentracaoDeJogos.Rotulo(turno)}\"";
-                if (impedimentos.ContainsKey(duplaId))
-                    return $"impedimento \"{AlteracaoDeImpedimento.Rotulo(AlteracaoDeImpedimento.TurnoAtual(d))}\"";
-                return "sem restrição";
+                if (!porId.TryGetValue(duplaId, out var d)) return "sem restrição própria";
+                var partes = new List<string>();
+                if (ehGrupo && concentracoes.ContainsKey(duplaId)) partes.Add($"\"{SoPode(torneio, d)}\"");
+                if (impedimentos.ContainsKey(duplaId)) partes.Add($"impedimento \"{NaoPode(d)}\"");
+                return partes.Count == 0 ? "sem restrição própria" : string.Join(" e ", partes);
             }
 
             foreach (var jogo in jogos)
@@ -405,9 +431,9 @@ public static class AuditoriaDaGrade
                 if (!temRestricao || AlgumHorarioServe(jogo, ehGrupo)) continue;
 
                 achados.Add(new Achado(RestricoesEmConflito,
-                    $"{jogo.Fase} de {Nome(jogo.Dupla1Id)} × {Nome(jogo.Dupla2Id)} não tem horário possível: "
-                    + $"{Nome(jogo.Dupla1Id)} tem {Restricao(jogo.Dupla1Id, ehGrupo)} e "
-                    + $"{Nome(jogo.Dupla2Id)} tem {Restricao(jogo.Dupla2Id, ehGrupo)}. A grade marca onde der — "
+                    $"{jogo.Fase} de {Nome(jogo.Dupla1Id)} × {Nome(jogo.Dupla2Id)} não tem horário possível. "
+                    + $"{Nome(jogo.Dupla1Id)}: {Restricao(jogo.Dupla1Id, ehGrupo)}. "
+                    + $"{Nome(jogo.Dupla2Id)}: {Restricao(jogo.Dupla2Id, ehGrupo)}. A grade marca onde der — "
                     + "isso se resolve no cadastro das duplas, não no horário.",
                     jogo.HorarioPrevisto));
             }
@@ -424,5 +450,53 @@ public static class AuditoriaDaGrade
             .ThenByDescending(a => a.Gravidade)
             .ThenBy(a => a.Descricao, StringComparer.Ordinal)
             .ToList();
+    }
+
+    // O QUE A DUPLA NÃO PODE, dito com as MESMAS fontes de JanelasDeImpedimento.Brutas: os turnos
+    // da inscrição (todos, e não só o primeiro) e o "não pode jogar" que o organizador combinou.
+    // ⚠️ O rótulo do turno sozinho dizia "Sem impedimento" DENTRO de um achado de impedimento
+    // quando a janela vinha do organizador (03/12/2026).
+    private static string NaoPode(Dupla dupla)
+    {
+        var partes = new List<string>();
+        if (dupla.ImpedimentoQuintaNoite) partes.Add(AlteracaoDeImpedimento.Rotulo(TurnoDoImpedimento.QuintaNoite));
+        if (dupla.ImpedimentoSextaNoite) partes.Add(AlteracaoDeImpedimento.Rotulo(TurnoDoImpedimento.SextaNoite));
+        if (dupla.ImpedimentoSabadoManha) partes.Add(AlteracaoDeImpedimento.Rotulo(TurnoDoImpedimento.SabadoManha));
+        if (dupla.ImpedimentoSabadoTarde) partes.Add(AlteracaoDeImpedimento.Rotulo(TurnoDoImpedimento.SabadoTarde));
+        partes.AddRange(dupla.HorariosDoOrganizador
+            .Where(h => !h.PodeJogar && h.Fim > h.Inicio)
+            .OrderBy(h => h.Inicio)
+            .Select(h => $"não pode {Faixa(h.Inicio, h.Fim)}"));
+        return partes.Count == 0 ? AlteracaoDeImpedimento.Rotulo(TurnoDoImpedimento.Nenhum) : string.Join(" + ", partes);
+    }
+
+    // ONDE A DUPLA PODE JOGAR A FASE DE GRUPOS, das mesmas fontes de ConcentracaoDeJogos.Da: o
+    // "Pôr os 2 jogos em", o "pode jogar entre" do organizador (menos o que é exceção a um
+    // impedimento, que não concentra nada) e as faixas da categoria.
+    private static string SoPode(Torneio torneio, Dupla dupla)
+    {
+        var partes = new List<string>();
+        if (dupla.ConcentrarJogosEm is TurnoDeConcentracao turno && turno != TurnoDeConcentracao.Nenhuma)
+            partes.Add(ConcentracaoDeJogos.Rotulo(turno));
+        partes.AddRange(dupla.HorariosDoOrganizador
+            .Where(h => h.PodeJogar && h.Fim > h.Inicio)
+            .Where(h => !JanelasDeImpedimento.PodeAbreImpedimento(torneio, dupla, (h.Inicio, h.Fim)))
+            .OrderBy(h => h.Inicio)
+            .Select(h => $"só pode {Faixa(h.Inicio, h.Fim)}"));
+        if (HorariosPreferidosDaCategoria.Ler(dupla.Categoria?.HorariosPreferidos).Any())
+            partes.Add("horários da categoria");
+        return partes.Count == 0 ? "horários combinados" : string.Join(" + ", partes);
+    }
+
+    // "05/12 00:00–00:00" foi o que saiu do dia inteiro no torneio 32: a meia-noite do FIM é o
+    // 24:00 do mesmo dia, e o dia inteiro tem nome.
+    private static string Faixa(DateTime inicio, DateTime fim)
+    {
+        var meiaNoiteSeguinte = inicio.Date.AddDays(1);
+        if (inicio == inicio.Date && fim == meiaNoiteSeguinte) return $"{inicio:dd/MM} o dia todo";
+        if (fim == meiaNoiteSeguinte) return $"{inicio:dd/MM HH:mm}–24:00";
+        return inicio.Date == fim.Date
+            ? $"{inicio:dd/MM HH:mm}–{fim:HH:mm}"
+            : $"{inicio:dd/MM HH:mm} a {fim:dd/MM HH:mm}";
     }
 }

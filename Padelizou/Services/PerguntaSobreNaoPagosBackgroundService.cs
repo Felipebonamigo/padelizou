@@ -111,7 +111,7 @@ public class PerguntaSobreNaoPagosBackgroundService : BackgroundService
             {
                 await push.EnviarParaJogadorAsync(organizadorId,
                     DecisaoSobreQuemNaoPagou.TituloDoAviso, corpo,
-                    $"/Torneios/NaoPagos/{torneio.Id}");
+                    $"/Torneios/NaoPagos/{torneio.Id}", alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             perguntados++;

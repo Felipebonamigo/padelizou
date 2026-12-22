@@ -8,7 +8,32 @@
 }
 @if (ViewData["VeCamiseta"] is true && tamanhos != null)
 {
-    if (tamanhos.TryGetValue(Model.Id, out var tamanhoDoAtleta))
+    tamanhos.TryGetValue(Model.Id, out var tamanhoDoAtleta);
+    @* O ORGANIZADOR MUDA CLICANDO (02/12/2026): o selo vira um menu com os tamanhos do torneio.
+       Quem decide se pode é quem chama (ViewData["PodeMudarCamiseta"]); a ação confere de novo. *@
+    if (ViewData["PodeMudarCamiseta"] is true && ViewData["TorneioDaCamiseta"] is Padelizou.Models.Torneio torneioDaCamiseta)
+    {
+        <div class="dropdown flex-shrink-0">
+            <button type="button" class="badge border dropdown-toggle @(tamanhoDoAtleta != null ? "bg-success-subtle text-success-emphasis border-success-subtle" : "bg-light text-muted")"
+                    data-bs-toggle="dropdown" aria-expanded="false" title="Mudar o tamanho da camiseta">
+                👕 @(tamanhoDoAtleta != null ? Padelizou.Services.CamisetaDeBrinde.NomeDo(tamanhoDoAtleta) : "escolher")
+            </button>
+            <form asp-controller="Torneios" asp-action="DefinirCamisetaDoInscrito" method="post"
+                  class="dropdown-menu p-1" style="min-width: 0;" data-manter-posicao>
+                <input type="hidden" name="torneioId" value="@torneioDaCamiseta.Id" />
+                <input type="hidden" name="jogadorId" value="@Model.Id" />
+                @foreach (var codigo in Padelizou.Services.CamisetaDeBrinde.Oferecidos(torneioDaCamiseta))
+                {
+                    <button type="submit" name="tamanho" value="@codigo"
+                            class="dropdown-item small py-1 @(codigo == tamanhoDoAtleta ? "active" : "")">
+                        @Padelizou.Services.CamisetaDeBrinde.NomeDo(codigo)
+                    </button>
+                }
+                <button type="submit" name="tamanho" value="" class="dropdown-item small py-1 text-muted">Sem camiseta</button>
+            </form>
+        </div>
+    }
+    else if (tamanhoDoAtleta != null)
     {
         <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle flex-shrink-0"
               title="Camiseta de brinde">👕 @Padelizou.Services.CamisetaDeBrinde.NomeDo(tamanhoDoAtleta)</span>

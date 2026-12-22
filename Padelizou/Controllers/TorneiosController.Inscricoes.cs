@@ -484,7 +484,7 @@ namespace Padelizou.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RemoverDupla(int duplaId)
+        public async Task<IActionResult> RemoverDupla(int duplaId, bool refazerChave = false)
         {
             var dupla = await _context.Duplas.Include(d => d.Categoria).FirstOrDefaultAsync(d => d.Id == duplaId);
             if (dupla == null) return NotFound();
@@ -496,15 +496,48 @@ namespace Padelizou.Controllers
             var torneio = await _context.Torneios.FindAsync(torneioId);
             if (torneio == null) return NotFound();
 
-            if (torneio.Status != "Inscrições Abertas")
+            // ⚠️ ATÉ O SORTEIO, e não mais até o fim das inscrições (02/12/2026). 🗣️ Felipe: *"depois que
+            // encerrar as inscrições os organizadores podem [...] remover duplas"* — e *"a exclusão de dupla é
+            // somente antes de começar os jogos"*. Com jogo criado, tirar a dupla deixaria grupo e grade
+            // furados: daí pra frente é refazer o chaveamento da categoria, ou W.O. quando o torneio já começou.
+            //
+            // DEPOIS DO SORTEIO (parte 2, 02/12/2026): só com `refazerChave` — o organizador confirmou
+            // o aviso de que a chave da CATEGORIA será sorteada de novo (Services/ChaveDaCategoria).
+            // As outras categorias não mudam.
+            bool jaSorteou = await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId);
+            var chave = new ChaveDaCategoria(_context, _estatisticas);
+            if (jaSorteou)
             {
-                TempData["Erro"] = "Só é possível remover inscritos enquanto as inscrições estiverem abertas.";
-                return RedirectToAction("Details", new { id = torneioId });
+                if (!refazerChave)
+                {
+                    TempData["Erro"] = "As chaves já foram sorteadas — excluir esta dupla agora exige refazer o "
+                        + "chaveamento da categoria. Depois que os jogos começam, quem não puder jogar leva W.O.";
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                if (await chave.PorQueNaoRefazAsync(dupla.Categoria) is { } motivo)
+                {
+                    TempData["Erro"] = motivo;
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                // Os jogos saem ANTES da dupla: a partida aponta pra ela.
+                await chave.LimparAsync(dupla.Categoria);
             }
 
+            int categoriaId = dupla.CategoriaId;
             await TirarDuplaDoTorneioAsync(dupla, torneio,
                 $"O organizador removeu sua inscrição em {torneio.Nome}. Se foi engano, fale com ele.",
                 MotivoDaSaida.RemovidoPeloOrganizador, jogadorId);
+
+            if (jaSorteou)
+            {
+                if (await chave.SortearDeNovoAsync(torneioId, categoriaId) is { } erro)
+                {
+                    TempData["Erro"] = $"Inscrito removido, mas a chave não foi sorteada de novo: {erro}";
+                    return RedirectToAction("Details", new { id = torneioId });
+                }
+                TempData["Sucesso"] = "Inscrito removido e a chave da categoria foi sorteada de novo. Confira os grupos e os horários.";
+                return RedirectToAction("Details", new { id = torneioId });
+            }
 
             TempData["Sucesso"] = "Inscrito removido do torneio.";
             return RedirectToAction("Details", new { id = torneioId });
@@ -655,7 +688,7 @@ namespace Padelizou.Controllers
 
             // Quem foi tirado precisa saber ANTES do dia do jogo. Sem isso a pessoa aparecia
             // no clube e descobria na hora que não estava mais no torneio.
-            await AvisarAsync(removidos, "Você saiu do torneio", mensagem, torneio.Id);
+            await AvisarAsync(removidos, "Você saiu do torneio", mensagem, torneio.Id, alcance: AlcanceDoAviso.AppSemEmail);
 
             if (eraConfirmada) await PromoverDaListaDeEsperaAsync(categoriaId, torneio);
         }
@@ -709,7 +742,7 @@ namespace Padelizou.Controllers
 
                 await AvisarAsync(new[] { quemFica!.Value }, "Seu parceiro desistiu",
                     $"{euMesmo?.ComoChamar ?? "Seu parceiro"} saiu de {torneio!.Nome}. Sua vaga continua sua — "
-                    + "escolha outro parceiro antes do sorteio das chaves.", torneioId);
+                    + "escolha outro parceiro antes do sorteio das chaves.", torneioId, alcance: AlcanceDoAviso.AppSemEmail);
 
                 TempData["Sucesso"] = "Você saiu da dupla. Seu parceiro segue inscrito e foi avisado.";
                 return RedirectToAction("Details", new { id = torneioId });
@@ -731,7 +764,7 @@ namespace Padelizou.Controllers
                 await AvisarAsync(new[] { parceiro }, "A inscrição da dupla foi cancelada",
                     $"{euMesmo?.ComoChamar ?? "Seu parceiro"} cancelou a inscrição de vocês em {torneio!.Nome}. "
                     + "Se foi engano, dá pra se inscrever de novo enquanto as inscrições estiverem abertas.",
-                    torneioId);
+                    torneioId, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             if (eraConfirmada) await PromoverDaListaDeEsperaAsync(dupla.CategoriaId, torneio!);
@@ -789,7 +822,7 @@ namespace Padelizou.Controllers
                     $"{euMesmo?.ComoChamar ?? "Seu parceiro"} trocou o impedimento de vocês em {torneio!.Nome}: "
                     + $"de \"{AlteracaoDeImpedimento.Rotulo(antes)}\" para \"{AlteracaoDeImpedimento.Rotulo(turno)}\". "
                     + "Se não era pra ser, dá pra trocar de volta enquanto as inscrições estiverem abertas.",
-                    torneioId);
+                    torneioId, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             TempData["Sucesso"] = diferenca switch
@@ -828,10 +861,20 @@ namespace Padelizou.Controllers
             var torneio = await _context.Torneios.FindAsync(torneioId);
             if (torneio == null) return NotFound();
 
+            // DEPOIS DO SORTEIO TAMBÉM (02/12/2026): a grade não é refeita — os jogos DESTA dupla que
+            // caírem no impedimento trocam de horário com outro jogo (Services/TrocaPeloImpedimento).
+            // O limite passa a ser a dupla já ter entrado em quadra.
             bool jaSorteou = await _context.Partidas.AnyAsync(p => p.TorneioId == torneioId);
-            if (AlteracaoDeImpedimento.MotivoParaOrganizadorNaoAlterar(dupla, torneio, jaSorteou, turno) is { } motivo)
+            bool jaEntrouEmQuadra = await _context.Partidas.AnyAsync(p =>
+                (p.Dupla1Id == duplaId || p.Dupla2Id == duplaId) && p.Status != "Agendada");
+            if (AlteracaoDeImpedimento.MotivoParaOrganizadorNaoAlterar(dupla, torneio, jaSorteou: false, turno) is { } motivo)
             {
                 TempData["Erro"] = motivo;
+                return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
+            }
+            if (jaEntrouEmQuadra)
+            {
+                TempData["Erro"] = "Esta dupla já entrou em quadra — o impedimento não muda mais. Se ela não puder jogar, registre W.O. no jogo.";
                 return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
             }
 
@@ -843,7 +886,35 @@ namespace Padelizou.Controllers
 
             var diferenca = AlteracaoDeImpedimento.QuantoMudaOValor(dupla, torneio, turno);
             AlteracaoDeImpedimento.Aplicar(dupla, torneio, turno, meuId, DateTime.Now);
-            await _context.SaveChangesAsync();
+
+            string trocaDaGrade = "";
+            if (jaSorteou)
+            {
+                var duplasDoTorneio = await _context.Duplas
+                    .Include(d => d.HorariosDoOrganizador)
+                    .Where(d => d.Categoria.TorneioId == torneioId)
+                    .ToListAsync();
+                var jogos = await _context.Partidas.Where(p => p.TorneioId == torneioId).ToListAsync();
+                var resultado = TrocaPeloImpedimento.Resolver(jogos, duplaId,
+                    JanelasDeImpedimento.PorDupla(torneio, duplasDoTorneio),
+                    RoboDoChaveamento.OcupantesPorDupla(duplasDoTorneio),
+                    j => DuracaoDaPartida.Tempo(torneio, j.Fase));
+
+                var horariosMudados = AvisoDeHorarioMudado.Capturar(_context, torneioId);
+                await _context.SaveChangesAsync();
+                AnotarHorariosMudados(torneio, horariosMudados);
+
+                if (resultado.Trocas.Count > 0)
+                    trocaDaGrade += " " + string.Join(" ", resultado.Trocas.Select(t =>
+                        $"O jogo {t.Movido.Codigo} foi pra {t.Movido.HorarioPrevisto:dd/MM HH:mm}, trocando com o {t.Par.Codigo} (agora {t.Par.HorarioPrevisto:dd/MM HH:mm})."));
+                if (resultado.SemTroca.Count > 0)
+                    trocaDaGrade += " ⚠️ Não achei troca pra " + string.Join(", ", resultado.SemTroca.Select(j => $"{j.Codigo} ({j.HorarioPrevisto:dd/MM HH:mm})"))
+                        + " — continua dentro do impedimento; ajuste em Trocar horários na aba Jogos.";
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+            }
 
             // Diferente do jogador (que avisa só o PARCEIRO, porque ele mesmo já sabe): aqui
             // foi o organizador quem mexeu por fora, então os DOIS da dupla precisam saber.
@@ -854,7 +925,7 @@ namespace Padelizou.Controllers
                 await AvisarAsync(jogadoresDaDupla, "O organizador mudou seu impedimento",
                     $"O organizador de {torneio.Nome} trocou o impedimento de vocês: "
                     + $"de \"{AlteracaoDeImpedimento.Rotulo(antes)}\" para \"{AlteracaoDeImpedimento.Rotulo(turno)}\".",
-                    torneioId);
+                    torneioId, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             // ⚠️ NENHUM AJUSTE DE DINHEIRO AUTOMÁTICO — decisão do Felipe (07/09/2026): ele
@@ -870,6 +941,7 @@ namespace Padelizou.Controllers
                      + (dupla.Pago ? " — já está paga, veja se cabe estorno." : "."),
                 _ => $"Impedimento alterado para \"{AlteracaoDeImpedimento.Rotulo(turno)}\". O valor não muda.",
             };
+            TempData["Sucesso"] += trocaDaGrade;
             return RedirectToAction("Details", "Torneios", new { id = torneioId }, "pagamentos");
         }
 
@@ -928,7 +1000,7 @@ namespace Padelizou.Controllers
                         ? $"O organizador de {torneio.Nome} desfez a concentração dos jogos de vocês."
                         : $"O organizador de {torneio.Nome} vai tentar pôr os 2 jogos de vocês em "
                           + $"\"{ConcentracaoDeJogos.Rotulo(turno)}\".",
-                    torneioId);
+                    torneioId, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             // ⚠️ "VAI TENTAR", e não "vai pôr": a concentração cede no aperto da grade (ver
@@ -1084,8 +1156,7 @@ namespace Padelizou.Controllers
             }
             await _context.SaveChangesAsync();
 
-            var cabem = SedesDoTorneio.JogosQueCabemNaJanela(
-                quadras.Count, de, ate, torneio.TempoPrevistoPartidaMinutos);
+            var cabem = SedesDoTorneio.JogosQueCabemNaJanela(torneio, quadras.Count, de, ate);
 
             TempData["Sucesso"] = cabem is int quantos
                 ? $"{quadras.Count} quadra(s) disponíveis de {de:dd/MM HH:mm} a {ate:dd/MM HH:mm} — "
@@ -1431,7 +1502,7 @@ namespace Padelizou.Controllers
                 // acionável) e o volume é ridículo, mas a família de torneio SAIU do canal em
                 // 21/08 e "só mais este" é exatamente como ela voltaria inteira. Quem decide o
                 // que entra ali é ele; `TorneioNaoVaiProWhatsAppTests` guarda a porta.
-                torneio.Id);
+                torneio.Id, alcance: AlcanceDoAviso.AppSemEmail);
         }
 
         // Abriu vaga: promove quem está há mais tempo na lista de espera desta categoria (a
@@ -1489,7 +1560,7 @@ namespace Padelizou.Controllers
         private async Task AvisarPromocaoAsync(IEnumerable<int> promovidos, Torneio torneio) =>
             await AvisarAsync(promovidos, "Abriu vaga — vocês estão dentro!",
                 $"Alguém desistiu de {torneio.Nome} e vocês saíram da lista de espera. Boa sorte!",
-                torneio.Id, AlcanceDoAviso.SoApp);
+                torneio.Id, AlcanceDoAviso.AppSemEmail);
 
         // Push falha calado (quem não instalou o app não recebe nada), então o aviso que
         // importa vai também por e-mail — é o que a maioria tem.
@@ -1552,7 +1623,7 @@ namespace Padelizou.Controllers
                     + "Sua vaga está garantida e entra no sorteio — mas você precisa definir o parceiro "
                     + "até o seu primeiro jogo, senão perde por W.O. Dá pra fechar pela página do torneio, "
                     + "pelo mural ou por convite.",
-                    torneio.Id);
+                    torneio.Id, alcance: AlcanceDoAviso.AppSemEmail);
             }
 
             TempData["Sucesso"] = "Inscrições encerradas. O próximo passo é sortear os grupos e gerar as chaves.";

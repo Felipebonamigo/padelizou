@@ -21,9 +21,10 @@ public static class PreviaPorFase
 {
     public const string Grupos = "Grupos";
 
-    public sealed record Linha(string Categoria, string Fase, int Jogos, DateTime? De, DateTime? Ate);
+    // SemHorario: quantos jogos da fase o encaixe não conseguiu pôr na grade (não cabem).
+    public sealed record Linha(string Categoria, string Fase, int Jogos, DateTime? De, DateTime? Ate, int SemHorario = 0);
 
-    public static List<Linha> Montar(Torneio torneio, IReadOnlyList<string> quadras)
+    public static List<Linha> Montar(Torneio torneio, IReadOnlyList<string> quadras, SedesDoTorneio? sedes = null)
     {
         var jogos = new List<Partida>();
         var ocupantes = new Dictionary<int, int[]>();
@@ -70,7 +71,9 @@ public static class PreviaPorFase
 
             // Os tamanhos dos grupos pela MESMA régua da previsão e do sorteio: grupos pedidos
             // pelo organizador (SorteioDosGrupos) ou a de sempre, de 3 com o resto em grupos de 2.
-            var tamanhos = c.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, duplas)
+            var tamanhos = c.TodosContraTodos
+                ? new List<int> { duplas }
+                : c.QuantidadeGrupos is int pedidos && SorteioDosGrupos.Valido(pedidos, duplas)
                 ? SorteioDosGrupos.EmGrupos(Enumerable.Range(0, duplas).ToList(), pedidos).Select(g => g.Count).ToList()
                 : TamanhosPadrao(duplas);
 
@@ -83,7 +86,7 @@ public static class PreviaPorFase
                         Jogo(c, $"Grupo {(char)('A' + g)}", doGrupo[a], doGrupo[b]);
                 classificados += Math.Min(vagas, tamanhos[g]);
             }
-            MataMata(c, classificados);
+            if (!c.TodosContraTodos) MataMata(c, classificados);
         }
 
         if (jogos.Count == 0) return new List<Linha>();
@@ -93,14 +96,17 @@ public static class PreviaPorFase
         var nomes = torneio.Categorias.ToDictionary(c => c.Id, c => c.Nome);
 
         LevasDaGrade.Encaixar(torneio, jogos, torneio.AberturaDaGrade, Array.Empty<Partida>(),
-            new LevasDaGrade.Restricoes(ocupantes, quadras));
+            // As SEDES vão junto (02/12/2026): sem elas a prévia abria as quadras o dia inteiro e
+            // encaixava jogo no domingo depois das 19h40, com o "Faltam 4 jogos" logo acima.
+            new LevasDaGrade.Restricoes(ocupantes, quadras, Sedes: sedes));
 
         return jogos
             .GroupBy(j => (j.CategoriaId, Fase: FasesTorneio.EhFaseDeGrupos(j.Fase) ? Grupos : j.Fase ?? ""))
             .OrderBy(g => g.Key.CategoriaId)
             .ThenBy(g => g.Key.Fase == Grupos ? -1 : OrdemDasFases.Posto(g.Key.Fase))
             .Select(g => new Linha(nomes[g.Key.CategoriaId], g.Key.Fase, g.Count(),
-                g.Min(j => j.HorarioPrevisto), g.Max(j => j.HorarioPrevisto)))
+                g.Min(j => j.HorarioPrevisto), g.Max(j => j.HorarioPrevisto),
+                g.Count(j => j.HorarioPrevisto == null)))
             .ToList();
     }
 

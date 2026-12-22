@@ -8,9 +8,11 @@ namespace Padelizou.Tests;
 // branco, preto e verde"; Felipe: "acho melhor um 'categoria fora do padrão' [...] para ele
 // categorizar como quiser nesse tipo de torneio".
 //
-// ⚠️ SÓ EM TORNEIO FORA DO RANKING: o ranking por categoria agrupa pelo NOME
-// (EstatisticasService), e um nome livre num torneio que conta criaria uma "categoria" de
-// ranking que não existe no catálogo. No torneio-festa não há ranking pra bagunçar.
+// ⚠️ O RANKING POR CATEGORIA AGRUPA PELO NOME (EstatisticasService), e um nome livre num torneio
+// que conta criaria uma "categoria" de ranking que não existe no catálogo. Até 01/12/2026 a saída
+// era recusar; desde então (🗣️ Felipe: *"pode liberar, já nascendo fora do ranking"* — pra
+// "Professor e Aluno" no 3ª Etapa EPT) a categoria nasce com Categoria.ForaDoRanking ligado, e o
+// ranking nunca a vê.
 public class CategoriaComNomeProprioTests
 {
     private static (DbPadelContext ctx, Torneio torneio, Jogador org) Montar(bool foraDoRanking)
@@ -37,14 +39,15 @@ public class CategoriaComNomeProprioTests
     }
 
     [Fact]
-    public async Task No_torneio_que_conta_no_ranking_e_recusado()
+    public async Task No_torneio_que_conta_no_ranking_nasce_fora_do_ranking()
     {
         var (ctx, torneio, org) = Montar(foraDoRanking: false);
         using var _ = ctx;
 
-        await TestInfra.NovoTorneiosController(ctx, org.Id).AdicionarCategoriaComNomeProprio(torneio.Id, "Branco", null);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).AdicionarCategoriaComNomeProprio(torneio.Id, "Professor e Aluno", null);
 
-        Assert.False(await ctx.Categorias.AnyAsync(c => c.Nome == "Branco"));
+        var nova = await ctx.Categorias.AsNoTracking().SingleAsync(c => c.Nome == "Professor e Aluno");
+        Assert.True(nova.ForaDoRanking);
     }
 
     [Fact]

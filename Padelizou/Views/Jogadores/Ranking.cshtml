@@ -428,53 +428,33 @@
             else
             {
                 <partial name="_BotaoCompartilharRanking" model='@(new BotaoDeCompartilharRanking(Model, Padelizou.Services.AbaDoRanking.Padelimetro))' />
-                <div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-                    @* No celular ficam as colunas que respondem "quem está na frente": posição, nome e PDZ. *@
-                    <thead><tr>
-                        <th class="text-center" style="width:60px;">#</th><th>Jogador</th>
-                        <th class="text-center d-none d-sm-table-cell">Faixa</th>
-                        <th class="text-center d-none d-sm-table-cell">Jogos</th>
-                        <th class="text-end">PDZ</th>
-                        @if (Model.JanelaDoMovimento is { } jmp)
-                        {
-                            <th class="text-center" style="width:72px;" title="@TituloDoMovimento(jmp)">Torneio</th>
-                        }
-                    </tr></thead>
-                    <tbody>
-                        @{ var posPdz = 1; }
-                        @foreach (var l in Model.Padelimetro)
-                        {
-                            <tr>
-                                <td class="text-center fw-bold">@Html.Raw(PosBadge(posPdz))</td>
-                                <td>
-                                    <a asp-action="Perfil" asp-route-id="@l.Jogador.Id" class="fw-bold text-decoration-none" style="color: var(--pdz-ink);">@l.Jogador.ComoChamar</a>
-                                    @if (l.EmCalibracao)
-                                    {
-                                        <span class="badge bg-secondary ms-1" title="Primeiros 10 jogos: o número anda mais rápido até se encontrar (@l.Jogos de 10).">em calibração</span>
-                                    }
-                                </td>
-                                <td class="text-center d-none d-sm-table-cell">
-                                    @if (l.FaixaRotulo != null)
-                                    {
-                                        <span class="badge rounded-pill bg-light text-dark border"
-                                              title="Faixa da @l.FaixaRotulo na escada @l.FaixaEscada">@l.FaixaRotulo@(l.FaixaEscada == "feminina" ? " fem" : "")</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="text-muted">—</span>
-                                    }
-                                </td>
-                                <td class="text-center text-muted d-none d-sm-table-cell">@l.Jogos</td>
-                                <td class="text-end fw-bold" style="color: var(--pdz-ink);">@l.Pdz <span class="text-muted small fw-normal">PDZ</span></td>
-                                @if (Model.JanelaDoMovimento != null)
-                                {
-                                    <td class="text-center"><partial name="_SeloDeMovimento" model="new SeloDeMovimentoVM(l.Movimento)" /></td>
-                                }
-                            </tr>
-                            posPdz++;
-                        }
-                    </tbody>
-                </table></div></div>
+                @* MASCULINO E FEMININO, E A TABELA OFICIAL SÓ COM QUEM SAIU DA CALIBRAÇÃO (09/12/2026).
+                   Análise de produção: 25 dos 30 primeiros tinham menos de 10 jogos, e a escala
+                   feminina (mais baixa por desenho) punha todas as mulheres no fim. Nenhum número
+                   muda: é só onde cada um aparece. Ver Services/ListasDoPadelimetro. *@
+                var listasPdz = Model.PadelimetroListas;
+                <ul class="nav nav-pills nav-sm mb-3" role="tablist">
+                    <li class="nav-item me-2">
+                        <button class="nav-link rounded-pill active" data-bs-toggle="pill" data-bs-target="#sub-pdz-masc" type="button">
+                            <i class="bi bi-gender-male me-1"></i> Masculino
+                            <span class="badge bg-light text-dark ms-1">@(listasPdz.Masculino.Count + listasPdz.MasculinoCalibrando.Count)</span>
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link rounded-pill" data-bs-toggle="pill" data-bs-target="#sub-pdz-fem" type="button">
+                            <i class="bi bi-gender-female me-1"></i> Feminino
+                            <span class="badge bg-light text-dark ms-1">@(listasPdz.Feminino.Count + listasPdz.FemininoCalibrando.Count)</span>
+                        </button>
+                    </li>
+                </ul>
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="sub-pdz-masc" role="tabpanel">
+                        @{ await TabelasDoPadelimetro(listasPdz.Masculino, listasPdz.MasculinoCalibrando); }
+                    </div>
+                    <div class="tab-pane fade" id="sub-pdz-fem" role="tabpanel">
+                        @{ await TabelasDoPadelimetro(listasPdz.Feminino, listasPdz.FemininoCalibrando); }
+                    </div>
+                </div>
             }
         </div>
 
@@ -1117,6 +1097,10 @@
                 var nome = tr.textContent.toLowerCase();
                 tr.style.display = (!termo || nome.indexOf(termo) !== -1) ? '' : 'none';
             });
+            // A lista "Em calibração" do Padelímetro nasce recolhida: achou alguém lá, abre.
+            if (termo) document.querySelectorAll('#pdzRankConteudo details').forEach(function (d) {
+                if (Array.prototype.some.call(d.querySelectorAll('tbody tr'), function (tr) { return tr.style.display !== 'none'; })) d.open = true;
+            });
         }
         input.addEventListener('input', aplicar);
         if (limpar) limpar.addEventListener('click', function () { input.value = ''; aplicar(); input.focus(); });
@@ -1184,4 +1168,91 @@
     @* O botão "Compartilhar" de cada aba (14/09/2026). O mesmo script dos cards de torneio:
        menu nativo com o PNG anexado no celular, queda pro download onde não dá. *@
     <script src="~/js/compartilhar-card.js" asp-append-version="true"></script>
+}
+
+@{
+    // As tabelas da aba Padelímetro (09/12/2026): a oficial, com posição e movimento, e a de quem
+    // ainda calibra, recolhida e sem posição — o número dela ainda é chute (RANKING.md).
+    async Task TabelasDoPadelimetro(List<Padelizou.ViewModels.PadelimetroLinhaVM> oficial, List<Padelizou.ViewModels.PadelimetroLinhaVM> calibrando)
+    {
+        if (oficial.Count == 0)
+        {
+            <p class="text-muted small mb-3">
+                <i class="bi bi-hourglass-split"></i> Ninguém completou os @Padelizou.Services.Padelimetro.JogosDeCalibracao jogos de calibração ainda — a tabela oficial começa quando alguém completar.
+            </p>
+        }
+        else
+        {
+            <p class="text-muted small mb-2">Tabela oficial: quem já tem @Padelizou.Services.Padelimetro.JogosDeCalibracao jogos ou mais.</p>
+            <div class="card shadow-sm border-0 mb-3"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+                <thead><tr>
+                    <th class="text-center" style="width:60px;">#</th><th>Jogador</th>
+                    <th class="text-center d-none d-sm-table-cell">Faixa</th>
+                    <th class="text-center d-none d-sm-table-cell">Jogos</th>
+                    <th class="text-end">PDZ</th>
+                    @if (Model.JanelaDoMovimento is { } jmp)
+                    {
+                        <th class="text-center" style="width:72px;" title="@TituloDoMovimento(jmp)">Torneio</th>
+                    }
+                </tr></thead>
+                <tbody>
+                    @{ var posPdz = 1; }
+                    @foreach (var l in oficial)
+                    {
+                        <tr>
+                            <td class="text-center fw-bold">@Html.Raw(PosBadge(posPdz))</td>
+                            <td><a asp-action="Perfil" asp-route-id="@l.Jogador.Id" class="fw-bold text-decoration-none" style="color: var(--pdz-ink);">@l.Jogador.ComoChamar</a></td>
+                            <td class="text-center d-none d-sm-table-cell">@{ FaixaDoPadelimetro(l); }</td>
+                            <td class="text-center text-muted d-none d-sm-table-cell">@l.Jogos</td>
+                            <td class="text-end fw-bold" style="color: var(--pdz-ink);">@l.Pdz <span class="text-muted small fw-normal">PDZ</span></td>
+                            @if (Model.JanelaDoMovimento != null)
+                            {
+                                <td class="text-center"><partial name="_SeloDeMovimento" model="new SeloDeMovimentoVM(l.Movimento)" /></td>
+                            }
+                        </tr>
+                        posPdz++;
+                    }
+                </tbody>
+            </table></div></div>
+        }
+        if (calibrando.Count > 0)
+        {
+            <details class="mb-2">
+                <summary class="fw-bold small" style="cursor: pointer;">
+                    <i class="bi bi-hourglass-split"></i> Em calibração (@calibrando.Count)
+                </summary>
+                <p class="text-muted small mt-2 mb-2">
+                    Ainda não completaram @Padelizou.Services.Padelimetro.JogosDeCalibracao jogos: o número anda rápido até se encontrar,
+                    por isso fica fora da tabela oficial. Entram nela ao completar os @Padelizou.Services.Padelimetro.JogosDeCalibracao.
+                </p>
+                <div class="card shadow-sm border-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Jogador</th><th class="text-center d-none d-sm-table-cell">Faixa</th><th class="text-center">Jogos</th><th class="text-end">PDZ</th></tr></thead>
+                    <tbody>
+                        @foreach (var l in calibrando)
+                        {
+                            <tr>
+                                <td><a asp-action="Perfil" asp-route-id="@l.Jogador.Id" class="text-decoration-none" style="color: var(--pdz-ink);">@l.Jogador.ComoChamar</a></td>
+                                <td class="text-center d-none d-sm-table-cell">@{ FaixaDoPadelimetro(l); }</td>
+                                <td class="text-center text-muted">@l.Jogos de @Padelizou.Services.Padelimetro.JogosDeCalibracao</td>
+                                <td class="text-end">@l.Pdz <span class="text-muted small">PDZ</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table></div></div>
+            </details>
+        }
+    }
+
+    void FaixaDoPadelimetro(Padelizou.ViewModels.PadelimetroLinhaVM l)
+    {
+        if (l.FaixaRotulo != null)
+        {
+            <span class="badge rounded-pill bg-light text-dark border"
+                  title="Faixa da @l.FaixaRotulo na escada @l.FaixaEscada">@l.FaixaRotulo@(l.FaixaEscada == "feminina" ? " fem" : "")</span>
+        }
+        else
+        {
+            <span class="text-muted">—</span>
+        }
+    }
 }

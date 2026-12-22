@@ -296,6 +296,65 @@ public class AuditoriaDaGradeTests
         Assert.Contains("cadastro", achado.Descricao);
     }
 
+    // 🗣️ Felipe, 03/12/2026, no torneio 32: *"a segunda mensagem nao faz sentido, 'Thales Mauer &
+    // Anderson Andrade tem sem restrição'"*. A dupla TINHA restrição — um "pode jogar entre" que o
+    // organizador combinou (Models/HorarioDaDupla) —, mas o texto só conhecia o "Pôr os 2 jogos em"
+    // e o impedimento da inscrição. O horário combinado já entrava na CONTA do conflito; só não
+    // entrava na FRASE.
+    [Fact]
+    public void Conflito_nomeia_o_horario_combinado_pelo_organizador_em_vez_de_sem_restricao()
+    {
+        var combinada = Dupla(1, 10, 11);
+        combinada.HorariosDoOrganizador.Add(new HorarioDaDupla
+            { PodeJogar = true, Inicio = Sexta.AddHours(18), Fim = Sexta.AddHours(20) });
+        var nuncaSexta = Dupla(2, 20, 21);
+        nuncaSexta.ImpedimentoSextaNoite = true;
+
+        var jogos = new[] { Jogo(1, 2, Sabado.AddHours(9), "Grupo A") };
+
+        var achados = AuditoriaDaGrade.Conferir(Torneio(), jogos, new[] { combinada, nuncaSexta }, SedesDoTorneio.Nenhuma);
+
+        var achado = Assert.Single(achados, a => a.Regra == AuditoriaDaGrade.RestricoesEmConflito);
+        Assert.DoesNotContain("sem restrição", achado.Descricao);
+        Assert.Contains("09/10 18:00", achado.Descricao);
+        Assert.Contains("Sexta à noite", achado.Descricao);
+    }
+
+    // A mesma frase do lado do impedimento: o "não pode jogar" combinado não tem turno da
+    // inscrição, e o rótulo do turno dizia "Sem impedimento" DENTRO de um achado de impedimento.
+    [Fact]
+    public void Impedimento_combinado_pelo_organizador_e_nomeado_pelo_horario()
+    {
+        var naoPode = Dupla(1, 10, 11);
+        naoPode.HorariosDoOrganizador.Add(new HorarioDaDupla
+            { PodeJogar = false, Inicio = Sabado.AddHours(8), Fim = Sabado.AddHours(12) });
+
+        var jogos = new[] { Jogo(1, 2, Sabado.AddHours(9), "Grupo A") };
+
+        var achados = AuditoriaDaGrade.Conferir(Torneio(), jogos, new[] { naoPode, Dupla(2, 20, 21) }, SedesDoTorneio.Nenhuma);
+
+        var achado = Assert.Single(achados, a => a.Regra == AuditoriaDaGrade.Impedimento);
+        Assert.DoesNotContain("Sem impedimento", achado.Descricao);
+        Assert.Contains("10/10 08:00", achado.Descricao);
+    }
+
+    // O dia inteiro saía "05/12 00:00–00:00" na réplica do torneio 32.
+    [Fact]
+    public void Impedimento_do_dia_inteiro_e_dito_o_dia_todo()
+    {
+        var naoPode = Dupla(1, 10, 11);
+        naoPode.HorariosDoOrganizador.Add(new HorarioDaDupla
+            { PodeJogar = false, Inicio = Sabado, Fim = Sabado.AddDays(1) });
+
+        var jogos = new[] { Jogo(1, 2, Sabado.AddHours(9), "Grupo A") };
+
+        var achados = AuditoriaDaGrade.Conferir(Torneio(), jogos, new[] { naoPode, Dupla(2, 20, 21) }, SedesDoTorneio.Nenhuma);
+
+        var achado = Assert.Single(achados, a => a.Regra == AuditoriaDaGrade.Impedimento);
+        Assert.Contains("10/10 o dia todo", achado.Descricao);
+        Assert.DoesNotContain("00:00–00:00", achado.Descricao);
+    }
+
     [Fact]
     public void Restricoes_que_cabem_juntas_nao_sao_conflito()
     {

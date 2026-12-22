@@ -91,7 +91,34 @@ public static class FormatoDaPartida
                 with { TieBreakNaPenultima = torneio?.TieBreakNaPenultima ?? false };
         }
 
+        // A CATEGORIA COM REGRA PRÓPRIA (01/12/2026, Models/Categoria): o bloco da fase dela, quando o
+        // organizador configurou — senão o torneio, como sempre. A categoria vem do próprio jogo
+        // (Partida.Categoria tem AutoInclude no DbPadelContext) ou da lista do torneio.
+        var categoria = partida?.Categoria
+            ?? torneio?.Categorias.FirstOrDefault(c => partida != null && c.Id == partida.CategoriaId);
+        if (categoria != null && DaCategoria(torneio, categoria, partida?.Fase) is { } proprio)
+            return proprio;
+
         return De(torneio, partida?.Fase);
+    }
+
+    // Grupos (e Americano) → bloco de grupos; Final → bloco da final; o resto do mata-mata,
+    // semifinal incluída → bloco de mata-mata. Nulo = o bloco não está configurado.
+    private static Formato? DaCategoria(Torneio? torneio, Categoria categoria, string? fase)
+    {
+        var (sets, games, tieBreak) = fase == "Final"
+            ? (categoria.SetsFinalProprio, categoria.GamesFinalProprio, categoria.PontosTieBreakFinalProprio)
+            : FasesTorneio.EhFaseDeGrupos(fase) || (fase?.StartsWith("Americano") ?? false)
+                ? (categoria.SetsGruposProprio, categoria.GamesGruposProprio, categoria.PontosTieBreakGruposProprio)
+                : (categoria.SetsMataMataProprio, categoria.GamesMataMataProprio, categoria.PontosTieBreakMataMataProprio);
+
+        if (games is not int g || g <= 0) return null;
+
+        var contagem = torneio == null
+            ? ContagemDeGamesDoTorneio.Ate
+            : ContagemDeGamesDoTorneio.Valido(torneio.ContagemDeGames);
+        return Valido(sets ?? 0, g, contagem, tieBreak ?? TieBreakDoJogo.Desligado)
+            with { TieBreakNaPenultima = torneio?.TieBreakNaPenultima ?? false };
     }
 
     // Torneio antigo (ou criado por formulário incompleto) tem zero gravado nessas colunas.

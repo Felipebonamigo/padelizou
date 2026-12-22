@@ -46,23 +46,52 @@ public class AlterarImpedimentoOrganizadorTests
         Assert.False((await ctx.Duplas.FindAsync(dupla.Id))!.ImpedimentoSextaNoite);
     }
 
-    [Fact]
-    public async Task Nao_troca_depois_do_sorteio()
+    // DEPOIS DO SORTEIO (02/12/2026): antes recusava; 🗣️ Felipe pediu que o sistema troque SÓ os
+    // jogos dessa dupla com outro jogo sem impedimento (Services/TrocaPeloImpedimento).
+    private static async Task<(DbPadelContext ctx, Jogador org, List<Dupla> duplas, Partida dela, Partida outra)> SorteadoAsync()
     {
-        using var ctx = TestInfra.NovoContexto();
-        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 2, status: "Chaves em Sorteio");
+        var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 4, status: "Chaves em Sorteio");
+        torneio.DataInicio = new DateTime(2026, 7, 3, 18, 0, 0);
+        torneio.DataFim = new DateTime(2026, 7, 5);
         var duplas = await ctx.Duplas.Where(d => d.CategoriaId == categoria.Id).OrderBy(d => d.Id).ToListAsync();
-        ctx.Partidas.Add(new Partida
-        {
-            TorneioId = torneio.Id, CategoriaId = categoria.Id, Codigo = "P1",
+        var dela = new Partida { TorneioId = torneio.Id, CategoriaId = categoria.Id, Codigo = "P1", Fase = "Grupo A",
             Dupla1Id = duplas[0].Id, Dupla2Id = duplas[1].Id, Status = "Agendada",
-        });
+            HorarioPrevisto = new DateTime(2026, 7, 4, 9, 0, 0), NomeQuadra = "Q1" };
+        var outra = new Partida { TorneioId = torneio.Id, CategoriaId = categoria.Id, Codigo = "P2", Fase = "Grupo B",
+            Dupla1Id = duplas[2].Id, Dupla2Id = duplas[3].Id, Status = "Agendada",
+            HorarioPrevisto = new DateTime(2026, 7, 4, 14, 0, 0), NomeQuadra = "Q1" };
+        ctx.Partidas.AddRange(dela, outra);
+        await ctx.SaveChangesAsync();
+        return (ctx, org, duplas, dela, outra);
+    }
+
+    [Fact]
+    public async Task Depois_do_sorteio_troca_e_o_jogo_da_dupla_sai_do_impedimento()
+    {
+        var (ctx, org, duplas, dela, outra) = await SorteadoAsync();
+        using var _ = ctx;
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id)
+            .AlterarImpedimentoOrganizador(duplas[0].Id, TurnoDoImpedimento.SabadoManha);
+
+        Assert.True((await ctx.Duplas.FindAsync(duplas[0].Id))!.ImpedimentoSabadoManha);
+        Assert.Equal(new DateTime(2026, 7, 4, 14, 0, 0), (await ctx.Partidas.FindAsync(dela.Id))!.HorarioPrevisto);
+        Assert.Equal(new DateTime(2026, 7, 4, 9, 0, 0), (await ctx.Partidas.FindAsync(outra.Id))!.HorarioPrevisto);
+    }
+
+    [Fact]
+    public async Task Dupla_que_ja_entrou_em_quadra_nao_troca()
+    {
+        var (ctx, org, duplas, dela, _) = await SorteadoAsync();
+        using var __ = ctx;
+        dela.Status = "Finalizada";
         await ctx.SaveChangesAsync();
 
         await TestInfra.NovoTorneiosController(ctx, org.Id)
-            .AlterarImpedimentoOrganizador(duplas[0].Id, TurnoDoImpedimento.SextaNoite);
+            .AlterarImpedimentoOrganizador(duplas[0].Id, TurnoDoImpedimento.SabadoManha);
 
-        Assert.False((await ctx.Duplas.FindAsync(duplas[0].Id))!.ImpedimentoSextaNoite);
+        Assert.False((await ctx.Duplas.FindAsync(duplas[0].Id))!.ImpedimentoSabadoManha);
     }
 
     // ⚠️ O CORAÇÃO DA DECISÃO DO FELIPE: dupla PAGA pode ter o impedimento trocado — o valor

@@ -1221,7 +1221,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
     </li>
 
     <!-- Só mostra a aba de Inscrição se o status permitir -->
-    @if (Model.Status == "Inscrições Abertas")
+    @* O organizador inscreve até o sorteio, mesmo com as inscrições encerradas (02/12/2026). *@
+    @if (Model.Status == "Inscrições Abertas" || ViewBag.OrganizadorPodeInscrever == true)
     {
         <li class="nav-item" role="presentation">
             <button class="nav-link fw-bold" id="inscricao-tab" data-bs-toggle="tab" data-bs-target="#inscricao" type="button" role="tab" style="color: var(--padel-green); background-color: var(--pdz-navy-fixed);">
@@ -1619,7 +1620,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     }
                                     <div class="d-flex align-items-center gap-2">
                                         <partial name="_JogadorChip" model="dupla.Jogador1" />
-                                        <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador1" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }) })' />
+                                        <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador1" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }), ["PodeMudarCamiseta"] = ViewBag.PodeGerenciar == true, ["TorneioDaCamiseta"] = Model })' />
                                     </div>
                                     @* Inscrição sem parceiro tem Jogador2 nulo — o chip
                                        espera um jogador de verdade e explodia a tela toda. *@
@@ -1627,7 +1628,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     {
                                         <div class="d-flex align-items-center gap-2">
                                             <partial name="_JogadorChip" model="dupla.Jogador2" />
-                                            <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador2" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }) })' />
+                                            <partial name="_CamisetaAoLadoDoNome" model="dupla.Jogador2" view-data='@(new ViewDataDictionary(ViewData) { ["VeCamiseta"] = Padelizou.Services.CamisetaDeBrinde.PodeVerNaLista(ViewBag.PodeGerenciar == true, meuJogadorId, new int?[] { dupla.Jogador1Id, dupla.Jogador2Id }), ["PodeMudarCamiseta"] = ViewBag.PodeGerenciar == true, ["TorneioDaCamiseta"] = Model })' />
                                         </div>
                                     }
                                     else
@@ -2047,6 +2048,159 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         }
                                         }
                                     }
+
+                                    @* ── ALTERAR/EXCLUIR ESTA DUPLA (02/12/2026) ─────────────────────
+                                       🗣️ Felipe: *"permita tambem que o organizador possa remover o
+                                       inscrito que quiser aqui, ou colocar em outra categoria, ou
+                                       trocar o parceiro tambem, mas deixe isso minimizado"*.
+                                       As mesmas ações do Gerenciar Inscritos, no card que ele já está
+                                       olhando — e as MESMAS ações do servidor, que é quem confere cada
+                                       janela: excluir e trocar de categoria só antes do sorteio
+                                       (depois, quem não puder jogar leva W.O.); parceiro até a dupla
+                                       entrar em quadra; impedimento até o sorteio.
+                                       Os ids têm prefixo "alt" porque o Gerenciar está na mesma
+                                       página com ids "trocaParceiro-"/"sai1-": id repetido faria um
+                                       botão abrir o outro. *@
+                                    @* O bool sai do ViewBag ANTES do `if`: dentro de uma expressão dynamic o
+                                       `is { } altJ1` não conta como atribuído (CS0165). *@
+                                    @{ bool altPodeGerenciar = ViewBag.PodeGerenciar == true; }
+                                    @if (altPodeGerenciar && !dupla.EhTime && dupla.Jogador1 is { } altJ1)
+                                    {
+                                        var semSorteio = ViewBag.JaSorteou == false;
+                                        var altNomes = altJ1.NomeNaTela + (dupla.Jogador2 is { } altJ2 ? " e " + altJ2.NomeNaTela : "");
+                                        <details class="pdz-alterar-dupla mt-2 small">
+                                            <summary class="text-muted" style="cursor: pointer;">
+                                                <i class="bi bi-pencil"></i> Alterar/excluir esta dupla
+                                            </summary>
+                                            <div class="border rounded p-2 mt-2 d-flex flex-column gap-2" style="background-color: var(--pdz-surface-alt);">
+                                                <form asp-controller="Duplas" asp-action="TrocarParceiro" method="post"
+                                                      class="pdz-form-parceiro" data-categoria="@dupla.CategoriaId" data-manter-posicao>
+                                                    <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                    <div class="fw-bold mb-1"><i class="bi bi-arrow-left-right"></i> @(dupla.Jogador2 != null ? "Trocar parceiro" : "Definir parceiro")</div>
+                                                    @if (dupla.Jogador2 != null)
+                                                    {
+                                                        <div class="mb-1">
+                                                            <span class="text-muted me-1">Quem sai?</span>
+                                                            <div class="form-check form-check-inline">
+                                                                <input class="form-check-input" type="radio" name="saiId" checked
+                                                                       value="@dupla.Jogador2Id" id="altSai2-@dupla.Id" />
+                                                                <label class="form-check-label" for="altSai2-@dupla.Id">@dupla.Jogador2.NomeNaTela</label>
+                                                            </div>
+                                                            <div class="form-check form-check-inline">
+                                                                <input class="form-check-input" type="radio" name="saiId"
+                                                                       value="@dupla.Jogador1Id" id="altSai1-@dupla.Id" />
+                                                                <label class="form-check-label" for="altSai1-@dupla.Id">@altJ1.NomeNaTela</label>
+                                                            </div>
+                                                        </div>
+                                                    }
+                                                    <div class="position-relative mb-1 pdz-bp-caixa">
+                                                        <input type="text" class="form-control form-control-sm pdz-bp-campo"
+                                                               placeholder="Procure pelo nome ou apelido" autocomplete="off" spellcheck="false" />
+                                                        <div class="text-muted mt-1 pdz-bp-dica">Digite 3 letras e escolha na lista. Não achou? Preencha o CPF.</div>
+                                                        <input type="hidden" name="novoParceiroId" class="pdz-bp-id" />
+                                                        <div class="list-group position-absolute w-100 shadow d-none pdz-busca-lista pdz-bp-lista"></div>
+                                                    </div>
+                                                    <div class="alert alert-success py-1 px-2 mb-1 d-none d-flex justify-content-between align-items-center pdz-bp-escolhido">
+                                                        <span><i class="bi bi-check-circle-fill"></i> <strong class="pdz-bp-escolhido-nome"></strong></span>
+                                                        <button type="button" class="btn btn-sm btn-link text-decoration-none p-0 pdz-bp-trocar">trocar</button>
+                                                    </div>
+                                                    <div class="d-flex gap-2 flex-wrap pdz-bp-por-cpf">
+                                                        <input type="text" name="cpfNovoParceiro" class="form-control form-control-sm" style="max-width: 11rem;"
+                                                               placeholder="CPF do parceiro" data-mascara="cpf" inputmode="numeric" required />
+                                                        <input type="text" name="nomeNovoParceiro" class="form-control form-control-sm" style="max-width: 14rem;"
+                                                               placeholder="Nome (se não tiver cadastro)" />
+                                                    </div>
+                                                    <div class="form-check mt-1 d-none pdz-juntar-caixa">
+                                                        <input class="form-check-input" type="checkbox" value="true"
+                                                               name="juntarComInscricaoSolo" id="altJuntar-@dupla.Id" />
+                                                        <label class="form-check-label" for="altJuntar-@dupla.Id">
+                                                            Juntar com a inscrição que já existe
+                                                            <span class="text-muted d-block pdz-juntar-quem"></span>
+                                                        </label>
+                                                    </div>
+                                                    <button type="submit" class="btn btn-sm btn-padel mt-1">
+                                                        <i class="bi bi-check-lg"></i> Confirmar parceiro
+                                                    </button>
+                                                </form>
+
+                                                @if (semSorteio && Model.Categorias.Count > 1)
+                                                {
+                                                    <form asp-controller="Torneios" asp-action="TrocarCategoriaDupla" method="post"
+                                                          class="d-flex gap-2 align-items-center flex-wrap" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <span class="fw-bold"><i class="bi bi-shuffle"></i> Categoria</span>
+                                                        <select name="novaCategoriaId" class="form-select form-select-sm" style="width: auto;" required>
+                                                            <option value="" selected disabled>Pra qual?</option>
+                                                            @foreach (var outraCategoria in Model.Categorias.Where(c => c.Id != dupla.CategoriaId))
+                                                            {
+                                                                <option value="@outraCategoria.Id">@outraCategoria.Nome</option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-sm btn-outline-secondary">Mover</button>
+                                                    </form>
+                                                }
+
+                                                @* O impedimento vale também depois do sorteio: o servidor troca só os jogos
+                                                   desta dupla com outro jogo (Services/TrocaPeloImpedimento). *@
+                                                @{
+                                                    var turnoDaDupla = Padelizou.Services.AlteracaoDeImpedimento.TurnoAtual(dupla);
+                                                }
+                                                    <form asp-controller="Torneios" asp-action="AlterarImpedimentoOrganizador" method="post"
+                                                          class="d-flex gap-2 align-items-center flex-wrap" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <span class="fw-bold"><i class="bi bi-slash-circle"></i> Não pode jogar</span>
+                                                        <select name="turno" class="form-select form-select-sm" style="width: auto;">
+                                                            @foreach (var opcao in Padelizou.Services.TurnosDoTorneio.Oferecidos(Model, turnoDaDupla))
+                                                            {
+                                                                <option value="@opcao" selected="@(opcao == turnoDaDupla)">
+                                                                    @Padelizou.Services.AlteracaoDeImpedimento.Rotulo(opcao)
+                                                                </option>
+                                                            }
+                                                        </select>
+                                                        <button type="submit" class="btn btn-sm btn-outline-primary">Salvar</button>
+                                                        @if (!semSorteio)
+                                                        {
+                                                            <small class="text-muted d-block w-100">Com as chaves sorteadas, os jogos desta dupla que caírem no impedimento trocam de horário com outro jogo.</small>
+                                                        }
+                                                    </form>
+
+                                                @if (semSorteio)
+                                                {
+                                                    <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
+                                                          data-confirmar-tom="perigo"
+                                                          data-confirmar-titulo="Excluir do torneio?"
+                                                          data-confirmar="@altNomes @(dupla.Jogador2 != null ? "saem" : "sai") do torneio e são avisados. Se houver lista de espera, a vaga é oferecida pra próxima."
+                                                          data-confirmar-ok="Excluir" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                            <i class="bi bi-trash"></i> Excluir esta dupla
+                                                        </button>
+                                                    </form>
+                                                }
+                                                else
+                                                {
+                                                    @* EXCLUIR DEPOIS DO SORTEIO (02/12/2026): refaz a chave só desta categoria.
+                                                       O servidor recusa se algum jogo da categoria já começou. *@
+                                                    <form asp-controller="Torneios" asp-action="RemoverDupla" method="post"
+                                                          data-confirmar-tom="perigo"
+                                                          data-confirmar-titulo="Excluir e refazer a chave?"
+                                                          data-confirmar="@altNomes @(dupla.Jogador2 != null ? "saem" : "sai") do torneio e são avisados. A chave de @dupla.Categoria?.Nome é sorteada de novo: grupos e horários dessa categoria mudam. As outras categorias ficam como estão."
+                                                          data-confirmar-ok="Excluir e refazer" data-manter-posicao>
+                                                        <input type="hidden" name="duplaId" value="@dupla.Id" />
+                                                        <input type="hidden" name="refazerChave" value="true" />
+                                                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                                                            <i class="bi bi-trash"></i> Excluir e refazer a chave da categoria
+                                                        </button>
+                                                    </form>
+                                                    <div class="text-muted">
+                                                        Com as chaves sorteadas, mudar de categoria fica travado. Depois que um jogo
+                                                        da categoria começa, quem não puder jogar leva W.O.
+                                                    </div>
+                                                }
+                                            </div>
+                                        </details>
+                                    }
+                                    <span hidden data-fim-alterar-dupla></span>
                                 </div>
                             </div>
                         }
@@ -2582,6 +2736,20 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
 
             @* O id existe pro aviso de "já inscrito" poder travar o envio quando o parceiro
                escolhido já tem dupla fechada nesta categoria. *@
+            @* INCLUIR DEPOIS DO SORTEIO (02/12/2026): 🗣️ Felipe — *"avisa que terá que refazer o sorteio e
+               chaveamento, e se o usuario aceitar, refaz o chaveamento"*. O servidor recusa sem esta marca. *@
+            @if (ViewBag.JaSorteou == true && ViewBag.PodeGerenciar == true)
+            {
+                <div class="alert alert-warning mt-3 mb-0">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" name="refazerChave" value="true" id="refazerChaveInscricao" required />
+                        <label class="form-check-label" for="refazerChaveInscricao">
+                            As chaves já foram sorteadas. Incluir esta dupla <strong>refaz o sorteio e o chaveamento da categoria dela</strong>
+                            (grupos e horários dessa categoria mudam; as outras categorias ficam como estão).
+                        </label>
+                    </div>
+                </div>
+            }
             <button type="submit" id="btn-inscrever-dupla" class="btn btn-padel btn-lg w-100 mt-3 shadow-sm">
                 <i class="bi bi-check2-circle"></i> Confirmar Inscrição da Dupla
             </button>
@@ -2883,7 +3051,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                       data-confirmar="@("Destrava o sorteio. " + avisoDaPublicacao + " A taxa do Padelizou continua devida e o torneio fica na lista de cobrança até você acertar.")"
                                       data-confirmar-ok="Sortear agora">
                                     <input type="hidden" name="id" value="@Model.Id" />
-                                    <button type="submit" class="btn btn-outline-light fw-bold shadow-sm">
+                                    <button type="submit" class="btn btn-outline-secondary fw-bold shadow-sm">
                                         <i class="bi bi-hourglass-split"></i> Sortear agora, pagar depois
                                     </button>
                                 </form>
@@ -3045,6 +3213,14 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                             termina <strong>@prev.FimPrevisto.ToString("dddd dd/MM 'às' HH:mm")</strong>
                                             — @prev.Dias @(prev.Dias == 1 ? "dia" : "dias") de quadra.
                                         </text>
+                                        @if (prev.JogosQueNaoCabem > 0)
+                                        {
+                                            <div class="text-danger fw-semibold mt-1">
+                                                <i class="bi bi-exclamation-triangle-fill"></i>
+                                                @prev.JogosQueNaoCabem @(prev.JogosQueNaoCabem == 1 ? "jogo não cabe" : "jogos não cabem") nos horários e
+                                                @(prev.JogosQueNaoCabem == 1 ? "ficaria" : "ficariam") sem hora — veja a Prévia por fase no Planejamento de quadras.
+                                            </div>
+                                        }
                                     }
                                 </div>
                                 @if (prev.EstouraOPrazo)
@@ -5351,6 +5527,112 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         }
                                     </div>
                                 </div>
+
+                                @* ── REGRA PRÓPRIA DA CATEGORIA (01/12/2026) ─────────────────────────────────
+                                   🗣️ Felipe: "Professor e Aluno" / "Professor e Presidente" — *"como se fosse um
+                                   torneio à parte"*. Recolhida: quase toda categoria segue o torneio, e a linha
+                                   tem que continuar uma linha. Quem grava é TorneiosController.SalvarRegraPropria;
+                                   o que cada campo faz mora em Models/Categoria. *@
+                                @if (!cat.ChaveDireta && cat.PapelDaChave == null)
+                                {
+                                    var regraLigada = cat.TodosContraTodos || cat.ForaDoRanking
+                                        || cat.GamesGruposProprio != null || cat.GamesMataMataProprio != null
+                                        || cat.GamesFinalProprio != null || cat.HorariosPreferidos != null;
+                                    var sorteadaJa = cat.GruposTorneio != null && cat.GruposTorneio.Count > 0;
+                                    var faixasDaCat = Padelizou.Services.HorariosPreferidosDaCategoria.Ler(cat.HorariosPreferidos);
+                                    var diasDoTorneio = Model.DataInicio is DateTime iniCat
+                                        ? Enumerable.Range(0, Math.Max(1, ((Model.DataFim ?? iniCat).Date - iniCat.Date).Days + 1))
+                                            .Select(n => iniCat.Date.AddDays(n)).ToList()
+                                        : new List<DateTime>();
+                                    <details class="pdz-regra-propria mt-2">
+                                        <summary class="small fw-semibold" style="cursor: pointer;">
+                                            <i class="bi bi-sliders"></i> Regra própria@(regraLigada ? " (ligada)" : "")
+                                        </summary>
+                                        <form asp-controller="Torneios" asp-action="SalvarRegraPropria" method="post" class="mt-2 small">
+                                            <input type="hidden" name="categoriaId" value="@cat.Id" />
+
+                                            <div class="d-flex flex-wrap gap-3 mb-2">
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="todosContraTodos" value="true"
+                                                           id="tct-@cat.Id" checked="@cat.TodosContraTodos" disabled="@sorteadaJa" />
+                                                    <label class="form-check-label" for="tct-@cat.Id">
+                                                        Todos contra todos <span class="text-muted">(sem mata-mata; campeão = mais vitórias, depois saldo de games)</span>
+                                                    </label>
+                                                </div>
+                                                <div class="form-check">
+                                                    <input class="form-check-input" type="checkbox" name="foraDoRanking" value="true"
+                                                           id="fdr-@cat.Id" checked="@cat.ForaDoRanking" disabled="@sorteadaJa" />
+                                                    <label class="form-check-label" for="fdr-@cat.Id">Fora do ranking</label>
+                                                </div>
+                                            </div>
+                                            @if (sorteadaJa)
+                                            {
+                                                @* Desabilitado não vai no POST: estes dois mandam o valor atual. *@
+                                                <input type="hidden" name="todosContraTodos" value="@(cat.TodosContraTodos ? "true" : "false")" />
+                                                <input type="hidden" name="foraDoRanking" value="@(cat.ForaDoRanking ? "true" : "false")" />
+                                                <p class="text-muted mb-2"><i class="bi bi-lock-fill"></i> Formato e ranking ficam como estão depois do sorteio.</p>
+                                            }
+
+                                            <p class="fw-semibold mb-1">Pontuação <span class="fw-normal text-muted">(games vazio = segue o torneio)</span></p>
+                                            <div class="table-responsive">
+                                                <table class="table table-sm align-middle mb-2" style="max-width: 460px;">
+                                                    <thead><tr class="text-muted"><th>Fase</th><th>Sets</th><th>Games</th><th>Tie-break até</th></tr></thead>
+                                                    <tbody>
+                                                        <tr>
+                                                            <td>Grupos</td>
+                                                            <td><input type="number" name="setsGrupos" min="1" max="5" value="@cat.SetsGruposProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesGrupos" min="1" max="15" value="@cat.GamesGruposProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbGrupos" min="0" max="15" value="@cat.PontosTieBreakGruposProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>Mata-mata <span class="text-muted">(até a semi)</span></td>
+                                                            <td><input type="number" name="setsMataMata" min="1" max="5" value="@cat.SetsMataMataProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesMataMata" min="1" max="15" value="@cat.GamesMataMataProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbMataMata" min="0" max="15" value="@cat.PontosTieBreakMataMataProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td>Final</td>
+                                                            <td><input type="number" name="setsFinal" min="1" max="5" value="@cat.SetsFinalProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="gamesFinal" min="1" max="15" value="@cat.GamesFinalProprio" class="form-control form-control-sm" style="width: 70px;" /></td>
+                                                            <td><input type="number" name="tbFinal" min="0" max="15" value="@cat.PontosTieBreakFinalProprio" class="form-control form-control-sm" style="width: 70px;" placeholder="sem" /></td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+
+                                            <p class="fw-semibold mb-1">Tentar colocar os jogos entre os horários
+                                                <span class="fw-normal text-muted">(vale na fase de grupos e cede se a grade apertar)</span></p>
+                                            @if (diasDoTorneio.Count == 0)
+                                            {
+                                                <p class="text-muted">Marque as datas do torneio pra escolher os horários.</p>
+                                            }
+                                            else
+                                            {
+                                                @* As faixas gravadas e mais duas linhas em branco — linha sem as duas horas é ignorada. *@
+                                                var linhasDeFaixa = faixasDaCat.Select(f => ((DateTime?)f.Inicio, (DateTime?)f.Fim))
+                                                    .Concat(Enumerable.Repeat(((DateTime?)null, (DateTime?)null), 2)).ToList();
+                                                foreach (var (faixaIni, faixaFim) in linhasDeFaixa)
+                                                {
+                                                    <div class="d-flex flex-wrap gap-1 align-items-center mb-1">
+                                                        <select name="faixaDia" class="form-select form-select-sm" style="width: auto;" aria-label="Dia">
+                                                            @foreach (var dia in diasDoTorneio)
+                                                            {
+                                                                <option value="@dia.ToString("yyyy-MM-dd")" selected="@(faixaIni?.Date == dia)">@dia.ToString("ddd dd/MM", new System.Globalization.CultureInfo("pt-BR"))</option>
+                                                            }
+                                                        </select>
+                                                        <input type="time" name="faixaDe" value="@(faixaIni?.ToString("HH:mm"))" class="form-control form-control-sm" style="width: 110px;" aria-label="De" />
+                                                        <span class="text-muted">até</span>
+                                                        <input type="time" name="faixaAte" value="@(faixaFim?.ToString("HH:mm"))" class="form-control form-control-sm" style="width: 110px;" aria-label="Até" />
+                                                    </div>
+                                                }
+                                            }
+
+                                            <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3 mt-2">
+                                                <i class="bi bi-check-lg"></i> Salvar regra própria
+                                            </button>
+                                        </form>
+                                    </details>
+                                }
                             </li>
                         }
                     </ul>
@@ -5384,15 +5666,15 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         <p class="small text-muted mb-0">Todas as categorias do catálogo já estão neste torneio.</p>
                     }
 
-                    @* CATEGORIA COM NOME PRÓPRIO (25/11/2026) — só em torneio fora do ranking:
-                       o ranking por categoria agrupa pelo nome. Ver AdicionarCategoriaComNomeProprio. *@
-                    @if (Model.ForaDoRanking)
-                    {
+                    @* CATEGORIA COM NOME PRÓPRIO (25/11/2026). Desde 01/12/2026 também em torneio que
+                       conta: lá ela nasce FORA do ranking (o ranking agrupa pelo nome). Ver
+                       AdicionarCategoriaComNomeProprio. *@
+                    @{
                         <form asp-controller="Torneios" asp-action="AdicionarCategoriaComNomeProprio" method="post"
                               class="d-flex gap-2 flex-wrap align-items-center mt-2">
                             <input type="hidden" name="torneioId" value="@Model.Id" />
                             <input type="text" name="nome" maxlength="50" required class="form-control form-control-sm"
-                                   style="max-width: 260px;" placeholder="Categoria com nome próprio (ex.: Branco)" />
+                                   style="max-width: 260px;" placeholder="@(Model.ForaDoRanking ? "Categoria com nome próprio (ex.: Branco)" : "Nome próprio (ex.: Professor e Aluno) — fora do ranking")" />
                             <input type="number" name="limiteDuplas" min="1" class="form-control form-control-sm"
                                    style="width: 120px;" placeholder="Vagas" title="Limite de duplas (opcional)" />
                             <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3">
@@ -5645,7 +5927,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                     @(dupla.Completa ? "Trocar parceiro" : "Definir parceiro")
                                                 </button>
                                             }
-                                            @if (Model.Status == "Inscrições Abertas")
+                                            @if (ViewBag.JaSorteou == false)
                                             {
                                                 @* Só o ícone: "Remover" é a ação que ninguém procura e
                                                    a única sem volta. Escrita por extenso, ela puxava o
@@ -5675,7 +5957,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                o servidor (TrocarCategoriaDupla), e a mensagem de erro dele
                                                já explica o motivo. Filtrar aqui seria a segunda cópia da
                                                mesma regra, com risco de as duas discordarem um dia. *@
-                                            @if (Model.Categorias.Count > 1)
+                                            @if (ViewBag.JaSorteou == false && Model.Categorias.Count > 1)
                                             {
                                                 <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap"
                                                         data-bs-toggle="collapse" data-bs-target="#trocarCategoria-@dupla.Id">
@@ -5803,7 +6085,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         </div>
                                     }
 
-                                    @if (Model.Status == "Inscrições Abertas" && Model.Categorias.Count > 1)
+                                    @if (ViewBag.JaSorteou == false && Model.Categorias.Count > 1)
                                     {
                                         <div class="collapse mt-2" id="trocarCategoria-@dupla.Id">
                                             <form asp-controller="Torneios" asp-action="TrocarCategoriaDupla" method="post"
@@ -6667,9 +6949,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                     {
                         var nomeDaSede = catalogoDeClubes.FirstOrDefault(c => c.Id == sede.Key)?.Nome ?? "Local externo";
                         var primeira = sede.First();
-                        var cabem = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(
-                            sede.Count(), primeira.DisponivelDe, primeira.DisponivelAte,
-                            Model.TempoPrevistoPartidaMinutos);
+                        var cabem = Padelizou.Services.SedesDoTorneio.JogosQueCabemNaJanela(Model,
+                            sede.Count(), primeira.DisponivelDe, primeira.DisponivelAte);
 
                         <div class="card shadow-sm border-0 mb-3">
                             <div class="card-body">
@@ -6858,6 +7139,15 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         <strong>@plano.Faltam @(plano.Faltam == 1 ? "jogo não cabe" : "jogos não cabem")</strong>
                         no prazo do torneio. Saídas: alugar <strong>@plano.HorariosExtras @(plano.HorariosExtras == 1 ? "horário" : "horários")</strong>
                         de quadra, ou passar a <strong>@plano.QuadrasNecessarias quadras</strong>.
+                    </div>
+                }
+                else if (ViewBag.PlanejamentoSemHorario is int semHorarioNaGrade && semHorarioNaGrade > 0)
+                {
+                    <div class="alert alert-danger py-2 px-3 mt-3">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <strong>Não cabe: @semHorarioNaGrade @(semHorarioNaGrade == 1 ? "jogo ficou" : "jogos ficaram") depois do último horário permitido do torneio.</strong>
+                        Somando as vagas parece caber, mas as eliminatórias esperam a rodada anterior acabar.
+                        Abra o planejador pra ajustar.
                     </div>
                 }
                 else if (plano.UltimoJogoTermina != null)
@@ -7635,7 +7925,16 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     .ToDictionary(g => g.Key, g => g.ToList());
                             }
 
-                            @if (!fasesPresentes.Any())
+                            @if (categoria.TodosContraTodos)
+                            {
+                                @* TODOS CONTRA TODOS (01/12/2026): não há mata-mata pra prever. *@
+                                <div class="alert alert-light border small mb-3">
+                                    <i class="bi bi-arrow-repeat"></i>
+                                    <strong>Todos contra todos</strong> — não tem mata-mata. Campeã é a dupla com mais
+                                    vitórias; no empate, o melhor saldo de games.
+                                </div>
+                            }
+                            else if (!fasesPresentes.Any())
                             {
                                 @* Prévia por COLOCAÇÃO. "Ainda não começou" é verdade e é
                                    inútil: quem está jogando a última rodada do grupo quer
@@ -7689,10 +7988,19 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         <i class="bi bi-eye"></i>
                                         <strong>Prévia do caminho até a final</strong> — o quadro se preenche sozinho
                                         quando o último jogo dos grupos acabar.
-                                        <span class="d-block text-muted mt-1">
-                                            Entre os segundos colocados, quem passa e de que lado da chave cai depende da
-                                            campanha de cada dupla — por isso os confrontos ainda podem mudar.
-                                        </span>
+                                        @if (Padelizou.Services.CruzamentoDoMataMata.ConfrontosDependemDaCampanha(categoria))
+                                        {
+                                            <span class="d-block text-muted mt-1">
+                                                Entre os segundos colocados, quem passa e de que lado da chave cai depende da
+                                                campanha de cada dupla — por isso os confrontos ainda podem mudar.
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="d-block text-muted mt-1">
+                                                Os confrontos são fixos por colocação: falta só saber quem termina em cada posição.
+                                            </span>
+                                        }
                                     </div>
 
                                     @* HORA e QUADRA vêm da MESMA projeção da aba Jogos
@@ -7846,11 +8154,24 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
     }
     <!-- SCRIPT (Coloque no final do arquivo Details.cshtml) -->
     <script>
+            // A ESCOLHA FICA NA SESSÃO (02/12/2026): as ações do card (camisa, alterar, excluir) são POST
+            // com redirect, e a lista voltava pra "Todas as categorias" a cada uma. Por página, e só
+            // depois de alguém escolher — quem nunca mexeu continua abrindo no padrão do servidor.
             function mostrarCategoriaInscritos(categoriaId) {
                 document.querySelectorAll('.categoria-inscritos-conteudo').forEach(function (el) {
                     el.style.display = (el.getAttribute('data-categoria-id') === String(categoriaId)) ? 'block' : 'none';
                 });
+                try { sessionStorage.setItem('pdz-categoria-inscritos:' + location.pathname, String(categoriaId)); } catch (e) { }
             }
+            (function () {
+                var guardada = null;
+                try { guardada = sessionStorage.getItem('pdz-categoria-inscritos:' + location.pathname); } catch (e) { }
+                var seletor = document.getElementById('seletorCategoriaInscritos');
+                if (guardada == null || !seletor) return;
+                if (!Array.prototype.some.call(seletor.options, function (o) { return o.value === guardada; })) return;
+                seletor.value = guardada;
+                mostrarCategoriaInscritos(guardada);
+            })();
 
             function toggleImpedimentosEdicao() {
                 var ligado = document.getElementById('editImpSwitch').checked;

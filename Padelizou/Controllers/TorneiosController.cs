@@ -529,7 +529,29 @@ namespace Padelizou.Controllers
             // Americanos têm a própria conta de rodadas.
             if (torneio.Status == "Chaves em Sorteio" && torneio.Formato == "Padrao")
             {
-                ViewBag.PrevisaoGrade = MontarPrevisaoDaGrade(torneio);
+                var previsao = MontarPrevisaoDaGrade(torneio);
+
+                // ⚠️ O FIM VEM DO ENCAIXE DE VERDADE (02/12/2026). 🗣️ Felipe: *"aqui tá mentindo,
+                // o último jogo não termina esse horário"*. A conta de cima enfileira todos os
+                // jogos nas quadras sem esperar fase nenhuma (o mata-mata colado nos grupos) e
+                // ignora a janela das quadras; a Prévia por fase passa os jogos pelo MESMO
+                // LevasDaGrade do sorteio. A contagem de jogos continua vindo de lá de cima.
+                if (!torneio.SemHorarioPrevisto && previsao.TotalDeJogos > 0)
+                {
+                    var quadrasDaPrevia = await QuadrasDoPlanejamentoAsync(id);
+                    var linhas = PreviaPorFase.Montar(torneio, quadrasDaPrevia.Count > 0
+                            ? quadrasDaPrevia.Select(q => q.Nome).ToList()
+                            : Enumerable.Range(1, Math.Max(1, torneio.QuantidadeQuadras)).Select(i => $"Quadra {i}").ToList(),
+                        await SedesAsync(id));
+                    if (linhas.Where(l => l.Ate != null).OrderBy(l => l.Ate).LastOrDefault() is { Ate: DateTime ultimoInicio } ultima)
+                    {
+                        previsao.FimPrevisto = ultimoInicio.AddMinutes(DuracaoDaPartida.Minutos(torneio, ultima.Fase));
+                        previsao.Dias = PrevisaoDoTorneio.DiasOcupados(previsao.Inicio, ultimoInicio);
+                        previsao.EstouraOPrazo = torneio.DataFim != null && ultimoInicio.Date > torneio.DataFim.Value.Date;
+                    }
+                    previsao.JogosQueNaoCabem = linhas.Sum(l => l.SemHorario);
+                }
+                ViewBag.PrevisaoGrade = previsao;
             }
 
             // Torneio "por fora" com inscrições fechadas: o botão de sortear dá lugar ao
@@ -898,6 +920,16 @@ namespace Padelizou.Controllers
 
             ViewBag.GestaoSoLeitura = ViewBag.PodeGerenciar == true && !ehOrganizadorDeVerdade;
 
+            // O ORGANIZADOR INSCREVE COM AS INSCRIÇÕES ENCERRADAS (02/12/2026, 🗣️ Felipe: *"depois que
+            // encerrar as inscrições os organizadores podem [...] adicionar duplas"*). Até o sorteio: depois
+            // dele, entrar alguém refaz o chaveamento da categoria (parte 2). DuplasController.Create confere de novo.
+            ViewBag.OrganizadorPodeInscrever = ehOrganizadorDeVerdade
+                && torneio.Status != "Inscrições Abertas"
+                && !Padelizou.Services.CancelamentoDoTorneio.EstaCancelado(torneio.Status)
+                // Depois do sorteio também (02/12/2026): a inscrição pede a confirmação de refazer a
+                // chave da categoria, e o servidor recusa se um jogo dela já começou.
+                && torneio.Status != "Finalizado";
+
             // Quem enxerga o botão do grupo no WhatsApp: quem está inscrito e quem cuida do
             // torneio. Fica AQUI, e não na view, porque é uma decisão de quem-pode — a view só
             // pergunta ao Services/GrupoDoTorneioNoWhatsApp se há link pra esta pessoa.
@@ -951,6 +983,14 @@ namespace Padelizou.Controllers
                 // — girar os números é na tela cheia (TorneiosController.Planejamento), porque
                 // esta página é a mais pesada do site e um planejador existe pra ser girado.
                 ViewBag.PlanejamentoResumo = await ResumoDoPlanejamentoAsync(torneio);
+
+                // A MESMA pergunta que o planejador faz à grade depois do sorteio — senão a aba diz
+                // "Cabe" (soma de vagas) com a tela cheia dizendo "Não cabe" (🗣️ Felipe, 02/12/2026:
+                // "cada lugar fala uma coisa"). Mesmas condições de TorneiosController.Planejamento.
+                var (_, sorteadosNaAba) = await JogosDoTorneioAsync(torneio);
+                ViewBag.PlanejamentoSemHorario = sorteadosNaAba && !torneio.SemHorarioPrevisto
+                    ? await JogosSemHorarioNaGradeAsync(id)
+                    : 0;
 
                 // Quantas camisetas de cada tamanho (o que vai pro fornecedor). Só com o brinde ligado.
                 if (torneio.OfereceCamiseta)
@@ -1999,6 +2039,8 @@ namespace Padelizou.Controllers
             // E O QUE O ORGANIZADOR ESCONDEU (21/11/2026, Torneio.OcultarQuemPalpitou): com a opção
             // ligada, o "ver quem votou" some pra quem não organiza. Quem recusa de verdade é o
             // PartidasController.VerVotos — aqui só não se desenha um botão que daria 403.
+            ViewBag.SouAdminDaPlataforma = ObterJogadorIdLogado() is int quemOlha
+                && await _context.Jogadores.AnyAsync(j => j.Id == quemOlha && (j.IsAdminRaiz || j.IsAdminGeral));
             ViewBag.VerQuemPalpitou = euEOPalpitometro.VerQuemPalpitou
                 && (torneioDaTela?.OcultarQuemPalpitou != true || await EhOrganizadorAsync(torneioId, ObterJogadorIdLogado() ?? 0));
 

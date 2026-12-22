@@ -26,7 +26,11 @@ public static class ImpactoDaTroca
         Melhora,      // some algum ponto
     }
 
-    public sealed record Resultado(Nivel Grau, string Texto);
+    public sealed record Resultado(Nivel Grau, string Texto)
+    {
+        public IReadOnlyList<string> Piorou { get; init; } = Array.Empty<string>();
+        public IReadOnlyList<string> Melhorou { get; init; } = Array.Empty<string>();
+    }
 
     /// <summary>
     /// O que muda no Conferir grade se <paramref name="a"/> e <paramref name="b"/> trocarem de
@@ -38,14 +42,68 @@ public static class ImpactoDaTroca
         if (TrocaDeHorario.MotivoParaNaoTrocar(a, b, torneio.Id, sedes) is { } motivo)
             return new Resultado(Nivel.Impossivel, motivo);
 
-        var antes = Contar(torneio, jogos, duplas, sedes);
+        var antes = AuditoriaDaGrade.Conferir(torneio, jogos.ToList(), duplas, sedes);
 
         TrocaDeHorario.Trocar(a!, b!);
-        var depois = Contar(torneio, jogos, duplas, sedes);
+        var depois = AuditoriaDaGrade.Conferir(torneio, jogos.ToList(), duplas, sedes);
         TrocaDeHorario.Trocar(a!, b!);          // desfaz: prever não mexe na grade
 
         return Comparar(antes, depois);
     }
+
+    /// <summary>
+    /// A comparação com o TEXTO de cada achado: além do grau e da contagem, quais achados a
+    /// mexida cria (<see cref="Resultado.Piorou"/>) e quais ela desfaz (<see cref="Resultado.Melhorou"/>).
+    /// </summary>
+    // 🗣️ Felipe, 03/12/2026, no torneio 32: *"quando aparecer, coloca a explicação do que piorou e
+    // por causa de quem"*. "piora: Impedimento (+1)" mandava caçar o achado novo no Conferir grade;
+    // a auditoria já escreve quem e onde, e aqui só se separa o que é novo do que sumiu.
+    //
+    // ⚠️ TOTAL IGUAL NÃO É "NADA MUDA". A troca que desfaz um par colado e cria outro deixa a
+    // contagem igual — mas quem vai jogar sem descanso mudou, e dizer "nada muda" ali é mentir.
+    public static Resultado Comparar(IReadOnlyCollection<AuditoriaDaGrade.Achado> antes,
+        IReadOnlyCollection<AuditoriaDaGrade.Achado> depois)
+    {
+        var resultado = Comparar(Contar(antes), Contar(depois));
+        var piorou = Sobra(depois, antes);
+        var melhorou = Sobra(antes, depois);
+
+        var texto = resultado.Grau == Nivel.Igual && (piorou.Count > 0 || melhorou.Count > 0)
+            ? "O total do Conferir grade fica igual, mas muda quem é afetado."
+            : resultado.Texto;
+
+        return resultado with { Texto = texto, Piorou = piorou, Melhorou = melhorou };
+    }
+
+    // Os achados de `de` que não estão em `menos` — contados um a um, porque o mesmo texto pode
+    // aparecer duas vezes e só uma delas ser nova. Só os que pesam: o mesmo corte de `Contar`.
+    //
+    // ⚠️ A COMPARAÇÃO IGNORA DATA E HORA. O jogo que a troca move leva o achado dele junto
+    // ("Jogo retardatário: … está 10/10 às 09:00" vira "… às 14:00"): é o MESMO problema, no mesmo
+    // jogo e com a mesma gente, e listá-lo como piora E melhora ao mesmo tempo seria ruído. Quem
+    // muda de pessoa (outro nome, outro jogo) continua aparecendo — é o que o Felipe pediu pra ver.
+    private static List<string> Sobra(IEnumerable<AuditoriaDaGrade.Achado> de,
+        IEnumerable<AuditoriaDaGrade.Achado> menos)
+    {
+        static string Linha(AuditoriaDaGrade.Achado a) => $"{a.Regra}: {a.Descricao}";
+        static string Chave(AuditoriaDaGrade.Achado a) => SemDataNemHora.Replace(Linha(a), "#");
+
+        var jaHavia = menos.Where(a => ReparoDaGrade.Peso(a.Regra) > 0)
+            .GroupBy(Chave).ToDictionary(g => g.Key, g => g.Count());
+
+        var sobra = new List<string>();
+        foreach (var achado in de.Where(a => ReparoDaGrade.Peso(a.Regra) > 0)
+                     .OrderByDescending(a => ReparoDaGrade.Peso(a.Regra)))
+        {
+            var chave = Chave(achado);
+            if (jaHavia.TryGetValue(chave, out var n) && n > 0) { jaHavia[chave] = n - 1; continue; }
+            sobra.Add(Linha(achado));
+        }
+        return sobra;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex SemDataNemHora =
+        new(@"\d{2}/\d{2}|\d{2}:\d{2}", System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>
     /// O que mudou entre duas contagens de <see cref="Contar"/>. Serve pra qualquer mexida na

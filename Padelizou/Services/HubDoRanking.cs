@@ -75,8 +75,14 @@ public sealed class HubDoRanking
         // ⚠️ A janela do OFICIAL (que o EstatisticasService já abriu pro hub) serve pro
         // Padelímetro, porque é o mesmo torneio de chave que move os dois. O Americano tem
         // janela PRÓPRIA: são rankings separados, e o rodízio de sábado não move o oficial.
+        // As quatro listas da aba (09/12/2026, Services/ListasDoPadelimetro). O movimento é contado
+        // DENTRO de cada tabela oficial: "+2" é posição entre quem já tinha 10 jogos antes do torneio.
+        hub.PadelimetroListas = ListasDoPadelimetro.Separar(hub.Padelimetro);
         if (hub.JanelaDoMovimento is { } janela)
-            await _padelimetro.AplicarMovimentoAsync(hub.Padelimetro, janela.Corte);
+        {
+            await _padelimetro.AplicarMovimentoAsync(hub.PadelimetroListas.Masculino, janela.Corte, Padelimetro.JogosDeCalibracao);
+            await _padelimetro.AplicarMovimentoAsync(hub.PadelimetroListas.Feminino, janela.Corte, Padelimetro.JogosDeCalibracao);
+        }
 
         hub.JanelaDoAmericano = await MovimentoNoRanking.DoAmericanoAsync(_context, DateTime.Now);
         if (hub.JanelaDoAmericano is { } janelaAmericano)

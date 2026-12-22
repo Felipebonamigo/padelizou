@@ -1,7 +1,8 @@
 namespace Padelizou.Services;
 
-// Os Desafios estão em construção. Enquanto não estiverem prontos, o módulo existe no código,
-// roda em produção e NÃO aparece pra ninguém — só pra quem é admin do Padelizou.
+// Liga/desliga do módulo de Desafios. Desligado, o módulo existe no código, roda em produção e
+// NÃO aparece pra ninguém — desde 09/12/2026 nem pra admin (pedido do Felipe: ocultar os
+// Desafios do sistema), e os varredores do módulo também param.
 //
 // Por que uma chave de configuração e não uma branch: é o mesmo raciocínio do Bar. O módulo
 // mexe em tabelas novas e no menu do site inteiro; segurar isso numa branch por semanas é
@@ -18,7 +19,7 @@ namespace Padelizou.Services;
 // morta (ver DESAFIOS.md, "Buracos conhecidos").
 public class DesafiosSettings
 {
-    // false = em construção: só admin do Padelizou enxerga o menu e as telas.
+    // false = desligado: ninguém enxerga o menu nem as telas, admin incluído; varredores parados.
     // true  = liberado pros jogadores.
     public bool Habilitado { get; set; }
 }

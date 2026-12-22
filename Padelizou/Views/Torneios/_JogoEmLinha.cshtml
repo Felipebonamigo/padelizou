@@ -66,6 +66,10 @@
     // Ver os NOMES de quem palpitou é uma segunda escolha, e ela não some com o palpitômetro:
     // quem desliga só os nomes continua vendo a barra e as porcentagens.
     bool verQuemPalpitou = ViewData["VerQuemPalpitou"] as bool? ?? true;
+    // Antes do jogo começar, os nomes são só do admin (05/12/2026, Services/QuemVotouNoPalpitometro) —
+    // o servidor recusa; aqui só não se desenha a porta que daria 403.
+    verQuemPalpitou = verQuemPalpitou && (Padelizou.Services.QuemVotouNoPalpitometro.JogoJaComecou(jogo.Status)
+        || ViewData["SouAdminDaPlataforma"] as bool? == true);
     bool mostraPalpitometro = palpitometroLiberado && (temPalpite || jogo.Status == "Agendada");
 
     // NOME E SOBRENOME, não só o primeiro nome (Felipe, 08/08/2026): "aqui no americano está
