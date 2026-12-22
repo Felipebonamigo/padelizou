@@ -1,6 +1,6 @@
 // Confirmação do Padelizou no lugar do confirm() do navegador.
 //
-// A view não escreve JavaScript nenhum: põe `data-confirmar` no <form> (ou no <a>) e este
+// A view não escreve JavaScript nenhum: põe `data-confirmar` no <form>, no botão de enviar ou no <a> e este
 // arquivo faz o resto. Marcação em Views/Shared/_ModalConfirmar.cshtml.
 //
 // Por que interceptar no DOCUMENTO e não em cada formulário: metade das telas monta HTML
@@ -65,16 +65,22 @@
             window.location.href = elemento.href;
             return;
         }
-        elemento.dataset.confirmado = "1";
-        if (typeof elemento.requestSubmit === "function") elemento.requestSubmit();
-        else elemento.submit();
+        // O botão vai junto no envio: com dois no mesmo formulário, é o name/value dele que diz qual.
+        var botao = elemento.tagName === "FORM" ? null : elemento;
+        var form = botao ? botao.form : elemento;
+        form.dataset.confirmado = "1";
+        if (typeof form.requestSubmit === "function") botao ? form.requestSubmit(botao) : form.requestSubmit();
+        else form.submit();
     }
 
     document.addEventListener("submit", function (e) {
-        var form = e.target.closest ? e.target.closest("form[data-confirmar]") : null;
+        if (!e.target.closest) return;
+        // A pergunta pode estar no BOTÃO: num formulário com dois, só um deles pergunta.
+        var botao = e.submitter && e.submitter.dataset.confirmar ? e.submitter : null;
+        var form = botao ? botao.form : e.target.closest("form[data-confirmar]");
         if (!form || form.dataset.confirmado === "1") return;
         e.preventDefault();
-        abrir(form);
+        abrir(botao || form);
     });
 
     document.addEventListener("click", function (e) {

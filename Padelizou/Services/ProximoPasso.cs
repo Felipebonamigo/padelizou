@@ -218,6 +218,8 @@ public static class ProximoPasso
             var agendadas = fatos.Partidas.Where(p => p.Status == "Agendada").ToList();
             var jogos = new Destino(Aba: "#jogosDoTorneio", Rolar: "#jogosTabs");
 
+            var problema = new Botao("Deu problema?", "life-preserver", new(Controller: "Torneios", Acao: "DeuProblema", Id: torneio.Id));
+
             // Torneio "por ordem" não promete hora: nele nada atrasa.
             var atrasados = torneio.SemHorarioPrevisto ? []
                 : agendadas.Where(p => QuadraAtrasada.PassouDaHora(p, agora)).OrderBy(p => p.HorarioPrevisto).ToList();
@@ -240,13 +242,13 @@ public static class ProximoPasso
             if (naoComecou && !torneio.SemHorarioPrevisto && primeiro > agora)
                 return new(N(Jogar), etapas, "Tudo pronto para os jogos",
                     $"O primeiro jogo é dia {primeiro:dd/MM} às {primeiro:HH:mm}. No dia, comece os jogos e marque os placares na aba Jogos.",
-                    [new("Ver os jogos", "calendar-week", jogos)], "Vale olhar", pendencias);
+                    [new("Ver os jogos", "calendar-week", jogos), problema], "Vale olhar", pendencias);
 
             return new(N(Jogar), etapas, "Marque os placares",
                 aoVivo.Count + agendadas.Count == 0 ? "Todos os jogos marcados já terminaram."
                     : $"{Plural(aoVivo.Count, "jogo", "jogos")} em quadra e {agendadas.Count} {(agendadas.Count == 1 ? "marcado" : "marcados")} para jogar.",
                 [new("Ir para os jogos", "play-circle-fill", jogos),
-                 new("Abrir o telão", "tv", new(Controller: "Torneios", Acao: "Telao", Id: torneio.Id))],
+                 new("Abrir o telão", "tv", new(Controller: "Torneios", Acao: "Telao", Id: torneio.Id)), problema],
                 "Precisa de você agora", pendencias);
         }
     }
