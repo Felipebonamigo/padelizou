@@ -4372,3 +4372,33 @@ a.pdz-grupo-jogo[href]:focus-visible {
 .pdz-etapa:not([open]) > summary { border-bottom: 0; }
 .pdz-etapa-seta { transition: transform .15s; }
 .pdz-etapa:not([open]) .pdz-etapa-seta { transform: rotate(-90deg); }
+
+/* ── SEU PRÓXIMO PASSO (22/12/2026, Views/Torneios/_ProximoPasso) ─────────────────────── */
+.pdz-passo {
+    background: var(--pdz-surface);
+    border: 1px solid var(--pdz-border);
+    border-radius: var(--radius);
+    box-shadow: var(--pdz-shadow-md);
+    padding: 1.1rem;
+    color: var(--pdz-ink);
+}
+.pdz-passo-topo { display: flex; justify-content: space-between; font-size: .78rem; font-weight: 600; color: var(--pdz-muted); }
+.pdz-passo-barra { display: flex; gap: 4px; margin: .55rem 0 1rem; }
+.pdz-passo-barra i { flex: 1; height: 6px; border-radius: 9px; background: var(--pdz-border); }
+.pdz-passo-barra .feita { background: var(--pdz-lime); }
+.pdz-passo-barra .atual { background: var(--pdz-lime); opacity: .5; }
+.pdz-passo h3 { font-size: 1.2rem; font-weight: 700; margin: 0 0 .3rem; color: var(--pdz-ink); }
+.pdz-passo p { margin: 0 0 .85rem; font-size: .93rem; }
+.pdz-passo-pendencias { margin-top: 1rem; border-top: 1px solid var(--pdz-border); padding-top: .7rem; }
+.pdz-passo-pendencias > strong { font-size: .8rem; color: var(--pdz-muted); }
+.pdz-passo-linha { display: flex; align-items: center; gap: .6rem; padding: .5rem 0; font-size: .9rem; }
+.pdz-passo-linha span { flex: 1; min-width: 0; }
+.pdz-passo-linha a { font-weight: 700; white-space: nowrap; color: var(--pdz-ink); text-decoration: underline; text-underline-offset: 3px; padding: .3rem 0; }
+.pdz-passo-linha .bi { font-size: 1.05rem; color: var(--pdz-muted); }
+.pdz-passo-linha.urgente .bi { color: #d98a00; }
+.pdz-passo summary { font-size: .85rem; font-weight: 600; color: var(--pdz-muted); margin-top: .7rem; cursor: pointer; }
+.pdz-passo ol { list-style: none; padding: 0; margin: .6rem 0 0; font-size: .9rem; }
+.pdz-passo li { display: flex; gap: .6rem; padding: .35rem 0; }
+.pdz-passo li.atual { font-weight: 700; }
+.pdz-passo li.depois { color: var(--pdz-muted); }
+.pdz-passo li .bi-check-circle-fill { color: var(--pdz-lime-600); }
