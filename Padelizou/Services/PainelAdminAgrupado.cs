@@ -75,18 +75,6 @@ public static class PainelAdminAgrupado
             }),
 
         new(
-            Titulo: "Parceiros",
-            Descricao: "O caderno de quem trouxe quem, e em que pé está cada indicação.",
-            DescricaoDoRaiz: "Quanto cada parceiro tem a receber, e o caderno de quem trouxe quem.",
-            Icone: "bi-people",
-            Abas: new AbaDoPainel[]
-            {
-                // Dinheiro: quanto cada parceiro tem a receber. Só o raiz (18/08/2026).
-                new("Comissões", "Comissoes", "bi-cash-coin", SoRaiz: true),
-                new("Indicações", "Leads", "bi-person-plus"),
-            }),
-
-        new(
             Titulo: "Torneios: aprovar e liberar",
             Descricao: "Todo torneio nasce fora da vitrine — e o perfil de organizador é liberado pessoa a pessoa.",
             Icone: "bi-patch-check",
@@ -100,7 +88,7 @@ public static class PainelAdminAgrupado
 
     // As abas que esta pessoa enxerga. Mora aqui, e não nas duas views, porque o cartão em
     // /Admin e a barra de abas dentro da tela precisam concordar: uma aba escondida num lugar e
-    // visível no outro é como o administrador nomeado chegaria em /Admin/Comissoes por um
+    // visível no outro é como o administrador nomeado chegaria numa tela do raiz por um
     // caminho lateral e levaria um Forbid sem entender.
     public static IReadOnlyList<AbaDoPainel> AbasVisiveis(GrupoDoPainel grupo, bool ehRaiz) =>
         grupo.Abas.Where(a => !a.SoRaiz || ehRaiz).ToList();

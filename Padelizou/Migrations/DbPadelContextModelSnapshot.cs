@@ -2146,9 +2146,6 @@ namespace Padelizou.Migrations
                     b.Property<bool>("IsOrganizadorTorneio")
                         .HasColumnType("boolean");
 
-                    b.Property<bool>("IsParceiroComercial")
-                        .HasColumnType("boolean");
-
                     b.Property<bool>("IsParceiroRanking")
                         .HasColumnType("boolean");
 
@@ -2481,68 +2478,6 @@ namespace Padelizou.Migrations
                     b.HasIndex("ClubeId", "QuitadoEm", "Vencimento");
 
                     b.ToTable("LancamentoFinanceiro");
-                });
-
-            modelBuilder.Entity("Padelizou.Models.LeadComercial", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int?>("ClienteId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Contato")
-                        .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("character varying(120)");
-
-                    b.Property<DateTime?>("FechadoEm")
-                        .HasColumnType("timestamp without time zone");
-
-                    b.Property<string>("MotivoPerda")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<string>("Observacao")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<int>("ParceiroId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("RegistradoEm")
-                        .HasColumnType("timestamp without time zone");
-
-                    b.Property<int?>("RegistradoPorId")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.Property<string>("Telefone")
-                        .IsRequired()
-                        .HasMaxLength(11)
-                        .HasColumnType("character varying(11)");
-
-                    b.Property<string>("Tipo")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ClienteId");
-
-                    b.HasIndex("ParceiroId");
-
-                    b.HasIndex("Telefone");
-
-                    b.ToTable("LeadsComerciais");
                 });
 
             modelBuilder.Entity("Padelizou.Models.LocalAula", b =>
@@ -3383,41 +3318,6 @@ namespace Padelizou.Migrations
                     b.HasIndex("CategoriaPadraoId", "TerminouEm");
 
                     b.ToTable("ReinadoNoCinturao");
-                });
-
-            modelBuilder.Entity("Padelizou.Models.RepasseAoParceiro", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("Observacao")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.Property<DateTime>("PagoEm")
-                        .HasColumnType("timestamp without time zone");
-
-                    b.Property<int>("ParceiroId")
-                        .HasColumnType("integer");
-
-                    b.Property<DateTime>("RegistradoEm")
-                        .HasColumnType("timestamp without time zone");
-
-                    b.Property<int?>("RegistradoPorId")
-                        .HasColumnType("integer");
-
-                    b.Property<decimal>("Valor")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("numeric(10,2)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("ParceiroId");
-
-                    b.ToTable("RepassesAoParceiro");
                 });
 
             modelBuilder.Entity("Padelizou.Models.ReservaDeHorario", b =>
@@ -5473,24 +5373,6 @@ namespace Padelizou.Migrations
                     b.Navigation("Clube");
                 });
 
-            modelBuilder.Entity("Padelizou.Models.LeadComercial", b =>
-                {
-                    b.HasOne("Padelizou.Models.Jogador", "Cliente")
-                        .WithMany()
-                        .HasForeignKey("ClienteId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Padelizou.Models.Jogador", "Parceiro")
-                        .WithMany()
-                        .HasForeignKey("ParceiroId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Cliente");
-
-                    b.Navigation("Parceiro");
-                });
-
             modelBuilder.Entity("Padelizou.Models.LocalAula", b =>
                 {
                     b.HasOne("Padelizou.Models.Jogador", "Professor")
@@ -5862,17 +5744,6 @@ namespace Padelizou.Migrations
                     b.Navigation("Jogador1");
 
                     b.Navigation("Jogador2");
-                });
-
-            modelBuilder.Entity("Padelizou.Models.RepasseAoParceiro", b =>
-                {
-                    b.HasOne("Padelizou.Models.Jogador", "Parceiro")
-                        .WithMany()
-                        .HasForeignKey("ParceiroId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Parceiro");
                 });
 
             modelBuilder.Entity("Padelizou.Models.ReservaDeHorario", b =>

@@ -6,27 +6,18 @@
     Uso, no topo de cada tela do grupo:  <partial name="_AbasDoPainel" />
 
     ⚠️ Some sozinha quando a tela não pertence a grupo nenhum, e quando sobra uma aba só —
-    é o caso do parceiro comercial, que enxerga apenas as próprias comissões e pra quem uma
-    "barra de navegação" de um item seria só ruído.
+    uma "barra de navegação" de um item seria só ruído.
 *@
 @{
     var actionAtual = ViewContext.RouteData.Values["action"]?.ToString();
     var grupo = Padelizou.Services.PainelAdminAgrupado.DoAction(actionAtual);
 
-    // A aba de INDICAÇÕES é da casa. O parceiro comercial chega em /Admin/Comissoes com o id
-    // dele imposto pela sessão (ver AdminController.Comissoes) — mostrar a ele um caminho pro
-    // caderno de quem-trouxe-quem seria oferecer a carteira de contatos dos concorrentes.
-    // Aqui é cortesia; quem recusa a entrada é a action, que exige admin.
-    var soVeAsProprias = ViewBag.SoVeAsProprias as bool? ?? false;
-
-    // As abas de DINHEIRO (Comissões) são do raiz. O mesmo filtro que desenha os cartões em
-    // /Admin — sem ele, o administrador nomeado veria em Indicações uma aba "Comissões" que o
-    // recusa no clique. Pelo crachá porque a view não tem o Jogador na mão; a trava é a action.
+    // As abas marcadas SoRaiz são do raiz. O mesmo filtro que desenha os cartões em
+    // /Admin — sem ele, o administrador nomeado veria uma aba que o recusa no clique. Pelo crachá porque a view não tem o Jogador na mão; a trava é a action.
     var ehRaizAqui = Padelizou.Services.PoderesNoSistema.PodeVerDinheiro(User);
     var abas = grupo == null
         ? null
         : Padelizou.Services.PainelAdminAgrupado.AbasVisiveis(grupo, ehRaizAqui)
-            .Where(a => !soVeAsProprias || string.Equals(a.Action, actionAtual, StringComparison.OrdinalIgnoreCase))
             .ToList();
 }
 

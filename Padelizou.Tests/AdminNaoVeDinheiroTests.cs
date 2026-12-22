@@ -94,42 +94,6 @@ public class AdminNaoVeDinheiroTests
     // ── AS TELAS DO PAINEL ────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Comissoes_recusa_o_administrador_nomeado()
-    {
-        using var ctx = TestInfra.NovoContexto();
-        var nomeado = Adicionar(ctx, Com(geral: true));
-
-        Assert.IsType<RedirectToActionResult>(await Painel(ctx, nomeado.Id).Comissoes(null));
-    }
-
-    [Fact]
-    public async Task Comissoes_abre_pro_raiz()
-    {
-        using var ctx = TestInfra.NovoContexto();
-        var felipe = Adicionar(ctx, Com(raiz: true));
-
-        Assert.IsType<ViewResult>(await Painel(ctx, felipe.Id).Comissoes(null));
-    }
-
-    [Fact]
-    public async Task Registrar_repasse_recusa_o_administrador_nomeado()
-    {
-        // A porta da tela e a da gravação são checagens diferentes: fechar só a primeira
-        // deixaria o POST de pé pra quem soubesse o endereço.
-        using var ctx = TestInfra.NovoContexto();
-        var nomeado = Adicionar(ctx, Com(geral: true));
-        var parceiro = Adicionar(ctx, new Jogador
-        {
-            Nome = "Ana Vendedora", Cpf = "99900000011", IsParceiroComercial = true,
-        });
-
-        var resposta = await Painel(ctx, nomeado.Id).RegistrarRepasse(parceiro.Id, 30m, null, null);
-
-        Assert.IsType<ForbidResult>(resposta);
-        Assert.Empty(ctx.RepassesAoParceiro);
-    }
-
-    [Fact]
     public async Task Registro_de_resultados_e_do_raiz()
     {
         // A tela mostra o nosso CUSTO e a MARGEM de cada pedido, e responder é fechar preço
@@ -196,30 +160,6 @@ public class AdminNaoVeDinheiroTests
     // ── O PAINEL: O CARTÃO E A ABA ────────────────────────────────────────────────────
 
     [Fact]
-    public void A_aba_de_comissoes_some_pra_quem_nao_e_raiz()
-    {
-        var parceiros = PainelAdminAgrupado.Grupos.Single(g => g.Titulo == "Parceiros");
-
-        var doNomeado = PainelAdminAgrupado.AbasVisiveis(parceiros, ehRaiz: false);
-        var doRaiz = PainelAdminAgrupado.AbasVisiveis(parceiros, ehRaiz: true);
-
-        Assert.DoesNotContain(doNomeado, a => a.Action == "Comissoes");
-        Assert.Contains(doNomeado, a => a.Action == "Leads");
-        Assert.Contains(doRaiz, a => a.Action == "Comissoes");
-    }
-
-    [Fact]
-    public void O_cartao_de_parceiros_continua_de_pe_e_abre_nas_indicacoes()
-    {
-        // ⚠️ O cartão abre na primeira aba VISÍVEL. Apontando pra `Abas[0]` (Comissões), o
-        // administrador nomeado levaria um Forbid clicando no cartão que o painel ofereceu.
-        var visiveis = PainelAdminAgrupado.GruposVisiveis(ehRaiz: false);
-        var parceiros = Assert.Single(visiveis, g => g.Titulo == "Parceiros");
-
-        Assert.Equal("Leads", PainelAdminAgrupado.AbasVisiveis(parceiros, ehRaiz: false)[0].Action);
-    }
-
-    [Fact]
     public void Todo_grupo_visivel_tem_pelo_menos_uma_aba()
     {
         // Cartão que promete abas e abre numa tela sem nenhuma é pior do que cartão nenhum —
@@ -232,13 +172,13 @@ public class AdminNaoVeDinheiroTests
     [Fact]
     public void O_cartao_nao_promete_dinheiro_pra_quem_nao_vai_encontrar()
     {
-        // A descrição é parte do contrato do cartão: "quanto cada parceiro tem a receber"
-        // dito a quem abre uma tela sem valor nenhum é o painel mentindo.
+        // A descrição é parte do contrato do cartão: "pagamentos e o teto do MEI" dito a quem
+        // abre uma tela sem valor nenhum é o painel mentindo.
         foreach (var grupo in PainelAdminAgrupado.GruposVisiveis(ehRaiz: false))
-            Assert.DoesNotContain("receber", grupo.DescricaoPara(ehRaiz: false));
+            Assert.DoesNotContain("pagamentos", grupo.DescricaoPara(ehRaiz: false));
 
-        var parceiros = PainelAdminAgrupado.Grupos.Single(g => g.Titulo == "Parceiros");
-        Assert.Contains("receber", parceiros.DescricaoPara(ehRaiz: true));
+        var numeros = PainelAdminAgrupado.Grupos.Single(g => g.Titulo == "Números do Padelizou");
+        Assert.Contains("pagamentos", numeros.DescricaoPara(ehRaiz: true));
     }
 
     // ── FORA DO PAINEL: O CAIXA DO TORNEIO E A TAXA ───────────────────────────────────

@@ -144,7 +144,7 @@ sem ter rodado o comando **naquele mesmo turno** e lido a saída. "Deveria funci
 2. **O que vem depois**: `PROXIMOS-PASSOS.md` — a lista da análise de 13/11/2026 (defeitos,
    hospedagem, torneios, ranking), com evidência e esforço. Fechou um item, marque lá.
 3. Área específica: `RANKING.md` (Padelímetro/pontuação), `ESTORNO.md`, `RECEBIMENTO.md`
-   (pagamentos/Asaas), `WHATSAPP.md`, `EMAIL.md`, `ANDROID.md`, `PARCEIROS.md`,
+   (pagamentos/Asaas), `WHATSAPP.md`, `EMAIL.md`, `ANDROID.md`,
    `API-TORNEIOS.md`, `AMBIENTE-LOCAL.md`, `TRABALHAR-FORA.md`, `infra/vps/README.md`
    (deploy/backup/VPS).
 4. **Antes de paralelizar qualquer coisa**: `ONDAS-PARALELAS.md`. Duas tarefas só rodam

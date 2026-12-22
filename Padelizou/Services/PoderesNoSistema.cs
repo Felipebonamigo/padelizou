@@ -103,32 +103,4 @@ public static class PoderesNoSistema
     // NÃO cai nisto — a flag soma, não substitui, igual à do assistente.
     public static bool SoVeORelatorioDoRanking(Jogador? jogador) =>
         jogador is { IsParceiroRanking: true } && !PodeOlharTudo(jogador);
-
-    // ── O PARCEIRO COMERCIAL: UMA TELA, E SÓ AS LINHAS DELE ────────────────────────────
-    //
-    // Quinto perfil (11/08/2026), e o mais estreito de todos. O parceiro do Ranking vê UMA
-    // tela inteira; este vê uma tela FILTRADA NELE. A diferença é o que está em jogo: dois
-    // parceiros comerciais disputam os mesmos contatos, e a tela mostra quem cada um trouxe,
-    // quanto rendeu e quanto vai receber. Um enxergar o outro é vazamento entre concorrentes.
-    //
-    // ⚠️ ESTAS DUAS FUNÇÕES NÃO SÃO A TRAVA — elas só dizem quem entra na tela. Quem garante
-    // que o parceiro vê apenas as próprias linhas é AdminController.Comissoes, que IMPÕE o id
-    // da sessão e ignora a query string. Uma checagem de "pode ver a tela" nunca responde
-    // "pode ver ESTA linha", e confundir as duas é como se vaza dado em painel filtrado.
-    //
-    // ⚠️ A tela é DINHEIRO inteiro, então quem é da casa entra por `PodeVerDinheiro` — o
-    // administrador nomeado e o assistente não veem a carteira de ninguém (18/08/2026).
-    public static bool PodeVerComissoesDeParceiro(Jogador? jogador) =>
-        PodeVerDinheiro(jogador) || jogador is { IsParceiroComercial: true };
-
-    // Está aqui SÓ por causa do extrato dele: o resto do painel não existe do lado de lá.
-    // Parceiro que também seja RAIZ (o Felipe indicando alguém) NÃO cai nisto — a flag soma,
-    // não substitui, igual às outras duas.
-    //
-    // ⚠️ Administrador nomeado que também seja parceiro comercial cai aqui SIM, e é o certo:
-    // ele vê o extrato dele porque é o dinheiro DELE, e não o dos outros. O desvio de /Admin
-    // que usa esta função só acontece pra quem não tem painel nenhum (ver Index), então ele
-    // continua caindo no painel normalmente.
-    public static bool SoVeAsPropriasComissoes(Jogador? jogador) =>
-        jogador is { IsParceiroComercial: true } && !PodeVerDinheiro(jogador);
 }
