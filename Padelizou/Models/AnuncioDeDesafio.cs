@@ -14,7 +14,7 @@ namespace Padelizou.Models;
 //    descobriria por um push de desafio JÁ ACEITO.
 //
 //  · `Expirado` NÃO É STATUS. Um anúncio vale até `ValeAte` e quem responde "acabou?" é o
-//    relógio, na leitura — nunca uma coluna virada por job. É a lição de LeadsComerciais: job
+//    relógio, na leitura — nunca uma coluna virada por job. É a lição do antigo caderno de indicações: job
 //    que falha calado transforma anúncio vivo em anúncio morto sem ninguém saber. E anúncio
 //    vencido NÃO cancela desafio já aceito: aquilo é compromisso entre quatro pessoas e
 //    sobrevive ao anúncio que o gerou (ver Services/SemanaDoDesafio).

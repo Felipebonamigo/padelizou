@@ -115,7 +115,7 @@ O anúncio com data vale até **domingo 23:59**. Renovar é um clique.
 Duas travas, e nenhuma é detalhe:
 
 - **`Expirado` é LIDO do relógio, nunca gravado.** É a lição literal de
-  `Services/LeadsComerciais`: um job que vira a chave à meia-noite e falha calado transforma
+  o antigo caderno de indicações (removido em 22/12/2026): um job que vira a chave à meia-noite e falha calado transforma
   anúncio vivo em anúncio morto sem ninguém saber.
 - **Anúncio expirado NÃO cancela desafio já aceito.** Um desafio aceito na sexta para jogar na
   terça é compromisso entre quatro pessoas; ele sobrevive ao anúncio que o gerou. (A memória
