@@ -38,12 +38,15 @@ public static class QuadraAtrasada
             // Quem já ouviu "seu jogo é o próximo" já está por perto — pra ele a quadra não
             // está atrasada, está vagando. Os dois avisos juntos se contradizem.
             .Where(p => p.AvisoProximoEnviadoEm == null)
-            .Where(p => p.HorarioPrevisto != null)
-            .Where(p => agora - p.HorarioPrevisto!.Value >= Tolerancia)
-            .Where(p => agora - p.HorarioPrevisto!.Value <= Teto)
+            .Where(p => PassouDaHora(p, agora))
             .OrderBy(p => p.HorarioPrevisto)
             .ToList();
     }
+
+    // Só o relógio, sem perguntar se o push já saiu: o cartão do organizador (ProximoPasso) segue
+    // mostrando o jogo parado depois que os jogadores foram avisados.
+    public static bool PassouDaHora(Partida partida, DateTime agora) =>
+        partida.HorarioPrevisto is DateTime hora && agora - hora >= Tolerancia && agora - hora <= Teto;
 
     // "Hoje tem torneio acontecendo": alguma partida ao vivo agora, ou alguma que começou
     // ou terminou HOJE. Final de ontem não conta — senão o segundo dia de um torneio

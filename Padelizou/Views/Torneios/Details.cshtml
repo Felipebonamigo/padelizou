@@ -333,6 +333,12 @@
     </p>
 }
 
+@* SEU PRÓXIMO PASSO: só chega pra quem organiza de verdade (o controller decide). *@
+@if (ViewBag.ProximoPasso is Padelizou.Services.ProximoPasso.Cartao proximoPasso)
+{
+    <partial name="_ProximoPasso" model="proximoPasso" />
+}
+
 @* AS FERRAMENTAS DO DIA SÃO A PRIMEIRA COISA DA TELA depois que a chave é publicada (10/09/2026).
    🗣️ Felipe, com o torneio do Er no ar: *"acho que a ferramentas do organizador tem q ser a
    primeira coisa da tela, depois que as chaves foram publicadas"*. Elas eram o ÚLTIMO bloco do
