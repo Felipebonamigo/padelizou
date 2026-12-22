@@ -1,0 +1,84 @@
+@using Padelizou.Services
+@model ProximoPasso.Cartao
+
+@* SEU PRÓXIMO PASSO (22/12/2026). O que dizer e pra onde levar é do Services/ProximoPasso; aqui só
+   se desenha. ⚠️ SEM FORMULÁRIO: o botão abre a aba e rola até o botão de verdade do painel, que
+   é onde moram as confirmações. *@
+@functions {
+    private string? Href(ProximoPasso.Destino d) =>
+        d.Acao != null ? Url.Action(d.Acao, d.Controller, new { id = d.Id }) : d.Aba ?? d.Modal;
+}
+<section class="pdz-passo mb-3" aria-label="Seu próximo passo">
+    <div class="pdz-passo-topo">
+        <span>Seu próximo passo</span>
+        <span>@(Model.Concluido ? "Concluído" : $"Etapa {Model.Etapa} de {Model.Etapas.Count}")</span>
+    </div>
+    <div class="pdz-passo-barra" aria-hidden="true">
+        @for (int i = 1; i <= Model.Etapas.Count; i++)
+        {
+            <i class="@(i < Model.Etapa ? "feita" : i == Model.Etapa ? "atual" : "")"></i>
+        }
+    </div>
+    <h3>@Model.Titulo</h3>
+    <p>@Model.Frase</p>
+    <div class="d-flex flex-wrap gap-2">
+        @for (int i = 0; i < Model.Acoes.Count; i++)
+        {
+            var b = Model.Acoes[i];
+            <a href="@Href(b.Destino)" class="btn @(i == 0 ? "btn-padel" : "btn-outline-secondary") rounded-pill px-3"
+               data-bs-toggle="@(b.Destino.Modal != null ? "modal" : null)"
+               data-passo-aba="@b.Destino.Aba" data-passo-rolar="@b.Destino.Rolar"><i class="bi bi-@b.Icone me-1"></i>@b.Texto</a>
+        }
+    </div>
+    @if (Model.Pendencias.Count > 0)
+    {
+        <div class="pdz-passo-pendencias">
+            <strong>@Model.TituloDasPendencias</strong>
+            @foreach (var p in Model.Pendencias)
+            {
+                <div class="pdz-passo-linha @(p.Urgente ? "urgente" : "")">
+                    <i class="bi bi-@p.Icone" aria-hidden="true"></i>
+                    <span>@p.Texto</span>
+                    @if (p.Destino != null)
+                    {
+                        <a href="@Href(p.Destino)" data-passo-aba="@p.Destino.Aba" data-passo-rolar="@p.Destino.Rolar">@p.Acao</a>
+                    }
+                </div>
+            }
+        </div>
+    }
+    <details>
+        <summary>Ver o caminho todo</summary>
+        <ol>
+            @for (int i = 1; i <= Model.Etapas.Count; i++)
+            {
+                <li class="@(i < Model.Etapa ? "" : i == Model.Etapa ? "atual" : "depois")">
+                    <i class="bi bi-@(i < Model.Etapa ? "check-circle-fill" : i == Model.Etapa ? "arrow-right-circle-fill" : "circle")" aria-hidden="true"></i>@Model.Etapas[i - 1]
+                </li>
+            }
+        </ol>
+    </details>
+</section>
+<script>
+    // Abre a aba e rola até o botão de verdade. `pdzMostrarAba` nasce no fim da Details e espera a
+    // animação da aba: antes disso o alvo mede 0x0 e a rolagem não sai do lugar.
+    document.addEventListener('click', function (e) {
+        var link = e.target.closest('[data-passo-aba]');
+        if (!link || !window.bootstrap || typeof pdzMostrarAba !== 'function') return;
+        e.preventDefault();
+        var aba = link.getAttribute('data-passo-aba');
+        pdzMostrarAba('#torneioTabs', aba, function () {
+            var rolar = link.getAttribute('data-passo-rolar');
+            var alvo = (rolar && document.querySelector(rolar)) || document.querySelector(aba);
+            if (!alvo) return;
+            var ir = function () {
+                alvo.scrollIntoView({ behavior: 'smooth', block: alvo.matches('.tab-pane, .collapse, #jogosTabs, #categoriasDoTorneio') ? 'start' : 'center' });
+            };
+            // Recolhido mede 0: abre primeiro, rola depois.
+            if (alvo.matches('.collapse:not(.show)')) {
+                alvo.addEventListener('shown.bs.collapse', ir, { once: true });
+                bootstrap.Collapse.getOrCreateInstance(alvo, { toggle: false }).show();
+            } else ir();
+        });
+    });
+</script>

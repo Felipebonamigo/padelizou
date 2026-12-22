@@ -1391,6 +1391,11 @@ namespace Padelizou.Controllers
             ViewBag.PainelDoTreta = await new FinalissimaDtn(_context)
                 .PainelAsync(id, jogadorLogadoId, ehOrganizadorDeVerdade);
 
+            // O assistente do sistema acompanha mas não age: mandar "sorteie" pra ele seria um botão
+            // que não funciona.
+            if (ehOrganizadorDeVerdade)
+                ViewBag.ProximoPasso = await MontarProximoPassoAsync(torneio);
+
             return View(torneio);
         }
         public async Task<IActionResult> Jogos(int id, int? timeFiltroId, int[]? categoriaFiltroIds, bool soMeusJogos = false,
