@@ -1,0 +1,140 @@
+@{
+    ViewData["Title"] = "Como funciona um torneio";
+    ViewData["Descricao"] = "Da criação ao campeão: como criar um torneio de padel, receber inscrições, sortear as chaves, marcar os resultados e acompanhar tudo ao vivo.";
+}
+@* COMO FUNCIONA (Felipe, 22/12/2026): "explicando cada etapa do torneio, sem os valores exatos".
+
+   ⚠️ SEM PREÇO NEM TAXA: eles saem de configuração e mudam sem republicar — quem responde é a
+   tela de criação. ComoFuncionaOTorneioTests reprova valor aqui.
+   ⚠️ AS TELAS SÃO DESENHOS COM NOMES INVENTADOS, não prints: seguem o tema claro/escuro e não
+   expõem jogador. O preço é este arquivo não mudar sozinho: mexeu no fluxo do torneio (criação,
+   sorteio, placar, ao vivo), releia o texto. Só entra aqui o que o sistema REALMENTE faz. *@
+<style>
+.cf{max-width:960px}
+.cf-indice{display:flex;gap:.5rem;overflow-x:auto;padding:.25rem 0 .75rem;scrollbar-width:none}
+.cf-indice a{flex:0 0 auto;text-decoration:none;font-weight:600;font-size:.85rem;color:var(--pdz-ink);background:var(--pdz-surface);border:1px solid var(--pdz-border);border-radius:99px;padding:.45rem .9rem}
+.cf-indice b{color:var(--pdz-lime-600);margin-right:.25rem}
+.cf-etapa{display:grid;gap:1.25rem;grid-template-columns:1fr;padding:1.75rem 0;border-top:1px solid var(--pdz-border);scroll-margin-top:5rem}
+@@media(min-width:768px){.cf-etapa{grid-template-columns:1fr 1fr;gap:2.25rem;align-items:center;padding:2.5rem 0}}
+.cf-num{display:inline-flex;width:2.1rem;height:2.1rem;border-radius:50%;align-items:center;justify-content:center;background:var(--pdz-lime);color:#141d33;font-weight:800;font-family:var(--font-display)}
+.cf-quem{font-size:.75rem;font-weight:600;color:var(--pdz-muted)}
+.cf-etapa h2{font-size:1.3rem;font-weight:700;color:var(--pdz-ink);margin:.6rem 0 .5rem}
+.cf-etapa p,.cf-etapa li{color:var(--pdz-ink);font-size:.95rem}
+.cf-etapa ul{padding-left:1.1rem;margin-bottom:0}.cf-etapa li{margin-bottom:.4rem}
+.cf-tela{background:var(--pdz-surface);border:1px solid var(--pdz-border);border-radius:var(--radius);box-shadow:var(--pdz-shadow-md);padding:1rem;color:var(--pdz-ink);font-size:.85rem;min-width:0}
+.cf-tela>figcaption,.cf-leg{font-size:.75rem;color:var(--pdz-muted);margin-top:.6rem}
+.cf-campo{border:1px solid var(--pdz-border);background:var(--pdz-surface-alt);border-radius:10px;padding:.5rem .7rem;margin-bottom:.5rem}
+.cf-campo small{display:block;color:var(--pdz-muted);font-size:.7rem}
+.cf-lin{display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.5rem 0;border-bottom:1px solid var(--pdz-border)}
+.cf-lin:last-of-type{border:0}
+.cf-ok{color:#141d33;background:var(--pdz-lime);border-radius:99px;font-size:.7rem;font-weight:700;padding:.15rem .55rem;white-space:nowrap}
+.cf-esp{color:var(--pdz-ink);background:var(--pdz-surface-alt);border-radius:99px;font-size:.7rem;font-weight:700;padding:.15rem .55rem;white-space:nowrap}
+.cf-bot{background:var(--pdz-lime);color:#141d33;border-radius:99px;text-align:center;font-weight:700;padding:.55rem;margin-top:.7rem}
+.cf-tela .pdz-live-card{margin:0}
+.cf-nome{color:#fff;font-weight:600}
+.cf-video{aspect-ratio:16/9;background:linear-gradient(160deg,#1d5f8f,#2f86bd);position:relative;overflow:hidden}
+.cf-video svg{width:100%;height:100%;display:block}
+.cf-play{position:absolute;inset:0;margin:auto;width:62px;height:44px;border-radius:12px;background:#f00;color:#fff;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+.cf-tv{background:#0c1a33;border-radius:10px;border:6px solid #05080f;color:#f1f5f9;padding:.7rem;margin-top:1rem}
+.cf-tv-g{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.cf-tv-g>div{background:rgba(255,255,255,.07);border-radius:8px;padding:.5rem;font-size:.72rem}
+.cf-tl{display:flex;justify-content:space-between;align-items:center}.cf-tv b{color:#a3e635;font-size:1rem}
+</style>
+<div class="container px-3 mt-4 mb-5 cf">
+ <h1 class="fw-bold" style="font-size:1.7rem;color:var(--pdz-ink)">Como funciona um torneio no Padelizou</h1>
+ <p class="text-muted">Da criação ao campeão, em seis etapas. As telas abaixo são ilustrações, com nomes inventados.</p>
+ <nav class="cf-indice" aria-label="Etapas"><a href="#criar"><b>1</b>Criar</a><a href="#inscricoes"><b>2</b>Inscrições</a><a href="#sorteio"><b>3</b>Sorteio</a><a href="#placar"><b>4</b>Placar</a><a href="#aovivo"><b>5</b>Ao vivo</a><a href="#final"><b>6</b>Final</a></nav>
+
+ <section class="cf-etapa" id="criar"><div>
+  <span class="cf-num">1</span> <span class="cf-quem">Quem faz: organizador</span>
+  <h2>Crie o torneio</h2>
+  <p>Em Torneios, toque em <strong>Criar seu Torneio</strong> e preencha:</p>
+  <ul><li><strong>Formato:</strong> Oficial, com duplas fixas, grupos e mata-mata, ou Americano, em que os parceiros trocam a cada rodada.</li>
+  <li><strong>Clube, data, quadras e duração dos jogos.</strong> O sistema mostra se tudo cabe no tempo que você tem.</li>
+  <li><strong>Categorias e regra de placar,</strong> que pode mudar nas finais.</li>
+  <li><strong>Inscrição:</strong> o valor, como você recebe e se aceita impedimento de horário.</li></ul>
+  <p class="cf-leg mb-0">Ainda montando? Crie oculto e publique quando estiver pronto. O Oficial precisa de uma liberação, pedida na própria tela.</p></div>
+  <figure class="cf-tela mb-0"><strong>Criar Novo Torneio</strong><div class="mt-2"></div>
+   <div class="cf-campo"><small>Formato do torneio</small>Torneio Oficial (duplas fixas)</div>
+   <div class="cf-campo"><small>Nome</small>Copa de Verão</div>
+   <div class="row g-2"><div class="col-6"><div class="cf-campo"><small>Clube</small>Arena Central</div></div><div class="col-6"><div class="cf-campo"><small>Quadras</small>3 quadras</div></div></div>
+   <div class="cf-campo"><small>Categorias</small>4ª Masculina · 5ª Masculina · 4ª Feminina</div>
+   <div class="cf-bot">Publicar torneio</div></figure></section>
+
+ <section class="cf-etapa" id="inscricoes"><div>
+  <span class="cf-num">2</span> <span class="cf-quem">Quem faz: jogadores</span>
+  <h2>As duplas se inscrevem</h2>
+  <ul><li>O organizador compartilha o link do torneio.</li>
+  <li>O jogador escolhe a categoria e o parceiro. Sem parceiro, dá para entrar sozinho e definir depois.</li>
+  <li>Se o torneio aceitar, ele marca os horários em que não pode jogar.</li>
+  <li>O pagamento é pelo site ou direto com o organizador, conforme cada torneio.</li>
+  <li>O organizador acompanha quem pagou e pode trocar parceiro, categoria ou excluir uma dupla.</li></ul></div>
+  <figure class="cf-tela mb-0"><strong>Duplas inscritas</strong> <span class="text-muted">4ª Masculina</span>
+   <div class="cf-lin"><span>Bruno Lima / Caio Reis</span><span class="cf-ok">Pago</span></div>
+   <div class="cf-lin"><span>Davi Melo / Enzo Prado</span><span class="cf-ok">Pago</span></div>
+   <div class="cf-lin"><span>Igor Nunes / Léo Faria</span><span class="cf-esp">Aguardando</span></div>
+   <div class="cf-lin"><span>Rafa Pires / <em>procurando parceiro</em></span><span class="cf-esp">Aguardando</span></div></figure></section>
+
+ <section class="cf-etapa" id="sorteio"><div>
+  <span class="cf-num">3</span> <span class="cf-quem">Quem faz: organizador</span>
+  <h2>Encerre as inscrições e sorteie</h2>
+  <ul><li>No <strong>planejamento</strong>, ajuste os dias, os horários e as quadras.</li>
+  <li>Um toque sorteia os grupos e monta os jogos, tentando respeitar os impedimentos.</li>
+  <li>Só você vê o resultado no começo. Dá para trocar duplas de grupo, mudar horários ou sortear de novo.</li>
+  <li>Ao <strong>aprovar as chaves</strong>, todo mundo passa a ver e os jogadores podem ser avisados no celular.</li></ul></div>
+  <figure class="cf-tela mb-0"><strong>Grupo A</strong>
+   <div class="cf-lin"><span>Bruno / Caio</span><span class="text-muted">1º</span></div><div class="cf-lin"><span>Davi / Enzo</span><span class="text-muted">2º</span></div><div class="cf-lin"><span>Igor / Léo</span><span class="text-muted">3º</span></div>
+   <strong class="d-block mt-3">Jogos</strong>
+   <div class="cf-lin"><span>Sáb 09:00 · Quadra 1</span><span>Bruno / Caio × Igor / Léo</span></div>
+   <div class="cf-lin"><span>Sáb 10:00 · Quadra 2</span><span>Davi / Enzo × Igor / Léo</span></div>
+   <div class="cf-bot">Aprovar e liberar as chaves</div></figure></section>
+
+ <section class="cf-etapa" id="placar"><div>
+  <span class="cf-num">4</span> <span class="cf-quem">Quem faz: organizador, marcadores ou jogadores</span>
+  <h2>Marque os resultados na quadra</h2>
+  <ul><li>Toque em <strong>Começar</strong>, confirme a quadra e, se tiver transmissão, cole o link do YouTube.</li>
+  <li>Use <strong>+</strong> e <strong>−</strong> a cada game. Cada toque já salva.</li>
+  <li>Toque na bolinha para mostrar quem está sacando. No empate, a contagem do tie-break aparece sozinha.</li>
+  <li>Em <strong>Finalizar</strong>, a classificação se atualiza e, no fim da fase, a seguinte é montada.</li>
+  <li>Faltou alguém? Registre o W.O.</li></ul>
+  <p class="cf-leg mb-0">Ao criar o torneio, você escolhe quem pode marcar: só a organização, os quatro em quadra ou qualquer inscrito.</p></div>
+  <figure class="cf-tela mb-0"><div class="pdz-live-card"><div class="pdz-live-header">
+   <div class="d-flex justify-content-between mb-3"><span class="pdz-live-badge"><span class="pdz-live-dot"></span> AO VIVO</span><small class="text-white">Quadra 1</small></div>
+   <div class="d-flex justify-content-between align-items-center"><span class="cf-nome">Bruno / Caio</span><span class="pdz-live-contador"><span class="pdz-live-passo">−</span><span class="pdz-live-games text-white">5</span><span class="pdz-live-passo">+</span></span></div>
+   <div class="pdz-live-versus"><span>×</span></div>
+   <div class="d-flex justify-content-between align-items-center"><span class="cf-nome">Igor / Léo</span><span class="pdz-live-contador"><span class="pdz-live-passo">−</span><span class="pdz-live-games text-white">3</span><span class="pdz-live-passo">+</span></span></div>
+   <div class="cf-bot">Finalizar</div></div></div><figcaption>A tela de quem marca</figcaption></figure></section>
+
+ <section class="cf-etapa" id="aovivo"><div>
+  <span class="cf-num">5</span> <span class="cf-quem">Quem vê: todo mundo</span>
+  <h2>A torcida acompanha ao vivo</h2>
+  <ul><li>O placar muda sozinho na tela, sem recarregar a página.</li>
+  <li>Com link do YouTube, <strong>o vídeo passa dentro do jogo,</strong> logo abaixo do placar. Com Twitch, aparece um botão para abrir a transmissão.</li>
+  <li>Quem tem conta pode <strong>seguir um jogo</strong> e receber o placar no celular.</li>
+  <li>No <strong>Palpitômetro</strong>, a galera vota em quem ganha antes de o jogo começar.</li>
+  <li>O <strong>telão</strong> é uma tela própria para a TV do clube, com os jogos em quadra e os próximos.</li></ul></div>
+  <div><figure class="cf-tela mb-0"><div class="pdz-live-card"><div class="pdz-live-header">
+   <div class="d-flex justify-content-between mb-3"><span class="pdz-live-badge"><span class="pdz-live-dot"></span> AO VIVO</span><small class="text-white">Quadra 1</small></div>
+   <div class="d-flex justify-content-between align-items-center"><span class="cf-nome">Bruno / Caio</span><span class="pdz-live-games text-white">5</span></div>
+   <div class="pdz-live-versus"><span>×</span></div>
+   <div class="d-flex justify-content-between align-items-center"><span class="cf-nome">Igor / Léo</span><span class="pdz-live-games text-white">3</span></div></div>
+   <div class="pdz-live-video"><div class="pdz-live-video-label"><i class="bi bi-broadcast"></i> Transmissão</div>
+   <div class="cf-video"><svg viewBox="0 0 320 180" aria-hidden="true"><path d="M95 45H225L290 165H30Z" fill="#2b77ab" stroke="#fff" stroke-width="2"/><path d="M160 45V165M70 92H250" stroke="#fff" stroke-width="1.5"/><path d="M58 92H262V108H58Z" fill="#0f2f4a" opacity=".55"/></svg><span class="cf-play"><i class="bi bi-play-fill"></i></span></div></div></div>
+   <figcaption>O que a torcida vê no celular</figcaption></figure>
+   <div class="cf-tv"><div class="d-flex justify-content-between mb-2"><strong>COPA DE VERÃO</strong><span>10:42</span></div><div class="cf-tv-g"><div>QUADRA 1<span class="cf-tl">Bruno / Caio<b>5</b></span><span class="cf-tl">Igor / Léo<b>3</b></span></div><div>QUADRA 2<span class="cf-tl">Ana / Bia<b>2</b></span><span class="cf-tl">Lu / Nina<b>4</b></span></div></div></div><div class="cf-leg">O telão, na TV do clube</div></div></section>
+
+ <section class="cf-etapa" id="final"><div>
+  <span class="cf-num">6</span> <span class="cf-quem">Quem vê: todo mundo</span>
+  <h2>Campeões, ranking e lembranças</h2>
+  <ul><li>Finalizado o último jogo, o torneio se encerra e os campeões aparecem na página.</li>
+  <li>O torneio Oficial conta para o ranking e para o Padelímetro, o nível de cada jogador.</li>
+  <li>Quem jogou pode avaliar o torneio e, se o organizador ligar a votação, eleger o MVP.</li>
+  <li>Há artes prontas dos jogos e dos campeões para compartilhar.</li></ul></div>
+  <figure class="cf-tela mb-0 text-center"><i class="bi bi-trophy-fill" style="font-size:2.6rem;color:var(--pdz-lime-600)"></i><div class="fw-bold fs-5">Bruno / Caio</div><div class="text-muted">Campeões · 4ª Masculina</div><div class="cf-lin mt-3"><span>Final</span><strong>9 × 6</strong></div><div class="cf-lin"><span>MVP do torneio</span><strong>Caio Reis</strong></div></figure></section>
+
+ <section class="pt-4" style="border-top:1px solid var(--pdz-border)"><h2 class="h5 fw-bold" style="color:var(--pdz-ink)">Perguntas comuns</h2>
+ <details class="cf-campo"><summary class="fw-bold">Quanto custa criar um torneio?</summary><p class="mb-0 mt-2">Depende de como você escolhe receber as inscrições. A condição de cada opção aparece na tela de criação, antes de publicar.</p></details>
+ <details class="cf-campo"><summary class="fw-bold">Errei um placar já finalizado. E agora?</summary><p class="mb-0 mt-2">A organização pode corrigir o placar. Se a fase seguinte ainda não começou, também dá para reabrir o jogo.</p></details>
+ <details class="cf-campo"><summary class="fw-bold">Preciso ter transmissão?</summary><p class="mb-0 mt-2">Não. Sem link, o jogo aparece ao vivo só com o placar.</p></details>
+ <div class="d-flex flex-wrap gap-2 mt-4"><a asp-controller="Torneios" asp-action="Create" class="btn btn-padel rounded-pill px-4">Criar seu Torneio</a><a asp-controller="Torneios" asp-action="Index" class="btn btn-outline-secondary rounded-pill px-4">Ver torneios</a></div></section>
+</div>
