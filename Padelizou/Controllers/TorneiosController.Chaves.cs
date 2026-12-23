@@ -220,8 +220,10 @@ namespace Padelizou.Controllers
             // a nota é (fora do horário, fora de ordem): primeiro caber, depois nenhuma eliminatória
             // antes do último jogo de grupo e nenhuma final antes de semifinal; só então o
             // impedimento. (Torneio32ReplicaTests)
-            var nota = await NotaDaGradeAsync(torneio, partidas);
-            if (nota == (0, 0)) return;
+            //
+            // ⚠️ MAS O MESMO HORÁRIO NÃO PAGA IMPEDIMENTO (22/12/2026): ver NotaDaGradeAsync.
+            var nota = await NotaDaGradeAsync(torneio, partidas, sedes);
+            if (NadaAMelhorar(nota)) return;
 
             var agendadas = partidas.Where(p => p.Status == "Agendada").ToList();
             Dictionary<Partida, (DateTime?, string?, int?, int?)> Foto() => agendadas.ToDictionary(p => p,
@@ -242,19 +244,31 @@ namespace Padelizou.Controllers
             foreach (var impedimentos in tentativas)
             {
                 await RecalcularAGradeAsync(torneio, partidas, impedimentos);
-                var agora = await NotaDaGradeAsync(torneio, partidas);
+                var agora = await NotaDaGradeAsync(torneio, partidas, sedes);
                 if (agora.CompareTo(nota) < 0) { nota = agora; melhor = Foto(); }
-                if (nota == (0, 0)) break;
+                if (NadaAMelhorar(nota)) break;
             }
             foreach (var (p, (h, q, c, o)) in melhor)
                 (p.HorarioPrevisto, p.NomeQuadra, p.ClubeId, p.OrdemNoHorario) = (h, q, c, o);
             await _context.SaveChangesAsync();
         }
 
-        // (jogos fora do horário permitido, jogos fora de ordem) — menor é melhor, nessa ordem.
-        // Fora de ordem: eliminatória (real ou prevista) no horário do último jogo de grupo ou
-        // antes; final no horário da última semifinal ou antes.
-        private async Task<(int Fora, int ForaDeOrdem)> NotaDaGradeAsync(Torneio torneio, List<Partida> partidas)
+        // O que o plano B sabe consertar já está certo? O impedimento fica de fora: refazer SEM ele
+        // nunca o conserta.
+        private static bool NadaAMelhorar((int Fora, int ForaDeOrdem, int Impedimentos, int NoMesmoHorario) nota) =>
+            nota is { Fora: 0, ForaDeOrdem: 0, NoMesmoHorario: 0 };
+
+        // Menor é melhor, nessa ordem: caber; nenhuma eliminatória ANTES do último jogo de grupo e
+        // nenhuma final ANTES da última semifinal; o impedimento; e só então quem divide o MESMO horário
+        // com o último grupo (ou, a final, com a última semifinal — de outra categoria, porque a da
+        // própria LevasDaGrade já separa).
+        //
+        // 🕳️ O mesmo horário contava como fora de ordem e valia mais que o impedimento. Só que
+        // LevasDaGrade o permite de propósito (sobra quadra ali, e quadra vazia não pode): o plano B
+        // trocava seis desses por quatro e furava o impedimento de uma dupla sem consertar nada.
+        // (GradeDoErMedidaTests.Refazer_nao_fura_impedimento_...)
+        private async Task<(int Fora, int ForaDeOrdem, int Impedimentos, int NoMesmoHorario)> NotaDaGradeAsync(
+            Torneio torneio, List<Partida> partidas, SedesDoTorneio sedes)
         {
             var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, partidas);
             var limite = HorarioDoDia.Do(torneio).UltimoInicio;
@@ -263,9 +277,14 @@ namespace Padelizou.Controllers
                 .Concat(projecao.Jogos.Select(j => (j.Fase, Hora: j.Horario))).ToList();
             var ultimoGrupo = grade.Where(x => FasesTorneio.EhFaseDeGrupos(x.Fase)).Max(x => x.Hora);
             var ultimaSemi = grade.Where(x => x.Fase == "Semifinal").Max(x => x.Hora);
-            int foraDeOrdem = grade.Count(x => !FasesTorneio.EhFaseDeGrupos(x.Fase) && x.Hora <= ultimoGrupo)
-                + grade.Count(x => x.Fase == "Final" && x.Hora <= ultimaSemi);
-            return (grade.Count(x => Fora(x.Hora)), foraDeOrdem);
+            int foraDeOrdem = grade.Count(x => !FasesTorneio.EhFaseDeGrupos(x.Fase) && x.Hora < ultimoGrupo)
+                + grade.Count(x => x.Fase == "Final" && x.Hora < ultimaSemi);
+            int noMesmoHorario = grade.Count(x => !FasesTorneio.EhFaseDeGrupos(x.Fase) && x.Hora == ultimoGrupo)
+                + grade.Count(x => x.Fase == "Final" && x.Hora == ultimaSemi);
+            int impedimentos = AuditoriaDaGrade.Conferir(torneio, partidas,
+                    torneio.Categorias.SelectMany(c => c.Duplas).ToList(), sedes)
+                .Count(a => a.Regra == AuditoriaDaGrade.Impedimento);
+            return (grade.Count(x => Fora(x.Hora)), foraDeOrdem, impedimentos, noMesmoHorario);
         }
 
         // A pergunta "cabe?" só faz sentido com prazo (`DataFim`) e com horário de verdade: no "por

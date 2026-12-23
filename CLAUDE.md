@@ -161,7 +161,7 @@ for c in Padelizou.Tests/js/conferir-*.js; do node "$c" || break; done   # o JS 
 
 O `node` é o único passo de JS: o `dotnet test` não enxerga arquivo `.js`, e o CI reprova o
 build se qualquer conferidor cair — ele varre o mesmo glob, então conferidor novo entra
-sozinho. Quem mexer em JS com conferidor roda antes de commitar — hoje são **11**, e o glob
+sozinho. Quem mexer em JS com conferidor roda antes de commitar — hoje são **16**, e o glob
 acima é a lista de verdade: `ls Padelizou.Tests/js/conferir-*.js`. (Esta linha já nomeou cinco
 deles, um com o nome errado — `chave-fichas`, quando o arquivo é `fichas-da-chave`. Lista escrita
 à mão num arquivo que ninguém roda envelhece calada; o glob não.)

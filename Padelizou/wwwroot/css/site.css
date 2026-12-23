@@ -4402,3 +4402,13 @@ a.pdz-grupo-jogo[href]:focus-visible {
 .pdz-passo li.atual { font-weight: 700; }
 .pdz-passo li.depois { color: var(--pdz-muted); }
 .pdz-passo li .bi-check-circle-fill { color: var(--pdz-lime-600); }
+
+/* ── DEU PROBLEMA? (22/12/2026, Views/Torneios/DeuProblema) ───────────────────────────── */
+.pdz-problema { max-width: 640px; }
+.pdz-problema-opcao { display: flex; align-items: center; gap: .8rem; padding: .75rem 0; border-top: 1px solid var(--pdz-border); color: var(--pdz-ink); text-decoration: none; }
+.pdz-problema-opcao > .bi { color: var(--pdz-muted); }
+.pdz-problema-opcao > .bi:first-child { font-size: 1.25rem; width: 1.6rem; text-align: center; }
+.pdz-problema-opcao span { flex: 1; }
+.pdz-problema small { display: block; color: var(--pdz-muted); font-weight: 400; }
+.pdz-problema-item { border-top: 1px solid var(--pdz-border); padding: .7rem 0; }
+.pdz-problema .pdz-problema-item > summary { margin: 0; font-size: .95rem; color: var(--pdz-ink); }

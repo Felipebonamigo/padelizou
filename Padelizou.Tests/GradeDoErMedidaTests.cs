@@ -237,4 +237,58 @@ public class GradeDoErMedidaTests
             $"nada mudou entre o sorteio e o Refazer, e {mudaram.Count} de {doSorteio.Count} jogos trocaram de horário: "
             + string.Join(", ", mudaram.Take(6)));
     }
+
+    // 🕳️ O SORTEIO FURAVA O IMPEDIMENTO À TOA (22/12/2026, ~1 em 30 sorteios do Er; derrubou o CI
+    // duas vezes). O plano B de SubirGruposSeFaltarHorarioAsync refaz a grade SEM o impedimento quando
+    // há jogo fora do horário ou fora de ordem — e a nota contava como "fora de ordem" a quarta de
+    // final no MESMO horário do último jogo de grupo, que LevasDaGrade permite de propósito (quadra
+    // vazia não). Trocava 6 dessas por 4 e pagava com o impedimento de uma dupla.
+    //
+    // Este é um sorteio que furava de verdade, confronto por confronto, na ordem em que foi gravado.
+    [Fact]
+    public async Task Refazer_nao_fura_impedimento_so_porque_a_eliminatoria_divide_o_horario_com_o_ultimo_grupo()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, org) = MontarOEr(ctx);
+        torneio.Status = AprovacaoDeChaves.Pendente;
+        foreach (var j in SorteioQueFurava)
+        {
+            ctx.Partidas.Add(new Partida { Codigo = j.Codigo, TorneioId = torneio.Id, CategoriaId = j.Cat,
+                Fase = j.Fase, Dupla1Id = j.D1, Dupla2Id = j.D2, Status = "Agendada" });
+            await ctx.SaveChangesAsync();   // um por vez: o Id é a ordem da fila
+        }
+        foreach (var g in SorteioQueFurava.GroupBy(j => (j.Cat, j.Fase)))
+        {
+            var ids = g.SelectMany(j => new[] { j.D1, j.D2 }).ToHashSet();
+            ctx.Add(new padelizou.Models.GrupoTorneio { CategoriaId = g.Key.Cat, Nome = g.Key.Fase,
+                Duplas = ctx.Duplas.Local.Where(d => ids.Contains(d.Id)).ToList() });
+        }
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).RefazerGrade(torneio.Id);
+        var achados = await ConferirAsync(ctx, torneio.Id);
+
+        Assert.DoesNotContain(AuditoriaDaGrade.SemHorario, achados.Keys);
+        Assert.True(!achados.ContainsKey(AuditoriaDaGrade.Impedimento), string.Join("\n",
+            _ultimosAchados.Where(a => a.Regra == AuditoriaDaGrade.Impedimento).Select(a => a.Descricao)));
+    }
+
+    private static readonly (int Cat, string Fase, int D1, int D2, string Codigo)[] SorteioQueFurava =
+    {
+        (1, "Grupo A", 6, 3, "2EC6FB"),  (1, "Grupo B", 7, 1, "EAC788"),  (1, "Grupo C", 5, 4, "8524E1"),
+        (2, "Grupo A", 12, 15, "A5E8B1"),  (2, "Grupo B", 16, 9, "439024"),  (2, "Grupo C", 11, 14, "6EC975"),
+        (3, "Grupo A", 24, 22, "DCE685"),  (3, "Grupo B", 18, 21, "9EC675"),  (3, "Grupo C", 23, 20, "6468B0"),
+        (4, "Grupo A", 31, 25, "768BD4"),  (4, "Grupo B", 32, 27, "C6649D"),  (4, "Grupo C", 26, 28, "C0A633"),
+        (5, "Grupo A", 36, 35, "CB6878"),  (5, "Grupo B", 34, 33, "8EDE2B"),  (6, "Grupo A", 37, 40, "17C786"),
+        (1, "Grupo B", 7, 8, "257DE7"),  (1, "Grupo C", 5, 2, "C07148"),  (2, "Grupo B", 16, 13, "813D3B"),
+        (2, "Grupo C", 11, 10, "AE97AF"),  (3, "Grupo B", 18, 17, "76B718"),  (3, "Grupo C", 23, 19, "4C6A27"),
+        (4, "Grupo B", 32, 29, "16A46E"),  (4, "Grupo C", 26, 30, "B33478"),  (1, "Grupo B", 1, 8, "F1B037"),
+        (1, "Grupo C", 4, 2, "825BA0"),  (2, "Grupo B", 9, 13, "56D0F5"),  (2, "Grupo C", 14, 10, "664FE2"),
+        (3, "Grupo B", 21, 17, "E3EEA7"),  (3, "Grupo C", 20, 19, "0D4BA3"),  (4, "Grupo B", 27, 29, "8D3F56"),
+        (4, "Grupo C", 28, 30, "1ED434"),  (6, "Grupo B", 38, 39, "F93131"),  (7, "Grupo A", 43, 41, "E39696"),
+        (7, "Grupo B", 44, 42, "D9C4BC"),  (8, "Grupo A", 47, 46, "F49211"),  (8, "Grupo B", 48, 45, "2793E2"),
+        (9, "Grupo A", 51, 50, "D44087"),  (9, "Grupo B", 52, 49, "F92DA4"),  (10, "Grupo A", 55, 54, "BC432E"),
+        (10, "Grupo B", 53, 56, "B7EE96"),  (11, "Grupo A", 59, 57, "CDA8E2"),  (11, "Grupo B", 58, 60, "4F3397"),
+        (12, "Grupo A", 61, 64, "25FF28"),  (12, "Grupo B", 62, 63, "B9D8ED"),
+    };
 }

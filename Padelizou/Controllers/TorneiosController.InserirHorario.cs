@@ -24,7 +24,7 @@ namespace Padelizou.Controllers
         [Authorize]
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> InserirHorario(int id, DateTime dia, TimeSpan? hora, string? modo,
-            string? seNaoCouber, string? voltarPara = null, string? filtros = null)
+            string? seNaoCouber, string? voltarPara = null, string? filtros = null, int vezes = 1)
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
@@ -60,6 +60,12 @@ namespace Padelizou.Controllers
                 return VoltarPara(voltarPara, id, filtros);
             }
 
+            if (vezes is < 1 or > Services.DeuProblema.MaximoDeEmpurroes)
+            {
+                TempData["Erro"] = $"Dá para empurrar de 1 a {Services.DeuProblema.MaximoDeEmpurroes} horários de uma vez.";
+                return VoltarPara(voltarPara, id, filtros);
+            }
+
             var corte = dia.Add(horaDoCorte);
             bool proximoDia = seNaoCouber == "proximoDia";
             // Esticando, só o próprio dia anda; empurrando, o resto do torneio anda junto.
@@ -70,13 +76,19 @@ namespace Padelizou.Controllers
 
             // Jogo em quadra ou acabado não anda — e um agendado empurrado pra cima dele cairia no
             // mesmo horário. Melhor recusar que encavalar.
-            if (jogos.Any(p => p.Status != "Agendada" && Anda(p.HorarioPrevisto!.Value)))
+            if (jogos.Any(p => Services.DeuProblema.SeguraOHorario(p) && Anda(p.HorarioPrevisto!.Value)))
             {
                 TempData["Erro"] = "Já tem jogo em quadra ou encerrado a partir desse horário — escolha um horário depois dele.";
                 return VoltarPara(voltarPara, id, filtros);
             }
 
-            DateTime NovoHorario(DateTime h) => proximoDia ? cal.DepoisDe(h, duracao) : h.AddMinutes(duracao);
+            // ⚠️ `vezes` REPETE o passo de um horário, nunca salta direto (23/12/2026, "Deu problema?"):
+            // na virada do dia, um salto de 2h30 poria os três últimos jogos na mesma abertura.
+            DateTime NovoHorario(DateTime h)
+            {
+                for (int i = 0; i < vezes; i++) h = proximoDia ? cal.DepoisDe(h, duracao) : h.AddMinutes(duracao);
+                return h;
+            }
 
             var agendados = jogos.Where(p => p.Status == "Agendada" && Anda(p.HorarioPrevisto!.Value)).ToList();
             var promessas = reservas.Where(r => Anda(r.Horario)).ToList();
@@ -122,7 +134,7 @@ namespace Padelizou.Controllers
             await _context.SaveChangesAsync();
             AnotarHorariosMudados(torneio, horariosMudados);
             TempData["Sucesso"] = $"Horário aberto em {corte:dd/MM HH:mm}: {agendados.Count + promessas.Count} "
-                + "jogo(s) andaram um horário. Os confrontos não mudaram.";
+                + $"jogo(s) andaram {(vezes == 1 ? "um horário" : $"{vezes} horários ({Services.DeuProblema.Tempo(vezes * duracao)})")}. Os confrontos não mudaram.";
             return VoltarPara(voltarPara, id, filtros);
         }
 

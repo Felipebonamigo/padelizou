@@ -1,0 +1,317 @@
+@using Padelizou.Models
+@using Padelizou.Services
+@model Padelizou.ViewModels.DeuProblemaVM
+@{
+    ViewData["Title"] = $"Deu problema? — {Model.Torneio.Nome}";
+    int id = Model.Torneio.Id;
+    var opcao = Model.Opcao;
+    var porAcabar = DeuProblema.PorAcabar(Model.Jogos);
+}
+@functions {
+    private static string Quando(Partida j) => string.Join(" · ", new[]
+    {
+        j.Status == "AoVivo" ? "Em quadra" : j.HorarioPrevisto?.ToString("dd/MM HH:mm") ?? "Sem horário",
+        j.NomeQuadra, j.Categoria?.Nome, j.Fase,
+    }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private static string Nomes(Partida j) => $"{j.Dupla1?.NomeDeExibicao} × {j.Dupla2?.NomeDeExibicao}";
+}
+
+<div class="container py-4 pdz-problema">
+    @if (opcao == null)
+    {
+        <a asp-action="Details" asp-route-id="@id" class="btn btn-sm btn-outline-secondary mb-3"><i class="bi bi-arrow-left"></i> Voltar pro torneio</a>
+        <div class="pdz-passo">
+            <h3>O que aconteceu?</h3>
+            <p>Nada muda até você confirmar.</p>
+            @foreach (var x in DeuProblema.Opcoes)
+            {
+                <a class="pdz-problema-opcao" asp-action="DeuProblema" asp-route-id="@id" asp-route-o="@x.Chave">
+                    <i class="bi bi-@x.Icone" aria-hidden="true"></i>
+                    <span><strong>@x.Titulo</strong><small>@x.Frase</small></span>
+                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
+        <a asp-action="DeuProblema" asp-route-id="@id" class="btn btn-sm btn-outline-secondary mb-3"><i class="bi bi-arrow-left"></i> Deu problema?</a>
+        <div class="pdz-passo">
+            <h3>@opcao.Titulo</h3>
+            @switch (opcao.Chave)
+            {
+                case DeuProblema.Wo:
+                    <p>Toque no jogo e diga quem faltou. A outra dupla vence por W.O. e o jogo não conta no Padelímetro. Se a dupla chegar, dá para reabrir o jogo.</p>
+                    Busca(porAcabar.Count);
+                    foreach (var j in porAcabar)
+                    {
+                        <details class="pdz-problema-item" data-busca>
+                            <summary><strong>@Nomes(j)</strong><small>@Quando(j)</small></summary>
+                            <div class="d-flex flex-wrap gap-2 pt-2">
+                                @{ await BotaoWo(j, j.Dupla1, j.Dupla2, $"Faltou {j.Dupla1?.NomeDeExibicao}"); await BotaoWo(j, j.Dupla2, j.Dupla1, $"Faltou {j.Dupla2?.NomeDeExibicao}"); }
+                            </div>
+                        </details>
+                    }
+                    if (porAcabar.Count == 0) { Vazio("Nenhum jogo por jogar."); }
+                    break;
+
+                case DeuProblema.Desistiu:
+                    <p>Escolha a dupla. Os jogos que ela já fez continuam valendo.</p>
+                    var duplas = porAcabar.SelectMany(j => new[] { j.Dupla1, j.Dupla2 }).Where(d => d != null).DistinctBy(d => d.Id)
+                        .OrderBy(d => d.NomeDeExibicao).ToList();
+                    Busca(duplas.Count);
+                    foreach (var d in duplas)
+                    {
+                        var dela = porAcabar.Where(j => j.Dupla1Id == d.Id || j.Dupla2Id == d.Id).ToList();
+                        bool jogou = Model.Jogos.Any(j => (j.Dupla1Id == d.Id || j.Dupla2Id == d.Id) && (j.Status == "Finalizada" || j.HorarioInicioReal != null));
+                        bool troca = (d.Completa ? JanelaDoParceiro.MotivoParaOrganizadorNaoTrocar(d, Model.Torneio, jogou)
+                                                 : JanelaDoParceiro.MotivoParaNaoDefinir(d, Model.Torneio, jogou)) == null;
+                        <details class="pdz-problema-item" data-busca>
+                            <summary><strong>@d.NomeDeExibicao</strong><small>@dela[0].Categoria?.Nome · @(dela.Count == 1 ? "falta 1 jogo" : $"faltam {dela.Count} jogos")</small></summary>
+                            @if (troca)
+                            {
+                                <div class="pdz-passo-linha">
+                                    <i class="bi bi-person-plus" aria-hidden="true"></i>
+                                    <span>Colocar outra pessoa no lugar: em "Gerenciar inscritos", procure a dupla.</span>
+                                    <a href="@Url.Action("Details", new { id })#admin">Trocar</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="pdz-passo-linha"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Trocar a pessoa só dá antes do primeiro jogo da dupla.</span></div>
+                            }
+                            @if (dela.Count > 1)
+                            {
+                                <form asp-controller="Partidas" asp-action="RegistrarWoEmTodos" method="post" class="pt-2"
+                                      data-confirmar="@d.NomeDeExibicao perde por W.O. os @dela.Count jogos que faltam, e eles são encerrados agora. Os jogos já feitos continuam valendo."
+                                      data-confirmar-titulo="W.O. em todos os jogos?" data-confirmar-ok="Dar W.O. nos @dela.Count">
+                                    <input type="hidden" name="duplaId" value="@d.Id" />
+                                    <button type="submit" class="btn btn-padel rounded-pill px-3">Dar W.O. nos @dela.Count jogos</button>
+                                </form>
+                            }
+                            @foreach (var j in dela)
+                            {
+                                var outra = j.Dupla1Id == d.Id ? j.Dupla2 : j.Dupla1;
+                                <div class="pdz-passo-linha">
+                                    <i class="bi bi-person-x" aria-hidden="true"></i>
+                                    <span>Contra @outra?.NomeDeExibicao<small class="d-block text-muted">@Quando(j)</small></span>
+                                    @{ await BotaoWo(j, d, outra, "Dar W.O."); }
+                                </div>
+                            }
+                        </details>
+                    }
+                    if (duplas.Count == 0) { Vazio("Nenhuma dupla com jogo por jogar."); }
+                    break;
+
+                case DeuProblema.Atraso:
+                    var dia = Model.Torneio.SemHorarioPrevisto ? null : DeuProblema.ParaEmpurrar(Model.Jogos, Model.Agora);
+                    int minutos = VagasDaGrade.Duracao(Model.Torneio);
+                    if (Model.Torneio.SemHorarioPrevisto)
+                    {
+                        Vazio("Este torneio é por ordem de jogo, sem hora marcada: não há horário para empurrar. Avise os jogadores em \"É outra coisa\".");
+                    }
+                    else if (dia == null)
+                    {
+                        Vazio("Não há horário para empurrar. Se há jogo em quadra, espere ele acabar ou volte ele para a fila em \"Comecei o jogo errado\".");
+                    }
+                    else
+                    {
+                        <p>Os confrontos não mudam, e quem teve o horário mudado é avisado.</p>
+                        <form asp-action="InserirHorario" method="post"
+                              data-confirmar="Os jogos de @dia.Data.ToString("dd/MM") a partir do horário escolhido vão para mais tarde, pelo tempo que você marcou."
+                              data-confirmar-titulo="Empurrar os jogos?" data-confirmar-ok="Empurrar">
+                            <input type="hidden" name="id" value="@id" />
+                            <input type="hidden" name="modo" value="meio" />
+                            <input type="hidden" name="dia" value="@dia.Data.ToString("yyyy-MM-dd")" />
+                            <label class="form-label fw-bold" for="pdzHora">A partir do jogo de @dia.Data.ToString("dd/MM") das</label>
+                            <select name="hora" id="pdzHora" class="form-select mb-3" required>
+                                @foreach (var h in dia.Horas)
+                                {
+                                    <option value="@h.ToString(@"hh\:mm")">@h.ToString(@"hh\:mm")</option>
+                                }
+                            </select>
+                            <label class="form-label fw-bold" for="pdzVezes">Empurrar quanto?</label>
+                            <select name="vezes" id="pdzVezes" class="form-select mb-3">
+                                @for (int v = 1; v <= DeuProblema.EmpurroesNaTela(minutos); v++)
+                                {
+                                    <option value="@v">@DeuProblema.Tempo(v * minutos) (@(v == 1 ? "1 jogo" : $"{v} jogos"))</option>
+                                }
+                            </select>
+                            <fieldset class="mb-3">
+                                <legend class="form-label fw-bold fs-6">Se não couber no dia</legend>
+                                <div class="form-check"><input class="form-check-input" type="radio" name="seNaoCouber" value="esticar" id="pdzEsticar" checked /><label class="form-check-label" for="pdzEsticar">Terminar mais tarde</label></div>
+                                <div class="form-check"><input class="form-check-input" type="radio" name="seNaoCouber" value="proximoDia" id="pdzAmanha" /><label class="form-check-label" for="pdzAmanha">Passar para o dia seguinte</label></div>
+                            </fieldset>
+                            <button type="submit" class="btn btn-padel rounded-pill px-4">Empurrar</button>
+                        </form>
+                    }
+                    break;
+
+                case DeuProblema.Quadra:
+                    if (Model.QuadraEscolhida == null || !Model.Quadras.Contains(Model.QuadraEscolhida))
+                    {
+                        <p>Qual quadra parou?</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var q in Model.Quadras)
+                            {
+                                <a class="btn btn-outline-secondary rounded-pill px-3" asp-action="DeuProblema" asp-route-id="@id" asp-route-o="@opcao.Chave" asp-route-quadra="@q">@q</a>
+                            }
+                        </div>
+                        if (Model.Quadras.Count < 2) { Vazio("É preciso ter mais de uma quadra no torneio para passar os jogos."); }
+                    }
+                    else
+                    {
+                        var naQuadra = porAcabar.Where(j => j.NomeQuadra == Model.QuadraEscolhida).ToList();
+                        <p><strong>@Model.QuadraEscolhida</strong>: @(naQuadra.Count == 1 ? "1 jogo por jogar" : $"{naQuadra.Count} jogos por jogar"). O horário não muda.</p>
+                        if (Model.Plano is { Saem: > 0 } plano)
+                        {
+                            var saem = plano.Saem == 1 ? "1 jogo" : $"{plano.Saem} jogos";
+                            var ficam = plano.SemLugar == 0 ? "" : plano.SemLugar == 1 ? " 1 jogo fica: não há quadra livre no horário dele." : $" {plano.SemLugar} jogos ficam: não há quadra livre no horário deles.";
+                            <form asp-action="EsvaziarQuadra" method="post" class="mb-3"
+                                  data-confirmar="@(plano.Saem == 1 ? "1 jogo sai" : $"{plano.Saem} jogos saem") da @Model.QuadraEscolhida para uma quadra livre do mesmo clube, no mesmo horário.@ficam"
+                                  data-confirmar-titulo="Esvaziar a quadra?" data-confirmar-ok="Passar os jogos">
+                                <input type="hidden" name="id" value="@id" />
+                                <input type="hidden" name="quadra" value="@Model.QuadraEscolhida" />
+                                <button type="submit" class="btn btn-padel rounded-pill px-3">Passar @saem para outra quadra</button>
+                                @if (plano.Previstos.Count > 0)
+                                {
+                                    <small class="d-block text-muted mt-2">Inclui @(plano.Previstos.Count == 1 ? "1 jogo" : $"{plano.Previstos.Count} jogos") de mata-mata ainda sem duplas definidas.</small>
+                                }
+                            </form>
+                        }
+                        foreach (var j in naQuadra)
+                        {
+                            var destinos = DeuProblema.Destinos(j, Model.Quadras, Model.Jogos);
+                            <details class="pdz-problema-item">
+                                <summary><strong>@Nomes(j)</strong><small>@Quando(j)</small></summary>
+                                @if (destinos.All(d => !d.Livre))
+                                {
+                                    <p class="small mt-2 mb-0">Nenhuma quadra está livre nesse horário. Se trocar, o outro jogo vem para a @Model.QuadraEscolhida.</p>
+                                }
+                                <form asp-action="TrocarQuadra" method="post" class="d-flex gap-2 pt-2"
+                                      data-confirmar="O jogo muda de quadra no mesmo horário. Se a quadra escolhida estiver ocupada, os dois jogos trocam de lugar."
+                                      data-confirmar-titulo="Mudar de quadra?" data-confirmar-ok="Mudar">
+                                    <input type="hidden" name="id" value="@id" />
+                                    <input type="hidden" name="jogoId" value="@j.Id" />
+                                    <select name="quadra" class="form-select" aria-label="Nova quadra" required>
+                                        @foreach (var d in destinos)
+                                        {
+                                            <option value="@d.Quadra">@d.Quadra (@(d.Livre ? "livre" : "ocupada, troca com o outro jogo"))</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-padel rounded-pill px-3">Mudar</button>
+                                </form>
+                            </details>
+                        }
+                        <a class="btn btn-sm btn-outline-secondary rounded-pill mt-3" asp-action="DeuProblema" asp-route-id="@id" asp-route-o="@opcao.Chave">Escolher outra quadra</a>
+                    }
+                    break;
+
+                case DeuProblema.Placar:
+                    var acabados = Model.Jogos.Where(j => j.Status == "Finalizada")
+                        .OrderByDescending(j => j.HorarioFimReal ?? j.HorarioPrevisto ?? DateTime.MinValue).ThenByDescending(j => j.Id).ToList();
+                    <p>Os últimos que terminaram vêm primeiro. Corrija o placar, ou reabra para o jogo voltar à quadra.</p>
+                    Busca(acabados.Count);
+                    foreach (var j in acabados)
+                    {
+                        <details class="pdz-problema-item" data-busca>
+                            <summary><strong>@Nomes(j)</strong><small>@(EncerramentoPorWo.Foi(j) ? "W.O." : PlacarNoCard.Texto(j)) · @Quando(j)</small></summary>
+                            <div class="d-flex flex-wrap gap-2 pt-2">
+                                <a class="btn btn-padel rounded-pill px-3" asp-controller="Partidas" asp-action="ControlePlacar" asp-route-id="@j.Id">Corrigir placar</a>
+                                @if (DesfazerDoJogo.MotivoParaNaoReabrir(j, Model.Jogos.Where(x => x.CategoriaId == j.CategoriaId)) == null)
+                                {
+                                    <form asp-controller="Partidas" asp-action="ReabrirPartida" asp-route-id="@j.Id" method="post"
+                                          data-confirmar="O jogo volta para o ao vivo e o resultado deixa de valer. A fase seguinte, se nasceu deste resultado, é apagada e montada de novo quando ele terminar."
+                                          data-confirmar-titulo="Reabrir este jogo?" data-confirmar-ok="Reabrir">
+                                        <button type="submit" class="btn btn-outline-secondary rounded-pill px-3">Reabrir</button>
+                                    </form>
+                                }
+                            </div>
+                        </details>
+                    }
+                    if (acabados.Count == 0) { Vazio("Nenhum jogo terminou ainda."); }
+                    break;
+
+                case DeuProblema.JogoErrado:
+                    var aoVivo = porAcabar.Where(j => j.Status == "AoVivo").ToList();
+                    <p>O jogo volta para a fila com a mesma hora e a mesma quadra.</p>
+                    foreach (var j in aoVivo)
+                    {
+                        <div class="pdz-passo-linha">
+                            <span><strong class="d-block">@Nomes(j)</strong><small class="text-muted">@Quando(j)</small></span>
+                            <form asp-controller="Partidas" asp-action="VoltarParaAgendado" asp-route-id="@j.Id" method="post"
+                                  data-confirmar="O jogo volta para a fila e o placar que está na tela é zerado."
+                                  data-confirmar-titulo="Tirar da quadra?" data-confirmar-ok="Voltar para a fila">
+                                <button type="submit" class="btn btn-outline-secondary rounded-pill px-3">Voltar</button>
+                            </form>
+                        </div>
+                    }
+                    if (aoVivo.Count == 0) { Vazio("Nenhum jogo em quadra agora."); }
+                    break;
+
+                case DeuProblema.Outra:
+                    <p>Avise os inscritos ou conte para a gente o que aconteceu.</p>
+                    <form asp-action="Comunicar" method="post"
+                          data-confirmar="A mensagem sai agora por notificação, e-mail e WhatsApp para todos os inscritos. Não dá para desfazer."
+                          data-confirmar-titulo="Avisar todo mundo?" data-confirmar-ok="Enviar aviso">
+                        <input type="hidden" name="id" value="@id" />
+                        <label class="form-label fw-bold" for="pdzMensagem">Mensagem para os jogadores</label>
+                        <textarea name="mensagem" id="pdzMensagem" class="form-control mb-2" rows="2" maxlength="180" required placeholder="Ex: Paramos por causa da chuva. Voltamos às 14h."></textarea>
+                        <select name="categoriaId" class="form-select mb-3" aria-label="Quem recebe">
+                            <option value="">Todas as categorias</option>
+                            @foreach (var c in Model.Torneio.Categorias)
+                            {
+                                <option value="@c.Id">@c.Nome</option>
+                            }
+                        </select>
+                        <button type="submit" class="btn btn-padel rounded-pill px-4">Avisar todo mundo</button>
+                    </form>
+                    <a class="btn btn-outline-secondary rounded-pill px-3 mt-3" asp-controller="Auth" asp-action="ReportarProblema">Falar com o Padelizou</a>
+                    break;
+            }
+        </div>
+    }
+</div>
+
+@{
+    // Quem faltou perde; quem vence aparece no aviso, pra ninguém dar o W.O. ao contrário.
+    async Task BotaoWo(Partida jogo, Dupla? faltou, Dupla? vence, string texto)
+    {
+        <form asp-controller="Partidas" asp-action="RegistrarWo" asp-route-id="@jogo.Id" method="post"
+              data-confirmar="Quem faltou: @(faltou?.NomeDeExibicao). A vitória por W.O. fica com @vence?.NomeDeExibicao e o jogo é encerrado agora."
+              data-confirmar-titulo="Registrar W.O.?" data-confirmar-ok="Registrar W.O.">
+            <input type="hidden" name="duplaQueNaoCompareceuId" value="@faltou?.Id" />
+            <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3">@texto</button>
+        </form>
+    }
+
+    void Vazio(string texto)
+    {
+        <p class="text-muted mt-2 mb-0">@texto</p>
+    }
+
+    void Busca(int quantos)
+    {
+        if (quantos > 6)
+        {
+            <input type="search" class="form-control mb-2" placeholder="Procurar por nome" aria-label="Procurar por nome" data-procurar />
+        }
+    }
+}
+
+@section Scripts {
+<script>
+    (function () {
+        var campo = document.querySelector('[data-procurar]');
+        if (!campo) return;
+        var limpo = function (t) { return t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
+        campo.addEventListener('input', function () {
+            var busca = limpo(campo.value.trim());
+            document.querySelectorAll('[data-busca]').forEach(function (e) {
+                e.hidden = limpo(e.querySelector('summary').textContent).indexOf(busca) < 0;
+            });
+        });
+    })();
+</script>
+}

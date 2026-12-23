@@ -130,6 +130,9 @@ Ordem combinada: 1 → 2 → 6 → 3 → 4, uma de cada vez, até o fim.
       pra v5 fixando por SHA); patches EF Core 10.0.15, SkiaSharp 4.150.7, Pkcs 10.0.15; pendentes da
       auditoria de agosto (`SUPPLY-CHAIN.md`): lockfile (SC-05), actions por SHA (SC-06), sha256 do
       pacote no deploy (SC-07), `permissions` no job de testes (SC-08).
+- [x] 🟠 **O sorteio às vezes furava o impedimento** (22/12/2026) — era o plano B de
+      `SubirGruposSeFaltarHorarioAsync`: pagava impedimento por eliminatória no MESMO horário do último
+      grupo, que a grade permite. Medido: 7 em 242 sorteios antes, 0 em 151 depois.
 - [ ] 🟢 **Testes aleatórios com teto fixo** (`GradeDoErMedidaTests` caiu no CI em 11/11 com 42 > 40;
       `DescansoNaFaseDeGruposTests` tem o mesmo padrão): o sorteio usa `Guid.NewGuid()` sem semente
       (`TorneiosController.Chaves` ~101/163, `CabecasDeChave` ~23). → `Random` com semente injetável.
