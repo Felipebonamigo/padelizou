@@ -81,6 +81,15 @@
                             {
                                 <div class="pdz-passo-linha"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Trocar a pessoa só dá antes do primeiro jogo da dupla.</span></div>
                             }
+                            @if (dela.Count > 1)
+                            {
+                                <form asp-controller="Partidas" asp-action="RegistrarWoEmTodos" method="post" class="pt-2"
+                                      data-confirmar="@d.NomeDeExibicao perde por W.O. os @dela.Count jogos que faltam, e eles são encerrados agora. Os jogos já feitos continuam valendo."
+                                      data-confirmar-titulo="W.O. em todos os jogos?" data-confirmar-ok="Dar W.O. nos @dela.Count">
+                                    <input type="hidden" name="duplaId" value="@d.Id" />
+                                    <button type="submit" class="btn btn-padel rounded-pill px-3">Dar W.O. nos @dela.Count jogos</button>
+                                </form>
+                            }
                             @foreach (var j in dela)
                             {
                                 var outra = j.Dupla1Id == d.Id ? j.Dupla2 : j.Dupla1;
@@ -108,9 +117,9 @@
                     }
                     else
                     {
-                        <p>Cada vez empurra <strong>@minutos minutos</strong>, o tempo de um jogo. Se a parada for maior, repita. Os confrontos não mudam, e quem teve o horário mudado é avisado.</p>
+                        <p>Os confrontos não mudam, e quem teve o horário mudado é avisado.</p>
                         <form asp-action="InserirHorario" method="post"
-                              data-confirmar="Os jogos de @dia.Data.ToString("dd/MM") a partir do horário escolhido andam @minutos minutos."
+                              data-confirmar="Os jogos de @dia.Data.ToString("dd/MM") a partir do horário escolhido vão para mais tarde, pelo tempo que você marcou."
                               data-confirmar-titulo="Empurrar os jogos?" data-confirmar-ok="Empurrar">
                             <input type="hidden" name="id" value="@id" />
                             <input type="hidden" name="modo" value="meio" />
@@ -122,12 +131,19 @@
                                     <option value="@h.ToString(@"hh\:mm")">@h.ToString(@"hh\:mm")</option>
                                 }
                             </select>
+                            <label class="form-label fw-bold" for="pdzVezes">Empurrar quanto?</label>
+                            <select name="vezes" id="pdzVezes" class="form-select mb-3">
+                                @for (int v = 1; v <= DeuProblema.EmpurroesNaTela(minutos); v++)
+                                {
+                                    <option value="@v">@DeuProblema.Tempo(v * minutos) (@(v == 1 ? "1 jogo" : $"{v} jogos"))</option>
+                                }
+                            </select>
                             <fieldset class="mb-3">
                                 <legend class="form-label fw-bold fs-6">Se não couber no dia</legend>
                                 <div class="form-check"><input class="form-check-input" type="radio" name="seNaoCouber" value="esticar" id="pdzEsticar" checked /><label class="form-check-label" for="pdzEsticar">Terminar mais tarde</label></div>
                                 <div class="form-check"><input class="form-check-input" type="radio" name="seNaoCouber" value="proximoDia" id="pdzAmanha" /><label class="form-check-label" for="pdzAmanha">Passar para o dia seguinte</label></div>
                             </fieldset>
-                            <button type="submit" class="btn btn-padel rounded-pill px-4">Empurrar @minutos minutos</button>
+                            <button type="submit" class="btn btn-padel rounded-pill px-4">Empurrar</button>
                         </form>
                     }
                     break;
@@ -148,6 +164,22 @@
                     {
                         var naQuadra = porAcabar.Where(j => j.NomeQuadra == Model.QuadraEscolhida).ToList();
                         <p><strong>@Model.QuadraEscolhida</strong>: @(naQuadra.Count == 1 ? "1 jogo por jogar" : $"{naQuadra.Count} jogos por jogar"). O horário não muda.</p>
+                        if (Model.Plano is { Saem: > 0 } plano)
+                        {
+                            var saem = plano.Saem == 1 ? "1 jogo" : $"{plano.Saem} jogos";
+                            var ficam = plano.SemLugar == 0 ? "" : plano.SemLugar == 1 ? " 1 jogo fica: não há quadra livre no horário dele." : $" {plano.SemLugar} jogos ficam: não há quadra livre no horário deles.";
+                            <form asp-action="EsvaziarQuadra" method="post" class="mb-3"
+                                  data-confirmar="@(plano.Saem == 1 ? "1 jogo sai" : $"{plano.Saem} jogos saem") da @Model.QuadraEscolhida para uma quadra livre do mesmo clube, no mesmo horário.@ficam"
+                                  data-confirmar-titulo="Esvaziar a quadra?" data-confirmar-ok="Passar os jogos">
+                                <input type="hidden" name="id" value="@id" />
+                                <input type="hidden" name="quadra" value="@Model.QuadraEscolhida" />
+                                <button type="submit" class="btn btn-padel rounded-pill px-3">Passar @saem para outra quadra</button>
+                                @if (plano.Previstos.Count > 0)
+                                {
+                                    <small class="d-block text-muted mt-2">Inclui @(plano.Previstos.Count == 1 ? "1 jogo" : $"{plano.Previstos.Count} jogos") de mata-mata ainda sem duplas definidas.</small>
+                                }
+                            </form>
+                        }
                         foreach (var j in naQuadra)
                         {
                             var destinos = DeuProblema.Destinos(j, Model.Quadras, Model.Jogos);

@@ -717,6 +717,51 @@ namespace Padelizou.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
+        public async Task<IActionResult> RegistrarWoEmTodos(int duplaId)
+        {
+            var torneioId = await _context.Duplas.Where(d => d.Id == duplaId)
+                .Select(d => (int?)d.Categoria.TorneioId).FirstOrDefaultAsync();
+            if (torneioId is not int id) return NotFound();
+            using var travaDoTorneio = await EncerramentoDaPartida.UmDeCadaVezPorTorneioAsync(id);
+
+            // Os jogos que FALTAM; os feitos continuam valendo (Felipe, 23/12/2026).
+            var faltam = DeuProblema.PorAcabar(await _context.Partidas
+                .Include(p => p.Categoria).ThenInclude(c => c.Torneio)
+                .Where(p => p.TorneioId == id && (p.Dupla1Id == duplaId || p.Dupla2Id == duplaId))
+                .ToListAsync());
+            foreach (var jogo in faltam)
+                if (!await PodeControlarPlacarAsync(jogo)) return Forbid();
+
+            if (faltam.Count == 0)
+            {
+                TempData["Erro"] = "Essa dupla não tem jogo por jogar.";
+                return RedirectToAction("Jogos", "Torneios", new { id });
+            }
+
+            var links = new EncerramentoDaPartida.LinksDoAviso(
+                Url.Action("Details", "Torneios", new { id }), Url.Action("Jogos", "Torneios", new { id }));
+            var dupla = await _context.Duplas.Include(d => d.Jogador1).Include(d => d.Jogador2).FirstAsync(d => d.Id == duplaId);
+            foreach (var jogo in faltam)
+            {
+                EncerramentoPorWo.Registrar(jogo, duplaId, FormatoDaPartida.De(jogo.Categoria?.Torneio, jogo));
+                jogo.HorarioInicioReal ??= DateTime.Now;
+                jogo.HorarioFimReal ??= DateTime.Now;
+                jogo.SendoTransmitida = false;
+                if (!FasesTorneio.EhFaseDeGrupos(jogo.Fase)) dupla.UltimaFase = jogo.Fase;
+                await _context.SaveChangesAsync();
+                // Um por um, como o W.O. de um jogo só: é aqui que a fase seguinte nasce.
+                await _encerramento.AplicarAsync(jogo, true, links);
+            }
+
+            TempData["Sucesso"] = $"W.O. em {(faltam.Count == 1 ? "1 jogo" : $"{faltam.Count} jogos")} de {dupla.NomeDeExibicao}. "
+                + "Os jogos que ela já fez continuam valendo, e o W.O. não mexe no Padelímetro de ninguém."
+                + (faltam.Any(j => FasesTorneio.EhFaseDeGrupos(j.Fase)) ? " Se ela ainda se classificar, dê W.O. também no jogo seguinte." : "");
+            return RedirectToAction("Jogos", "Torneios", new { id });
+        }
+
+        [HttpPost]
+        [Authorize]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ReabrirPartida(int id)
         {
             var partida = await _context.Partidas.FindAsync(id);
