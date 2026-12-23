@@ -97,6 +97,14 @@ public partial class Torneio
     // preço redondo. A coluna continua porque o cálculo do rateio a consome.
     public string ModoComissao { get; set; } = "Descontada";
 
+    // GESTÃO PADELIZOU (Felipe, 23/12/2026): o Padelizou opera o torneio inteiro — montagem,
+    // cobrança, chaves, grade, marcadores e o dia de jogo — e o clube só cede quadra, bola e
+    // premiação. O torneio continua na conta do CLUBE (a parte dele cai na carteira dele pelo
+    // split; o dinheiro inteiro nunca passa pela conta do Padelizou, que estouraria o MEI), e
+    // a taxa vira `TaxasExibicao.ComissaoPercentualGestao` em qualquer forma. Só o admin raiz
+    // liga (AdminController.AlternarGestaoPadelizou). Ver Services/GestaoDoPadelizou.
+    public bool GestaoPadelizou { get; set; }
+
     [NotMapped]
     public bool CobraPeloSite => Padelizou.Services.FormaDePagamentoDoTorneio.EhPeloSite(FormaPagamento);
 

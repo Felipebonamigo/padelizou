@@ -3734,6 +3734,9 @@ namespace Padelizou.Migrations
                     b.Property<int>("GamesSoDaFinal")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("GestaoPadelizou")
+                        .HasColumnType("boolean");
+
                     b.Property<TimeSpan>("HoraFimDoDia")
                         .HasColumnType("interval");
 

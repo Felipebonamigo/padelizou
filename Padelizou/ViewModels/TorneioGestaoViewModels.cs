@@ -14,6 +14,10 @@ public class FinanceiroTorneioVM
     public decimal Estornado { get; set; }
     public decimal TaxaPlataforma { get; set; }
 
+    // Gestão Padelizou: quanto falta pra taxa confirmada chegar ao mínimo do plano (acertado
+    // por fora). Nulo fora da gestão ou com o mínimo já alcançado. Ver Services/GestaoDoPadelizou.
+    public decimal? FaltaParaMinimoDaGestao { get; set; }
+
     public int Inscritos { get; set; }
     public int Pagantes { get; set; }
 

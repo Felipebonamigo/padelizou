@@ -53,6 +53,13 @@ public class TaxasExibicao
     // e só é repassado 32 dias depois.
     public decimal ComissaoPercentualTodasFormas { get; set; } = 15m;
 
+    // Gestão Padelizou (23/12/2026): o Padelizou opera o torneio inteiro, com marcadores nas
+    // quadras. Vale em QUALQUER forma — o custo do cartão sai da nossa fatia, não do clube.
+    // O mínimo NÃO é cobrado pelo sistema: a taxa nasce inscrição por inscrição, então ele só
+    // aparece no fim, no financeiro do torneio, e é acertado por fora. Ver Services/GestaoDoPadelizou.
+    public decimal ComissaoPercentualGestao { get; set; } = 20m;
+    public decimal MinimoDaGestao { get; set; } = 600m;
+
     // A taxa de um torneio, pela escolha que o organizador fez.
     public decimal PercentualDoTorneio(string formaPagamento) => formaPagamento switch
     {

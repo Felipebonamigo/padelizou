@@ -1676,6 +1676,14 @@ namespace Padelizou.Controllers
                     return RedirectToAction("Details", new { id });
                 }
 
+                // Gestão Padelizou vive do split: por fora, a taxa da gestão não teria de onde
+                // sair. Quem liga e desliga a gestão é o raiz (AdminController.AlternarGestaoPadelizou).
+                if (torneio.GestaoPadelizou && formaPagamento == FormaDePagamentoDoTorneio.Externo)
+                {
+                    TempData["Erro"] = "Este torneio está na Gestão Padelizou, que recebe pelo site. Fale com o Padelizou pra mudar.";
+                    return RedirectToAction("Details", new { id });
+                }
+
                 if (!FormaDePagamentoDoTorneio.PodeTrocar(await TemAlguemInscritoAsync(id)))
                 {
                     TempData["Erro"] = FormaDePagamentoDoTorneio.PorqueTravou;

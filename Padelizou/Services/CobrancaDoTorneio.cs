@@ -54,13 +54,22 @@ public static class CobrancaDoTorneio
     public static Cobranca Montar(Torneio torneio, string? escolhaDoJogador, TaxasExibicao taxas)
     {
         var cobranca = Montar(torneio.FormaPagamento, escolhaDoJogador, taxas);
+
+        // Gestão Padelizou vem ANTES da isenção do Americano: a isenção existe porque o
+        // Americano se paga pelo ranking, e aqui o que se paga é o nosso trabalho no torneio
+        // inteiro. A forma (Pix/cartão) segue a do jogador; só a taxa muda.
+        if (torneio.GestaoPadelizou)
+            return cobranca with { Percentual = taxas.ComissaoPercentualGestao };
+
         return IsentoDeTaxa(torneio) ? cobranca with { Percentual = 0m } : cobranca;
     }
 
     // O percentual que a tela mostra ANTES de o jogador escolher a forma (Details, criação).
     // Espelha Montar: mesma isenção, sem precisar de uma Cobranca inteira pra uma prévia.
     public static decimal PercentualExibicao(Torneio torneio, TaxasExibicao taxas) =>
-        IsentoDeTaxa(torneio) ? 0m : taxas.PercentualDoTorneio(torneio.FormaPagamento);
+        torneio.GestaoPadelizou ? taxas.ComissaoPercentualGestao
+        : IsentoDeTaxa(torneio) ? 0m
+        : taxas.PercentualDoTorneio(torneio.FormaPagamento);
 
     public static Cobranca Montar(string formaDoTorneio, string? escolhaDoJogador, TaxasExibicao taxas)
     {

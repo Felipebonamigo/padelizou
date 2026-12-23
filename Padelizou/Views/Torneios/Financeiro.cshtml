@@ -124,6 +124,19 @@
         </div>
     </div>
 
+    @* Gestão Padelizou: o mínimo do plano é acertado por fora (Services/GestaoDoPadelizou).
+       Só aparece enquanto a taxa confirmada não chegou lá. *@
+    @if (Model.FaltaParaMinimoDaGestao is decimal faltaGestao)
+    {
+        <div class="alert alert-info border-0 d-flex gap-2 align-items-start">
+            <i class="bi bi-briefcase fs-5 lh-1 mt-1"></i>
+            <div>
+                <strong>Gestão Padelizou:</strong> faltam @faltaGestao.ToString("C", ptBr) pra taxa chegar ao mínimo do plano.
+                A diferença é acertada por fora, no fechamento do torneio.
+            </div>
+        </div>
+    }
+
     <!-- Por categoria -->
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
