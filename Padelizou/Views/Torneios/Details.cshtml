@@ -2828,6 +2828,41 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                 </div>
             }
 
+            @* GESTÃO PADELIZOU (23/12/2026): o Padelizou opera o torneio inteiro e a taxa vira a
+               da gestão em qualquer forma. Só o RAIZ vê e mexe — é taxa, e taxa é dinheiro; a
+               trava de verdade é a action (AdminController.AlternarGestaoPadelizou). Fica FORA
+               do fieldset de só-leitura de propósito: o raiz olha de fora e é quem liga isto. *@
+            @if (Padelizou.Services.PoderesNoSistema.PodeVerDinheiro(User))
+            {
+                var taxasGestao = TaxasOpcoes.Value;
+                <div class="card border-0 shadow-sm mb-3">
+                    <div class="card-body d-flex flex-wrap gap-2 align-items-center">
+                        <div class="flex-grow-1">
+                            <strong><i class="bi bi-briefcase"></i> Gestão Padelizou</strong>
+                            @if (Model.GestaoPadelizou)
+                            {
+                                <span class="badge bg-success ms-1">ligada — taxa @taxasGestao.ComissaoPercentualGestao.ToString("0.#")%</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary ms-1">desligada</span>
+                            }
+                            <div class="small text-muted">
+                                O Padelizou opera o torneio inteiro. Taxa de @taxasGestao.ComissaoPercentualGestao.ToString("0.#")% em Pix ou cartão
+                                nas próximas inscrições; o mínimo de @taxasGestao.MinimoDaGestao.ToString("C0") é acertado por fora.
+                            </div>
+                        </div>
+                        <form asp-controller="Admin" asp-action="AlternarGestaoPadelizou" method="post">
+                            <input type="hidden" name="torneioId" value="@Model.Id" />
+                            <input type="hidden" name="ligar" value="@(Model.GestaoPadelizou ? "false" : "true")" />
+                            <button type="submit" class="btn btn-sm @(Model.GestaoPadelizou ? "btn-outline-danger" : "btn-success")">
+                                @(Model.GestaoPadelizou ? "Desligar" : "Ligar gestão")
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            }
+
             @if (gestaoSoLeitura)
             {
                 <div class="alert alert-info border-0 d-flex gap-2 align-items-start">

@@ -59,6 +59,7 @@ namespace Padelizou.Controllers
                 Inscritos = duplas.Count + americanos.Count,
                 Pagantes = confirmados.Select(p => p.JogadorId).Distinct().Count(),
             };
+            vm.FaltaParaMinimoDaGestao = GestaoDoPadelizou.FaltaParaOMinimo(torneio, vm.TaxaPlataforma, _taxas);
 
             // Quebra por categoria. O pagamento guarda a categoria dentro do JSON de
             // DadosInscricao, então o vínculo confiável é pela inscrição já criada

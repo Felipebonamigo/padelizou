@@ -38,6 +38,7 @@ quem organiza padel — e é o motivo do item 3 deste documento.
 | Por fora (não tocamos no dinheiro) | 5% |
 | Pelo site, só Pix | 10% |
 | Pelo site, todas as formas | 15% (mas quem pagar por Pix custa 10%) |
+| **Gestão Padelizou** (o Padelizou opera o torneio, com marcadores; só o admin raiz liga) | 20% em qualquer forma, mínimo R$ 600 por torneio acertado por fora |
 
 Aula e jogo: 10%, mínimo R$ 1. Torneio tem mínimo de R$ 4.
 

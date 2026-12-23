@@ -41,6 +41,23 @@ public class TrocarFormaDePagamentoTests
     }
 
     [Fact]
+    public async Task Com_a_gestao_padelizou_o_clube_nao_troca_pra_por_fora()
+    {
+        // A gestão vive do split: por fora, os 20% não teriam de onde sair. Quem ligou a
+        // gestão foi o Felipe; o clube não desliga a cobrança dela pela porta lateral.
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, _, organizador) = TestInfra.MontarTorneio(ctx, qtdDuplas: 0);
+        torneio.GestaoPadelizou = true;
+        ctx.SaveChanges();
+
+        var controlador = TestInfra.NovoTorneiosController(ctx, organizador.Id);
+        await Editar(controlador, torneio.Id, FormaDePagamentoDoTorneio.Externo);
+
+        Assert.Equal(FormaDePagamentoDoTorneio.SoPix, ctx.Torneios.Find(torneio.Id)!.FormaPagamento);
+        Assert.NotNull(controlador.TempData["Erro"]);
+    }
+
+    [Fact]
     public async Task Com_inscrito_a_forma_de_pagamento_nao_troca()
     {
         using var ctx = TestInfra.NovoContexto();

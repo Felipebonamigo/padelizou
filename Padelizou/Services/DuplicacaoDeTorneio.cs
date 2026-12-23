@@ -131,6 +131,7 @@ public static class DuplicacaoDeTorneio
         nameof(Torneio.Nome),                           // NomeParaEdicaoNova decide
         nameof(Torneio.Codigo),                         // sorteado de novo
         nameof(Torneio.Status),                         // nasce com inscrições FECHADAS
+        nameof(Torneio.GestaoPadelizou),                // contrato POR torneio: o raiz liga de novo (e a cópia pode nascer por fora)
         nameof(Torneio.TorneioOrigemId),                // RaizDaSerie decide
         nameof(Torneio.ChaveAcesso),                    // torneio restrito ganha chave NOVA
         nameof(Torneio.ImagemCapa),                     // o ARQUIVO é copiado no controller
