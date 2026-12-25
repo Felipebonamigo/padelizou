@@ -77,7 +77,8 @@ public class VarreduraDoPadelimetro
             }
             catch (Exception ex)
             {
-                // Uma partida torta não pode travar as outras.
+                // Uma partida torta não pode travar as outras — nem pelo que deixou no contexto.
+                _context.ChangeTracker.Clear();
                 _logger.LogError(ex, "Varredura do Padelímetro falhou na partida {PartidaId}", candidata.Id);
             }
         }

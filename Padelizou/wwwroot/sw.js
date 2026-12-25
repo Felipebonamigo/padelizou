@@ -57,7 +57,8 @@
 // o número (estava em v38).
 // ⚠️ v41 pelo mesmo motivo do v38: mudaram o `site.js` e o `registrar-jogo-da-panelinha.js` (nome de
 // gente entra na tela como texto). Conferido no `origin/main` ANTES de escolher o número (estava em v40).
-const CACHE_NAME = "padelizou-static-v41";
+// ⚠️ v42 pelo mesmo motivo: mudaram o `site.css` e o `admin-professores.js`.
+const CACHE_NAME = "padelizou-static-v42";
 const PAGINA_OFFLINE = "/offline.html";
 const STATIC_ASSETS = [
   PAGINA_OFFLINE,

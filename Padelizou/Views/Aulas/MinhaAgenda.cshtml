@@ -641,12 +641,19 @@
                    fica livre pra outro. Fica ao lado de Cancelar de propósito — é a escolha
                    que o professor faz no mesmo instante, e sobre o mesmo aluno. *@
                 <form asp-action="MarcarParaRecuperar" method="post" class="d-none" id="fRecuperar">
-                    <input type="hidden" name="aulaId" id="mRecuperarId" />
+                    @* É de UMA pessoa: na turma, o professor diz quem. Sozinho, o campo some e leva
+                       a própria aula. *@
+                    <select name="aulaId" id="mRecuperarId" class="form-select form-select-sm d-none mb-1"
+                            aria-label="Quem vai recuperar"></select>
                     <button type="submit" class="btn btn-sm btn-outline-secondary">
                         <i class="bi bi-arrow-counterclockwise"></i> Vai recuperar
                     </button>
                 </form>
-                <form asp-action="AtualizarStatus" method="post" class="d-none" id="fCancelar">
+                @* Professor que cancela nunca cobra (Services/PoliticaAula.DeveCobrar): a frase diz
+                   isso e aponta o botão certo pra quando é o aluno que não vem. *@
+                <form asp-action="AtualizarStatus" method="post" class="d-none" id="fCancelar"
+                      data-confirmar="Ela sai da cobrança, e o aluno com conta no Padelizou é avisado. Se é o aluno que não vem e a aula vai ser cobrada, use &quot;Vai recuperar&quot;."
+                      data-confirmar-titulo="Cancelar esta aula?" data-confirmar-ok="Cancelar a aula" data-confirmar-tom="perigo">
                     <input type="hidden" name="aulaId" id="mCancelarId" />
                     <input type="hidden" name="novoStatus" value="Cancelada" />
                     <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-circle"></i> Cancelar</button>
@@ -656,7 +663,11 @@
                    vezes, aluno errado. Diferente de Cancelar, que é um fato registrado e
                    continua na tela. Sempre disponível, inclusive em aula já cancelada, que é
                    justamente a que o professor quer tirar da frente. *@
-                <form asp-action="ExcluirAula" method="post" id="fExcluir">
+                @* Não tem volta e some do histórico: a pergunta explica isso, e explica diferente quando
+                   tem alguém do outro lado esperando (Services/ExclusaoDeAula). Ela é de cada aula,
+                   então entra junto com o id quando a folha abre. *@
+                <form asp-action="ExcluirAula" method="post" id="fExcluir" data-confirmar="Apagar esta aula?"
+                      data-confirmar-tom="perigo">
                     <input type="hidden" name="aulaId" id="mExcluirId" />
                     <button type="submit" class="btn btn-sm btn-link text-danger text-decoration-none">
                         <i class="bi bi-trash"></i> Apagar
@@ -770,6 +781,9 @@
                 Model.NoPeriodo.Select(a => new {
                     id = a.Id,
                     aluno = a.NomeCompletoAluno ?? (a.Aluno != null ? a.Aluno.Nome : (a.NomeAlunoAvulso ?? "Aluno avulso")),
+                    // Um por linha do banco, só na turma — ver o "Vai recuperar" da folha.
+                    alunos = a.TurmaId == null ? null : Model.DaTurma[AgendaDeTurma.Chave(a)]
+                        .Select(l => new { id = l.Id, nome = AgendaDeTurma.NomeDeExibicao(l) }),
                     acompanhantes = a.Acompanhantes,
                     // Com duração de verdade, a aula tem fim: "14/08/2026 às 17:00 às 19:00"
                     // ficaria pior que dizer o intervalo de uma vez.
@@ -866,9 +880,15 @@
                 alterna('fNaoRecebi', 'mNaoRecebiId', a.paga);
                 // Mesma janela do Cancelar: é a escolha entre "desmarca e não cobra" e
                 // "não vem, paga e repõe" — as duas sobre uma aula que ainda está de pé.
+                var quem = document.getElementById('mRecuperarId');
+                var alunos = a.alunos || [{ id: a.id, nome: a.aluno }];
+                quem.textContent = '';
+                alunos.forEach(function (p) { quem.add(new Option(p.nome, p.id)); });
+                quem.classList.toggle('d-none', alunos.length < 2);
                 alterna('fRecuperar', 'mRecuperarId', a.status === 'Confirmada');
                 // Apagar vale em qualquer status — o erro de lançamento pode estar em todos.
                 document.getElementById('mExcluirId').value = a.id;
+                document.getElementById('fExcluir').dataset.confirmar = a.confirmacaoExcluir;
 
                 var whats = document.getElementById('mWhats');
                 whats.classList.toggle('d-none', !a.whats || a.status === 'Pendente');
@@ -923,23 +943,6 @@
                 });
             });
 
-            // Mesma política de 24h que já existia: cancelar em cima da hora cobra o aluno,
-            // e o professor precisa saber disso ANTES de confirmar.
-            document.getElementById('fCancelar').addEventListener('submit', function (e) {
-                var a = porId[parseInt(document.getElementById('mCancelarId').value, 10)];
-                var horas = a ? (new Date(a.iso) - new Date()) / 36e5 : 99;
-                var msg = horas < 24
-                    ? 'Essa aula é em menos de 24 horas. Pela política do Padelizou, o aluno deve ser cobrado normalmente mesmo com o cancelamento. Confirmar o cancelamento mesmo assim?'
-                    : 'Confirmar o cancelamento desta aula?';
-                if (!confirm(msg)) e.preventDefault();
-            });
-
-            // Apagar não tem volta e some do histórico — a confirmação explica isso, e explica
-            // diferente quando tem alguém do outro lado esperando (ver Services/ExclusaoDeAula).
-            document.getElementById('fExcluir').addEventListener('submit', function (e) {
-                var a = porId[parseInt(document.getElementById('mExcluirId').value, 10)];
-                if (!confirm(a ? a.confirmacaoExcluir : 'Apagar esta aula?')) e.preventDefault();
-            });
         })();
     </script>
 }

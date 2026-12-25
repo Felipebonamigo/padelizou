@@ -61,7 +61,7 @@ public class EmailService : IEmailService
 
         var mensagem = MontarMensagem(_settings, paraEmail, paraNome, assunto, corpoHtml);
 
-        using var client = new SmtpClient();
+        using var client = new SmtpClient { Timeout = _settings.TempoLimiteSegundos * 1000 };
         try
         {
             await client.ConnectAsync(_settings.SmtpHost, _settings.SmtpPort, SecureSocketOptions.StartTls);

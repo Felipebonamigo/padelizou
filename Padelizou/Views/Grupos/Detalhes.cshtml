@@ -196,7 +196,7 @@
                                 }
                             </select>
                             <select name="ano" class="form-select form-select-sm" onchange="this.form.submit()">
-                                @for (int a = DateTime.Today.Year - 1; a <= DateTime.Today.Year + 1; a++)
+                                @for (int a = DateTime.Today.Year - 1; a <= DateTime.Today.Year; a++)
                                 {
                                     <option value="@a" selected="@(a == anoConsulta)">@a</option>
                                 }

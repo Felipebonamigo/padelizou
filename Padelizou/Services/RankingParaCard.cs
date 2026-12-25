@@ -69,14 +69,22 @@ public static class RankingParaCard
 
         if (hub.TorneioSelecionadoNome is { Length: > 0 } torneio) partes.Add(torneio);
 
-        partes.Add(hub.Periodo switch
-        {
-            "mes" => "Este mês",
-            "ano" => "Este ano",
-            _ => "Todas as épocas",
-        });
+        partes.Add(PeriodoPorExtenso(hub.Periodo, DateTime.Now));
 
         return string.Join("  ·  ", partes);
+    }
+
+    // Com o nome do mês e o número do ano: a arte fica no story e no grupo, e em janeiro "este ano"
+    // já quer dizer outro.
+    public static string PeriodoPorExtenso(string periodo, DateTime hoje)
+    {
+        var mes = RetrospectivaDoAno.NomeDoMes(hoje.Month);
+        return periodo switch
+        {
+            "mes" => $"{char.ToUpper(mes[0])}{mes[1..]} de {hoje.Year}",
+            "ano" => hoje.Year.ToString(),
+            _ => "Todas as épocas",
+        };
     }
 
     // O de-para de cada aba: o título da arte e as linhas dela.

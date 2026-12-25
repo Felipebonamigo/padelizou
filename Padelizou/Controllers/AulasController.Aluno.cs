@@ -66,7 +66,7 @@ namespace padelizou.Controllers
                     .ToListAsync())
                 .DistinctBy(p => p.Id)
                 .Where(p => !BloqueioDoProfessor.EstaBloqueado(p, DateTime.Now, _plano))
-                .Select(p => new { p.Id, p.Nome })
+                .Select(p => new { p.Id, p.Nome, politica = PoliticaAula.DescreverPolitica(p) })
                 .OrderBy(p => p.Nome)
                 .ToList();
 
@@ -443,6 +443,7 @@ namespace padelizou.Controllers
             aula.CobrarMesmoFaltando = cobra;
 
             await _context.SaveChangesAsync();
+            await TirarDoGoogleSeVagouAsync(aula.ProfessorId, aula.GoogleEventId);
 
             try
             {

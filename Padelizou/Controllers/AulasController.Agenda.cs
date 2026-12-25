@@ -429,19 +429,7 @@ namespace padelizou.Controllers
                 {
                     try
                     {
-                        var representante = grupo[0];
-                        var aulaParaOEvento = grupo.Count > 1
-                            ? new Aula
-                            {
-                                ProfessorId = representante.ProfessorId,
-                                LocalAula = representante.LocalAula,
-                                DataHora = representante.DataHora,
-                                DuracaoMinutos = representante.DuracaoMinutos,
-                                NomeAlunoAvulso = NomesJuntos(grupo.Select(a => a.NomeAlunoAvulso)),
-                            }
-                            : representante;
-
-                        var eventId = await _googleCalendarService.CriarEventoAsync(aulaParaOEvento);
+                        var eventId = await _googleCalendarService.CriarEventoAsync(AgendaDeTurma.ParaOGoogle(grupo));
                         if (eventId != null)
                         {
                             foreach (var aula in grupo) aula.GoogleEventId = eventId;
@@ -514,11 +502,6 @@ namespace padelizou.Controllers
             return RedirectToAction("MinhaAgenda");
         }
 
-        // "Fulano, Beltrano e Cicrano" — o título do evento único que a turma toda compartilha
-        // na Google Agenda. Mesma junção que a agenda usa pro nome no card (ver
-        // Services/AgendaDeTurma), que é onde a implementação mora.
-        private static string NomesJuntos(IEnumerable<string?> nomes) => AgendaDeTurma.NomesJuntos(nomes);
-
         // 3. TELA DE GERENCIAMENTO DO PROFESSOR (Minha Agenda)
         [HttpGet]
         [AgendaDoProfessor]
@@ -588,6 +571,7 @@ namespace padelizou.Controllers
                 // uma representante na tela; Pendentes e ARecuperar ficam de fora de propósito,
                 // são filas por AÇÃO individual, não cards de sessão (ver Services/AgendaDeTurma).
                 NoPeriodo = AgendaDeTurma.Colapsar(noPeriodo),
+                DaTurma = noPeriodo.Where(a => a.TurmaId != null).ToLookup(AgendaDeTurma.Chave),
                 Pendentes = pendentes,
                 ARecuperar = Reposicao.AindaSemEncaixe(aRecuperar, jaEncaixadas.ToHashSet()),
                 GoogleConectado = conectado,
@@ -743,15 +727,19 @@ namespace padelizou.Controllers
                 // A tela mostra UM card pra turma inteira (ver Models/Aula.TurmaId) — "Concluir"
                 // ou "Cancelar" nesse card precisa valer pros N alunos, senão o professor marca
                 // a turma como dada e 2 dos 3 alunos ficam "Confirmada" pra sempre, quietos.
-                var linhas = aula.TurmaId != null
-                    ? await _context.Aulas
-                        .Where(a => a.TurmaId == aula.TurmaId && a.ProfessorId == userId && a.Status == PoliticaAula.Confirmada)
-                        .ToListAsync()
-                    : new List<Aula> { aula };
+                var linhas = await _context.Aulas.DoMesmoCard(aula)
+                    .Include(a => a.Professor)
+                    .Include(a => a.LocalAula)
+                    .ToListAsync();
 
                 // Uma marca de tempo só pras N linhas: elas foram pagas no MESMO instante, que
                 // é o que a folha da turma afirma ao dizer que a sessão está paga.
                 var agora = DateTime.Now;
+
+                // Antes de mexer no status, que é o que diz se havia aula pra desmarcar.
+                var avisar = novoStatus == PoliticaAula.Cancelada
+                    ? linhas.Where(a => ExclusaoDeAula.PrecisaAvisarAluno(a, agora)).ToList()
+                    : new List<Aula>();
 
                 foreach (var linha in linhas)
                 {
@@ -766,11 +754,37 @@ namespace padelizou.Controllers
                     }
                     if (novoStatus == PoliticaAula.Cancelada)
                     {
-                        linha.CanceladaEm = DateTime.Now;
+                        linha.CanceladaEm = agora;
                         linha.CanceladaPor = "Professor";
                     }
                 }
                 await _context.SaveChangesAsync();
+
+                if (novoStatus == PoliticaAula.Cancelada)
+                {
+                    foreach (var evento in linhas.Select(a => a.GoogleEventId).Distinct())
+                        await TirarDoGoogleSeVagouAsync(userId, evento);
+
+                    // Sem isto o aluno ia até a quadra: só APAGAR a aula avisava.
+                    foreach (var linha in avisar)
+                    {
+                        try
+                        {
+                            await _pushService.EnviarParaJogadorAsync(linha.AlunoId!.Value,
+                                "Aula cancelada pelo professor",
+                                $"{linha.Professor.ComoChamar} cancelou a aula de {linha.DataHora:dd/MM 'às' HH:mm} em {linha.LocalAula.Nome}.",
+                                Url.Action("MinhasAulas", "Aulas"), AlcanceDoAviso.AppEWhatsApp);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogWarning(ex, "Falha ao avisar o aluno do cancelamento da aula {AulaId}", linha.Id);
+                        }
+                    }
+
+                    TempData["Sucesso"] = avisar.Count > 0
+                        ? $"Aula cancelada. {avisar.Count} aluno(s) avisado(s)."
+                        : "Aula cancelada.";
+                }
             }
 
             return RedirectToAction("MinhaAgenda");
@@ -814,11 +828,7 @@ namespace padelizou.Controllers
             // total que tinha visto, e só aquela linha mudava. A soma seguinte inflava a cada
             // edição. O POST espera o mesmo total de volta (ver lá).
             if (aula.TurmaId != null)
-            {
-                aula.Preco = await _context.Aulas
-                    .Where(a => a.TurmaId == aula.TurmaId && a.ProfessorId == professorId)
-                    .SumAsync(a => a.Preco);
-            }
+                aula.Preco = await _context.Aulas.DoMesmoCard(aula).SumAsync(a => a.Preco);
 
             ViewBag.Locais = await LocaisParaEscolherAsync(professorId.Value, aula.LocalAulaId);
             ViewBag.Esportes = EsporteDaAula.Todos;
@@ -887,30 +897,29 @@ namespace padelizou.Controllers
             // Mesma trava da marcação: dois alunos no mesmo horário é o erro que a agenda
             // existe pra evitar — e desde que a aula tem duração, a conta é de SOBREPOSIÇÃO.
             // A própria aula sai da conta: senão ela bloquearia a si mesma quando o professor
-            // mudasse só o preço. Os colegas de turma (mesmo TurmaId) também saem: são a MESMA
-            // sessão no mesmo horário de propósito, não uma aula concorrente.
-            if (await HorarioOcupadoAsync(professorId.Value, dataHora, duracao, aula.Id, aula.TurmaId))
+            // mudasse só o preço. Os colegas de turma também saem: são a MESMA sessão no mesmo
+            // horário de propósito, não uma aula concorrente. ⚠️ Os colegas DESTA data: a turma da
+            // semana que vem tem o mesmo TurmaId e é outra aula.
+            var colegasDeTurma = await _context.Aulas.DoMesmoCard(aula)
+                .Include(a => a.Aluno)
+                .Where(a => a.Id != aula.Id)
+                .ToListAsync();
+
+            if (await HorarioOcupadoAsync(professorId.Value, dataHora, duracao,
+                    colegasDeTurma.Select(c => c.Id).Append(aula.Id).ToArray()))
             {
                 TempData["Erro"] = $"Você já tem outra aula em {dataHora:dd/MM 'às' HH:mm}.";
                 return RedirectToAction(nameof(Editar), new { id = aulaId });
             }
 
-            var ehTurma = aula.TurmaId != null;
-
-            // Precisa dos colegas ANTES de decidir o que mudou: o campo "Valor da aula" agora
-            // fala do TOTAL da turma (ver Editar GET), não da fatia desta linha — pra saber se
-            // o total mudou, é preciso somar todo mundo primeiro.
-            var colegasDeTurma = ehTurma
-                ? await _context.Aulas
-                    .Where(a => a.TurmaId == aula.TurmaId && a.ProfessorId == professorId && a.Id != aula.Id)
-                    .ToListAsync()
-                : new List<Aula>();
-
-            var precoTotalAntes = aula.Preco + colegasDeTurma.Sum(c => c.Preco);
-            var fatiaAntesDoEditado = aula.Preco;
+            // O campo "Valor da aula" fala do TOTAL da turma (ver Editar GET), não da fatia desta
+            // linha — pra saber se o total mudou, é preciso somar todo mundo primeiro.
+            var daAula = colegasDeTurma.Append(aula).OrderBy(a => a.Id).ToList();
+            var precoTotalAntes = daAula.Sum(a => a.Preco);
+            var fatiasAntes = daAula.ToDictionary(a => a.Id, a => a.Preco);
 
             // Do lado do PROFESSOR a conta é sempre em cima do TOTAL — é o que a tela mostra e
-            // o que decide "mudou algo". Do lado do ALUNO (mais abaixo, mudancaAluno) a conta é
+            // o que decide "mudou algo". Do lado do ALUNO (mais abaixo, MudancaDe) a conta é
             // a FATIA dele: contar "o valor passou de R$332,50 pra R$400" quando a fatia dele
             // foi de R$83 pra R$100 seria mentira sobre o que ele deve.
             var mudanca = new MudancaDaAula(
@@ -970,28 +979,15 @@ namespace padelizou.Controllers
             // (Services/AgendaDeTurma.Colapsar, o que o card da agenda mostra) inflava a cada
             // edição. Agora o valor submetido é sempre o TOTAL, rachado de novo em fatias
             // iguais — mesma conta da criação (ver Services/PrecoDaAula.DivididoIgualmente).
-            decimal fatiaDepoisDoEditado;
-            if (ehTurma)
-            {
-                var todasAsLinhas = new List<Aula> { aula };
-                todasAsLinhas.AddRange(colegasDeTurma);
-                var fatias = PrecoDaAula.DivididoIgualmente(preco, todasAsLinhas.Count);
-                for (var i = 0; i < todasAsLinhas.Count; i++) todasAsLinhas[i].Preco = fatias[i];
-                fatiaDepoisDoEditado = aula.Preco;
-            }
-            else
-            {
-                aula.Preco = preco;
-                fatiaDepoisDoEditado = preco;
-            }
+            var fatias = PrecoDaAula.DivididoIgualmente(preco, daAula.Count);
+            for (var i = 0; i < daAula.Count; i++) daAula[i].Preco = fatias[i];
 
             // O recado do ALUNO fala da fatia dele — ver o comentário lá em cima sobre
             // `mudanca` ser em cima do total.
-            var mudancaAluno = new MudancaDaAula(
-                mudanca.QuandoAntes, mudanca.QuandoDepois,
-                mudanca.LocalAntes, mudanca.LocalDepois,
-                fatiaAntesDoEditado, fatiaDepoisDoEditado,
-                mudanca.DuracaoAntes, mudanca.DuracaoDepois);
+            MudancaDaAula MudancaDe(Aula linha) => mudanca with
+            {
+                PrecoAntes = fatiasAntes[linha.Id], PrecoDepois = linha.Preco,
+            };
 
             await _context.SaveChangesAsync();
 
@@ -1003,7 +999,7 @@ namespace padelizou.Controllers
             {
                 try
                 {
-                    var eventoId = await _googleCalendarService.AtualizarEventoAsync(aula);
+                    var eventoId = await _googleCalendarService.AtualizarEventoAsync(AgendaDeTurma.ParaOGoogle(daAula));
                     if (eventoId != aula.GoogleEventId)
                     {
                         aula.GoogleEventId = eventoId;
@@ -1019,19 +1015,21 @@ namespace padelizou.Controllers
                 }
             }
 
-            if (EdicaoDeAula.PrecisaAvisarAluno(aula, mudancaAluno, DateTime.Now))
+            // Na turma, cada um que tem conta recebe o recado da própria fatia: o horário mudou pra
+            // todos, e até 25/12/2026 só o da linha clicada ficava sabendo.
+            foreach (var linha in daAula.Where(a => EdicaoDeAula.PrecisaAvisarAluno(a, MudancaDe(a), DateTime.Now)))
             {
                 try
                 {
-                    await _pushService.EnviarParaJogadorAsync(aula.AlunoId!.Value,
+                    await _pushService.EnviarParaJogadorAsync(linha.AlunoId!.Value,
                         "Sua aula mudou",
-                        $"A aula com {aula.Professor?.ComoChamar ?? "seu professor"}: {EdicaoDeAula.Recado(mudancaAluno)}.",
+                        $"A aula com {aula.Professor?.ComoChamar ?? "seu professor"}: {EdicaoDeAula.Recado(MudancaDe(linha))}.",
                         Url.Action("MinhasAulas", "Aulas"),
-                        EdicaoDeAula.CanalDoAviso(mudancaAluno));
+                        EdicaoDeAula.CanalDoAviso(MudancaDe(linha)));
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(ex, "Falha ao avisar o aluno da mudança na aula {AulaId}", aula.Id);
+                    _logger.LogWarning(ex, "Falha ao avisar o aluno da mudança na aula {AulaId}", linha.Id);
                 }
             }
 
@@ -1045,7 +1043,7 @@ namespace padelizou.Controllers
             if (!aula.AlunoId.HasValue && !string.IsNullOrWhiteSpace(celular) && mudanca.MudouOQueVaiProGoogle)
             {
                 TempData["WhatsAppLink"] = WhatsAppLinkHelper.GerarLink(celular,
-                    $"Olá, {aula.NomeAlunoAvulso}! Mudança na nossa aula: {EdicaoDeAula.Recado(mudancaAluno)}.");
+                    $"Olá, {aula.NomeAlunoAvulso}! Mudança na nossa aula: {EdicaoDeAula.Recado(MudancaDe(aula))}.");
             }
 
             // Volta na semana da aula NOVA: remarcar pro mês que vem e cair na semana de onde
@@ -1108,42 +1106,10 @@ namespace padelizou.Controllers
                 return RedirectToAction("MinhaAgenda");
             }
 
-            var pendentesDeEnvio = await _context.Aulas
-                .Include(a => a.Aluno)
-                .Include(a => a.LocalAula)
-                .Where(a => a.ProfessorId == professorId
-                         && a.Status == PoliticaAula.Confirmada
-                         && a.DataHora >= DateTime.Now
-                         && a.GoogleEventId == null)
-                .OrderBy(a => a.DataHora)
-                .ToListAsync();
-
-            var enviadas = 0;
-            var falharam = 0;
-
-            foreach (var aula in pendentesDeEnvio)
-            {
-                try
-                {
-                    var eventoId = await _googleCalendarService.CriarEventoAsync(aula);
-                    if (eventoId != null)
-                    {
-                        aula.GoogleEventId = eventoId;
-                        enviadas++;
-                    }
-                    else
-                    {
-                        falharam++;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    falharam++;
-                    _logger.LogWarning(ex, "Falha ao sincronizar a aula {AulaId} com a Google Agenda", aula.Id);
-                }
-            }
-
-            if (enviadas > 0) await _context.SaveChangesAsync();
+            var (enviadas, falharam) = await SincronizacaoComOGoogle.EnviarAsync(
+                _context, _googleCalendarService, _logger,
+                SincronizacaoComOGoogle.ForaDoGoogle(_context, DateTime.Now)
+                    .Where(a => a.ProfessorId == professorId));
 
             TempData["Sucesso"] = (enviadas, falharam) switch
             {
@@ -1194,12 +1160,7 @@ namespace padelizou.Controllers
             // Google Agenda (GoogleEventId igual nas N linhas): apagar só esta linha removeria
             // o evento pra quem ficasse, e "apagado" na tela mas ainda marcado no Google pra
             // dois terços da turma é pior que os dois problemas separados.
-            var linhas = aula.TurmaId != null
-                ? await _context.Aulas
-                    .Include(a => a.LocalAula)
-                    .Where(a => a.TurmaId == aula.TurmaId && a.ProfessorId == professorId)
-                    .ToListAsync()
-                : new List<Aula> { aula };
+            var linhas = await _context.Aulas.DoMesmoCard(aula).Include(a => a.LocalAula).ToListAsync();
 
             var avisos = linhas
                 .Where(a => ExclusaoDeAula.PrecisaAvisarAluno(a, DateTime.Now) && a.AlunoId.HasValue)
@@ -1207,16 +1168,13 @@ namespace padelizou.Controllers
                 .ToList();
 
             var quando = aula.DataHora;
-            var eventoGoogle = aula.GoogleEventId;   // o mesmo em todas as linhas do grupo
 
             // As anotações caem por cascade (ver DbPadelContext) — são sobre cada aula.
             _context.Aulas.RemoveRange(linhas);
             await _context.SaveChangesAsync();
 
-            if (eventoGoogle != null)
-            {
-                await _googleCalendarService.RemoverEventoAsync(professorId.Value, eventoGoogle);
-            }
+            foreach (var evento in linhas.Select(a => a.GoogleEventId).Distinct())
+                await TirarDoGoogleSeVagouAsync(professorId.Value, evento);
 
             foreach (var (destinatario, quandoDele, ondeDele) in avisos)
             {
@@ -1325,7 +1283,7 @@ namespace padelizou.Controllers
             await _context.SaveChangesAsync();
 
             foreach (var evento in eventosGoogle)
-                await _googleCalendarService.RemoverEventoAsync(professorId.Value, evento);
+                await TirarDoGoogleSeVagouAsync(professorId.Value, evento);
 
             foreach (var (destinatario, quantas, primeira, onde) in avisos)
             {

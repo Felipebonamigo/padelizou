@@ -379,7 +379,7 @@
         <label class="form-label fw-bold text-muted small mb-0">Cidades onde jogo ou aceito jogar</label>
         @if (ufsDisponiveis.Count > 1)
         {
-            <select id="filtroUfCidades" class="form-select form-select-sm" style="max-width: 180px;" onchange="filtrarCidadesPorEstado()">
+            <select id="filtroUfCidades" class="form-select form-select-sm" style="max-width: 180px;" aria-label="Estado das cidades" onchange="filtrarCidadesPorEstado()">
                 <option value="">Todos os estados</option>
                 @foreach (var uf in ufsDisponiveis)
                 {

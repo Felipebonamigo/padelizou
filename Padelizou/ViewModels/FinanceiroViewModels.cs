@@ -13,6 +13,7 @@ public class ExtratoFinanceiroVM
     {
         "mes" => "neste mês",
         "ano" => "neste ano",
+        Services.PeriodoDoFinanceiro.AnoPassado => "no ano passado",
         _ => "desde o começo"
     };
 

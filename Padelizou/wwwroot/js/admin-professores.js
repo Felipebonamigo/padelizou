@@ -130,7 +130,8 @@
             if (!campo) return;
             var d = new Date();
             d.setMonth(d.getMonth() + parseInt(b.getAttribute('data-meses'), 10));
-            campo.value = d.toISOString().slice(0, 10);
+            // O dia DAQUI: o toISOString é a data em Londres, e depois das 21h já põe o dia seguinte.
+            campo.valueAsDate = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
         });
     });
 

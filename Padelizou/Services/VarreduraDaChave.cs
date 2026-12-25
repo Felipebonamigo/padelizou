@@ -123,7 +123,9 @@ public class VarreduraDaChave
                 catch (Exception ex)
                 {
                     // Uma categoria torta não pode travar as outras: o valor desta varredura é
-                    // justamente rodar quando algo já deu errado.
+                    // justamente rodar quando algo já deu errado. O que ela deixou pendurado no
+                    // contexto sai junto, senão a gravação da próxima leva a dela e é recusada também.
+                    _context.ChangeTracker.Clear();
                     _logger.LogError(ex,
                         "Varredura da chave falhou na categoria {CategoriaId} (torneio {TorneioId})",
                         categoriaId, torneioId);

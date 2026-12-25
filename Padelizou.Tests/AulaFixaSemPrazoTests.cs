@@ -175,6 +175,32 @@ public class AulaFixaSemPrazoTests
         Assert.True(await ctx.Aulas.CountAsync(a => a.RecorrenciaId == serie) > 1);
     }
 
+    // 🐛 25/12/2026. O renovador continua a partir da ÚLTIMA aula de pé. Cancelada a última data da
+    // série, a "última" passava a ser a anterior, faltava uma pro horizonte, e a semana que o
+    // professor acabou de cancelar nascia de novo em até seis horas.
+    [Fact]
+    public async Task Data_cancelada_no_fim_da_serie_nao_volta()
+    {
+        var (ctx, professor, local) = Montar();
+        using var _ = ctx;
+        var serie = Guid.NewGuid();
+        var primeira = DateTime.Today.AddDays(3).AddHours(9);
+        for (var i = 0; i < RenovacaoDaAulaFixa.HorizonteSemanas; i++)
+            ctx.Aulas.Add(Aula(professor, local, primeira.AddDays(7 * i), serie));
+        await ctx.SaveChangesAsync();
+        var ultima = await ctx.Aulas.OrderByDescending(a => a.DataHora).FirstAsync();
+        ultima.Status = PoliticaAula.Cancelada;
+        await ctx.SaveChangesAsync();
+
+        await RenovacaoDaAulaFixa.RenovarAsync(ctx, DateTime.Now, new PlanoProfessorSettings());
+        Assert.Single(await ctx.Aulas.Where(a => a.DataHora == ultima.DataHora).ToListAsync());
+
+        // Na semana seguinte a série anda, por cima do buraco.
+        await RenovacaoDaAulaFixa.RenovarAsync(ctx, primeira.AddHours(2), new PlanoProfessorSettings());
+        Assert.Single(await ctx.Aulas.Where(a => a.DataHora == ultima.DataHora).ToListAsync());
+        Assert.Single(await ctx.Aulas.Where(a => a.DataHora == ultima.DataHora.AddDays(7)).ToListAsync());
+    }
+
     private static Aula Aula(Jogador professor, LocalAula local, DateTime quando, Guid serie) => new()
     {
         ProfessorId = professor.Id,

@@ -68,6 +68,29 @@ public static class VisibilidadeDoTorneio
         + "nem no Google, e quem receber o link não consegue abrir. Só você, os outros "
         + "organizadores e quem já está inscrito estão vendo esta página.";
 
+    // O que o cartão "Divulgação" do painel diz — pela mesma régua de quem aparece na lista
+    // (PermissaoDeOrganizador). Olhando só o `Oculto`, ele prometia vitrine e Google pra torneio
+    // que ainda esperava aprovação, na mesma tela que avisava o contrário.
+    public static string Divulgacao(Torneio torneio)
+    {
+        if (torneio.Oculto) return AvisoDeOculto;
+
+        if (torneio.Restrito)
+            return "Este torneio é fechado: fica fora da lista de torneios, da página inicial e do "
+                + "Google. Quem receber o link consegue abrir, e pra se inscrever precisa da chave de acesso.";
+
+        if (torneio.AprovadoEm == null)
+            return "Falta a aprovação do Padelizou pra este torneio entrar na lista. O link já "
+                + "funciona: quem receber consegue abrir e se inscrever.";
+
+        if (torneio.TimeExclusivoId != null)
+            return "Este torneio é de um time: na lista, só quem veste a camisa vê. Quem receber o "
+                + "link consegue abrir.";
+
+        return "Este torneio está visível: aparece na lista de torneios, na página inicial e no "
+            + "Google, e quem receber o link consegue abrir e se inscrever.";
+    }
+
     public const string ConviteParaPublicar =
         "Quando estiver pronto pra divulgar, é só publicar — o torneio aparece na hora pra todo mundo.";
 }

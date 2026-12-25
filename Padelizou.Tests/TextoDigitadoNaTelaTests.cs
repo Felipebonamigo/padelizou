@@ -49,6 +49,12 @@ public class TextoDigitadoNaTelaTests
     // A pergunta tem UM dono, o js/confirmar.js, que vale pro site inteiro. Tela que também escuta o
     // `data-confirmar` pergunta duas vezes: a janela do navegador e, por cima, a da casa.
     // Escrever o atributo pode (a frase que depende do que foi escolhido); escutar o envio, não.
+    // Nove ações do site são "Cancelar alguma coisa" (a aula, a reserva, o torneio...). Com o botão de
+    // desistir também se chamando "Cancelar", a janela oferecia "Cancelar" ao lado de "Cancelar a aula".
+    [Fact]
+    public void O_botao_de_desistir_da_pergunta_nao_se_chama_Cancelar() =>
+        Assert.Matches(@"pdz-confirmar-cancelar""[^>]*>\s*Voltar\s*</button>", CssDoSite.View("Shared", "_ModalConfirmar.cshtml"));
+
     [Fact]
     public void So_o_confirmar_js_escuta_o_data_confirmar() =>
         Assert.Empty(Scripts().Where(s => s.Fonte.Contains("target.dataset.confirmar")).Select(s => s.Nome));
