@@ -74,6 +74,53 @@ public class VarreduraDaChaveTests
         Assert.NotEmpty(await MataMataAsync(ctx, categoria.Id));
     }
 
+    // PELA METADE (25/12/2026). A abertura nasce grupo a grupo: com o processo caindo no último jogo
+    // do último grupo, as quartas que já existiam ficavam, e as outras não nasciam nunca — a
+    // varredura só olhava categoria sem mata-mata NENHUM.
+    private static async Task<List<Partida>> PerderDuasQuartasAsync(DbPadelContext ctx, int categoriaId)
+    {
+        var quartas = ReservasDeHorario.PorNumeroNaFase(await MataMataAsync(ctx, categoriaId));
+        Assert.Equal(4, quartas.Count);
+        ctx.Partidas.RemoveRange(quartas.Skip(2));
+        await ctx.SaveChangesAsync();
+        return quartas;
+    }
+
+    private static IEnumerable<(int?, int, int)> Confrontos(IEnumerable<Partida> jogos) =>
+        jogos.Select(p => (p.NumeroNaFase, p.Dupla1Id, p.Dupla2Id)).Order();
+
+    [Fact]
+    public async Task Completa_a_abertura_que_ficou_pela_metade()
+    {
+        var (ctx, torneio, categoria, _) = await TorneioComGruposFechadosAsync(12);
+        using var _ctx = ctx;
+        var inteira = Confrontos(await PerderDuasQuartasAsync(ctx, categoria.Id)).ToList();
+
+        Assert.Equal(1, await TestInfra.NovaVarreduraDaChave(ctx).PassarAsync(default));
+
+        Assert.Equal(inteira, Confrontos(await MataMataAsync(ctx, categoria.Id)));
+        // Em dia, não há o que dizer: o registro é de conserto, e não de cada passada.
+        Assert.Equal(0, await TestInfra.NovaVarreduraDaChave(ctx).PassarAsync(default));
+    }
+
+    // Quem ficou sem jogo passaria por folga, e a rodada seguinte sairia com gente demais.
+    [Fact]
+    public async Task Jogo_que_acaba_com_a_abertura_pela_metade_nao_da_folga_a_quem_ficou_sem_jogo()
+    {
+        var (ctx, torneio, categoria, orgId) = await TorneioComGruposFechadosAsync(12);
+        using var _ctx = ctx;
+        var inteira = await PerderDuasQuartasAsync(ctx, categoria.Id);
+        var esperados = Confrontos(inteira).ToList();
+
+        foreach (var quarta in inteira.Take(2))
+            await TestInfra.FinalizarComPlacarAsync(ctx, TestInfra.NovoTorneiosController(ctx, orgId),
+                (await ctx.Partidas.FindAsync(quarta.Id))!, 9, 4);
+
+        var chave = await MataMataAsync(ctx, categoria.Id);
+        Assert.Equal(esperados, Confrontos(chave.Where(p => p.Fase == inteira[0].Fase)));
+        Assert.DoesNotContain(chave, p => p.Fase == "Final");
+    }
+
     [Fact]
     public async Task Nao_monta_de_novo_o_que_ja_esta_montado()
     {

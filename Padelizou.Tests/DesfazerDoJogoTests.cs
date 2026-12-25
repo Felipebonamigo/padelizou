@@ -230,6 +230,76 @@ public class DesfazerDoJogoTests
     }
 
     [Fact]
+    public async Task Reabrir_nao_reescreve_a_hora_em_que_o_jogo_comecou()
+    {
+        // Finalizado sem querer, com os jogadores ainda em quadra: o cronômetro continua de onde estava.
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 6);
+        var doTorneio = TestInfra.NovoTorneiosController(ctx, org.Id);
+        await doTorneio.GerarChaves(torneio.Id);
+
+        var inicio = new DateTime(2026, 9, 4, 19, 3, 0);
+        var jogo = await ctx.Partidas.FirstAsync(p => p.CategoriaId == categoria.Id);
+        jogo.HorarioInicioReal = inicio;
+        await TestInfra.FinalizarComPlacarAsync(ctx, doTorneio, jogo, 9, 3);
+
+        await TestInfra.NovoPartidasController(ctx, org.Id).ReabrirPartida(jogo.Id);
+
+        var reaberto = await ctx.Partidas.AsNoTracking().SingleAsync(p => p.Id == jogo.Id);
+        Assert.Equal("AoVivo", reaberto.Status);
+        Assert.Equal(inicio, reaberto.HorarioInicioReal);
+        Assert.Null(reaberto.HorarioFimReal);
+    }
+
+    // ---- o W.O. reaberto ----
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]   // em jogo de 2 sets o W.O. grava 2 x 0: o jogo já nascia "decidido"
+    public async Task Reabrir_um_WO_devolve_o_jogo_sem_placar_e_vence_quem_ganhar_na_quadra(int sets)
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 3, status: "Fase de Grupos");
+        (torneio.SetsFaseFinal, torneio.GamesFaseFinal) = (sets, 6);
+        var duplas = await ctx.Duplas.Where(d => d.CategoriaId == categoria.Id).OrderBy(d => d.Id).ToListAsync();
+        var jogo = new Partida
+        {
+            CategoriaId = categoria.Id, TorneioId = torneio.Id, Codigo = "SF1", Fase = "Semifinal",
+            Dupla1Id = duplas[0].Id, Dupla2Id = duplas[1].Id, Status = "Agendada",
+        };
+        ctx.Partidas.Add(jogo);
+        await ctx.SaveChangesAsync();
+
+        // A dupla 2 não apareceu… e chegou atrasada.
+        await TestInfra.NovoPartidasController(ctx, org.Id).RegistrarWo(jogo.Id, duplas[1].Id);
+        await TestInfra.NovoPartidasController(ctx, org.Id).ReabrirPartida(jogo.Id);
+
+        var reaberto = await ctx.Partidas.SingleAsync(p => p.Id == jogo.Id);
+        Assert.Equal((0, 0), (reaberto.GamesDupla1 ?? 0, reaberto.GamesDupla2 ?? 0));
+        Assert.Equal((0, 0), (reaberto.SetsDupla1 ?? 0, reaberto.SetsDupla2 ?? 0));
+
+        // Jogado de verdade, marcado pelo + do card (que só escreve games): quem ganhou é a dupla 2.
+        reaberto.GamesDupla1 = 3;
+        reaberto.GamesDupla2 = 6;
+        if (sets == 2) reaberto.SetsDupla2 = 2;
+        await ctx.SaveChangesAsync();
+        await TestInfra.NovoTorneiosController(ctx, org.Id).FinalizarPartida(jogo.Id);
+
+        Assert.Equal(duplas[1].Id, (await ctx.Partidas.AsNoTracking().SingleAsync(p => p.Id == jogo.Id)).VencedorId);
+    }
+
+    [Fact]
+    public void Voltar_pra_agendado_leva_tambem_os_sets_ja_fechados()
+    {
+        // O jogo chamado de novo aparecia com o "6-3" da primeira tentativa.
+        var jogo = new Partida { Codigo = "AAA", Status = "AoVivo", PlacarDosSets = "6-3", SetsDupla1 = 1 };
+
+        DesfazerDoJogo.VoltarParaAgendado(jogo);
+
+        Assert.Null(jogo.PlacarDosSets);
+    }
+
+    [Fact]
     public async Task Quem_nao_organiza_nao_desfaz_nada()
     {
         using var ctx = TestInfra.NovoContexto();

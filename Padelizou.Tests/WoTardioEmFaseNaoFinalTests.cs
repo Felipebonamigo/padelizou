@@ -50,10 +50,10 @@ public class WoTardioEmFaseNaoFinalTests
     }
 
     [Fact]
-    public async Task Fase_seguinte_ainda_nao_comecou_e_e_refeita_sozinha()
+    public async Task Fase_seguinte_que_nao_comecou_fica_com_a_dupla_certa()
     {
         using var ctx = TestInfra.NovoContexto();
-        var (_, categoria, org, a, _, c, semifinal) = Montar(ctx);
+        var (_, categoria, org, a, b, c, semifinal) = Montar(ctx);
 
         var final = new Partida
         {
@@ -68,8 +68,10 @@ public class WoTardioEmFaseNaoFinalTests
         // O organizador descobre que A não compareceu de verdade — o 6x2 nunca aconteceu.
         await controller.RegistrarWo(semifinal.Id, a.Id);
 
-        // A fase seguinte nasceu do vencedor errado (A) e ainda não começou: some sozinha.
-        Assert.False(await ctx.Partidas.AnyAsync(p => p.Id == final.Id));
+        // A fase seguinte nasceu do vencedor errado (A) e ainda não começou: B entra no lugar. Até
+        // 25/12/2026 o jogo era apagado pra nascer outro, e perdia a hora e a quadra que já tinha.
+        var finalDepois = await ctx.Partidas.SingleAsync(p => p.CategoriaId == categoria.Id && p.Fase == "Final");
+        Assert.Equal((final.Id, b.Id, c.Id), (finalDepois.Id, finalDepois.Dupla1Id, finalDepois.Dupla2Id));
 
         var semifinalDepois = await ctx.Partidas.FindAsync(semifinal.Id);
         Assert.NotEqual(a.Id, semifinalDepois!.VencedorId);

@@ -198,6 +198,16 @@ public static class CruzamentoDoMataMata
         if (deFora.Count > 0)
             return $"{deFora.Count} vaga(s) que classificam ficaram de fora do desenho.";
 
+        // E precisa FECHAR (25/12/2026): a rodada seguinte junta os vencedores e quem passou direto, e só
+        // fecha com 2, 4, 8… lugares. Com 3, um dos vencedores sumia do torneio.
+        int quadro = ChaveamentoMataMata.MenorPotenciaDe2APartirDe(todas.Count);
+        if ((mapa.Confrontos.Count + mapa.Byes.Count) * 2 != quadro)
+        {
+            int jogos = todas.Count - quadro / 2;
+            return $"Assim a chave não fecha. Com {todas.Count} classificadas, a primeira rodada precisa ter "
+                 + $"{jogos} {(jogos == 1 ? "jogo" : "jogos")} e {quadro - todas.Count} passando direto.";
+        }
+
         return null;
     }
 

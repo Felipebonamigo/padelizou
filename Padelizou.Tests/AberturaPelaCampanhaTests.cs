@@ -223,4 +223,27 @@ public class AberturaPelaCampanhaTests
         Assert.IsType<ForbidResult>(r);
         Assert.Null((await c.Ctx.Categorias.AsNoTracking().FirstAsync(x => x.Id == c.Cat.Id)).CruzamentoDoMataMata);
     }
+
+    [Fact]
+    public async Task Placar_de_grupo_corrigido_muda_quem_folga_sem_mudar_o_jogo_de_lugar()
+    {
+        // O 1º do A ia jogar: era o pior líder. Um 6x4 dele era 9x0 — ninguém troca de colocação no
+        // grupo, e ele passa a ser um dos dois melhores. Quem joga no lugar dele é o 1º do B.
+        var c = Montar(campanha: true);
+        using var _ = c.Ctx;
+        await c.Robo().MontarMataMataDosGruposAsync(c.Cat.Id, c.Torneio.Id);
+        var antes = await MataMataAsync(c);
+        var jogo = await c.Ctx.Partidas.AsNoTracking().FirstAsync(p =>
+            p.Fase == "Grupo A" && (p.Dupla1Id == c.Id("1A") || p.Dupla2Id == c.Id("1A")));
+
+        await TestInfra.NovoPartidasController(c.Ctx, c.Org.Id).ControlePlacar(jogo.Id, "Finalizada",
+            jogo.Dupla1Id == c.Id("1A") ? 9 : 0, jogo.Dupla1Id == c.Id("1A") ? 0 : 9, null, null);
+        c.Ctx.ChangeTracker.Clear();
+
+        var depois = await MataMataAsync(c);
+        Assert.Equal(antes.Select(p => (p.Id, p.HorarioPrevisto, p.NomeQuadra)).Order(),
+            depois.Select(p => (p.Id, p.HorarioPrevisto, p.NomeQuadra)).Order());
+        Assert.Contains(depois, p => Joga(p, c.Id("1B")));
+        Assert.DoesNotContain(depois, p => Joga(p, c.Id("1A")));
+    }
 }

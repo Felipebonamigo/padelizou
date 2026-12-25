@@ -43,6 +43,9 @@ public class EncerramentoDaPartida
         _logger = logger;
     }
 
+    // Quem corrige um resultado pergunta a ele quem passa, antes e depois (RoboDoChaveamento.Correcao).
+    public RoboDoChaveamento Robo => _robo;
+
     // Os endereços que o push leva. Vêm de fora porque quem sabe montar rota é o controller;
     // este serviço não carrega IUrlHelper só pra isso.
     public record LinksDoAviso(string? DoTorneio, string? DaListaDeJogos);
@@ -280,7 +283,8 @@ public class EncerramentoDaPartida
             {
                 duplaVencedora.UltimaFase = "Campeao";
             }
-            else
+            // Salvar de novo o desempate encerrado (o link da câmera, por exemplo) dava um segundo título.
+            else if (!await _context.Duplas.AnyAsync(d => d.CategoriaId == duplaVencedora.CategoriaId && d.UltimaFase == "Campeao"))
             {
                 _context.Duplas.Add(new Dupla
                 {

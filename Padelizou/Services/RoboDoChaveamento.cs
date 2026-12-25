@@ -160,29 +160,7 @@ public partial class RoboDoChaveamento
             p.CategoriaId == categoriaId && !(p.Fase == "Fase de Grupos" || p.Fase.StartsWith("Grupo ")));
         if (mataMataJaGerado) return;
 
-        var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
-
-        // Quantos passam de cada grupo — régua única em ClassificacaoDeGrupos.VagasPorGrupo:
-        // 2 é a regra de sempre, e a categoria de TIMES usa o número que o organizador definiu.
-        int classificamPorGrupo = ClassificacaoDeGrupos.VagasPorGrupo(categoria);
-
-        // 1. O ranking final de cada grupo, pela régua única (Services/ClassificacaoDeGrupos)
-        //    — a mesma que a tela de classificação e a detecção de bye usam.
-        var duplasDosGrupos = grupos.SelectMany(g => g.Duplas).ToList();
-        var pontos = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
-            duplasDosGrupos, partidasFinalizadas, _estatisticas.ObterPontosPorJogadorAsync);
-        var classificados = ClassificacaoDeGrupos.Calcular(
-            duplasDosGrupos, partidasFinalizadas, pontos, classificamPorGrupo);
-
-        // 2. Motor único de chaveamento: TODO classificado avança; o quadro cresce pra caber
-        //    todo mundo e os MELHORES pegam bye (pulam a primeira rodada). Os byes não ganham
-        //    partida aqui — é a ausência dela que o robô de avanço lê depois
-        //    (Services/AvancoDaChave) pra somá-los aos vencedores.
-        //    O cruzamento desenhado à mão, quando existe, manda no lugar da semeadura — a
-        //    decisão mora dentro do MontarPrimeiraFase, pra prévia e sorteio não divergirem.
-        var (nomeFase, confrontos, _) = ChaveamentoMataMata.MontarPrimeiraFase(
-            classificados, classificamPorGrupo, categoria.CruzamentoDoMataMata,
-            folgaPelaCampanha: AberturaPelaCampanha.Ligada(categoria));
+        var (nomeFase, confrontos) = await PrimeiraFaseAsync(categoria, partidasFinalizadas);
         if (confrontos.Count == 0) return;
 
         var jogosDoMataMata = confrontos
@@ -203,6 +181,37 @@ public partial class RoboDoChaveamento
 
         _context.Partidas.AddRange(jogosDoMataMata);
         await _context.SaveChangesAsync();
+    }
+
+    // A primeira rodada que a fase de grupos fechada dá: quem cria os jogos e quem os acerta depois de
+    // uma correção (RoboDoChaveamento.Correcao) fazem esta mesma conta.
+    private async Task<(string Fase, List<ChaveamentoMataMata.Confronto> Confrontos)> PrimeiraFaseAsync(
+        Categoria categoria, List<Partida> partidasFinalizadas)
+    {
+        var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
+
+        // Quantos passam de cada grupo — régua única em ClassificacaoDeGrupos.VagasPorGrupo:
+        // 2 é a regra de sempre, e a categoria de TIMES usa o número que o organizador definiu.
+        int classificamPorGrupo = ClassificacaoDeGrupos.VagasPorGrupo(categoria);
+
+        // 1. O ranking final de cada grupo, pela régua única (Services/ClassificacaoDeGrupos)
+        //    — a mesma que a tela de classificação e a detecção de bye usam.
+        var duplasDosGrupos = grupos.SelectMany(g => g.Duplas).ToList();
+        var pontos = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
+            duplasDosGrupos, partidasFinalizadas, _estatisticas.ObterPontosPorJogadorAsync);
+        var classificados = ClassificacaoDeGrupos.Calcular(
+            duplasDosGrupos, partidasFinalizadas, pontos, classificamPorGrupo);
+
+        // 2. Motor único de chaveamento: TODO classificado avança; o quadro cresce pra caber
+        //    todo mundo e os MELHORES pegam bye (pulam a primeira rodada). Os byes não ganham
+        //    partida aqui — é a ausência dela que o robô de avanço lê depois
+        //    (Services/AvancoDaChave) pra somá-los aos vencedores.
+        //    O cruzamento desenhado à mão, quando existe, manda no lugar da semeadura — a
+        //    decisão mora dentro do MontarPrimeiraFase, pra prévia e sorteio não divergirem.
+        var (fase, confrontos, _) = ChaveamentoMataMata.MontarPrimeiraFase(
+            classificados, classificamPorGrupo, categoria.CruzamentoDoMataMata,
+            folgaPelaCampanha: AberturaPelaCampanha.Ligada(categoria));
+        return (fase, confrontos);
     }
 
     // A ABERTURA DO MATA-MATA QUANDO O CRUZAMENTO FOI DESENHADO — grupo a grupo.
@@ -363,6 +372,11 @@ public partial class RoboDoChaveamento
         // Fase que não encadeia (grupos, Americano, Final) para aqui.
         if (ChaveamentoMataMata.ProximaFase(faseConcluida) == null) return;
 
+        // A abertura pode estar pela metade: se a chamada do último grupo se perdeu (o processo caiu entre
+        // o placar e o robô), quem ficou sem jogo contaria como folga na conta logo abaixo, e a rodada
+        // seguinte nasceria com gente demais (25/12/2026). Com ela inteira, a chamada não faz nada.
+        await MontarMataMataDosGruposAsync(categoriaId, torneioId);
+
         // As vagas da rodada seguinte, na ordem do quadro: vencedores desta fase (null onde o
         // jogo ainda não acabou) e, na primeira rodada, quem passou direto. Ver
         // Services/AvancoDaChave. Vazio = não há o que avançar.
@@ -464,7 +478,7 @@ public partial class RoboDoChaveamento
 
         // Uma vez só: reprocessar a categoria (jogo reaberto e fechado de novo) troca o carimbo.
         foreach (var d in duplas.Where(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao && d.Id != campeao.Id))
-            d.UltimaFase = null;
+            d.UltimaFase = "Grupos";   // não nulo: a coluna não aceita (ver PartidasController.DesfazerOResultadoAsync)
         campeao.UltimaFase = CampeoesDoTorneio.FaseDeCampeao;
         await _context.SaveChangesAsync();
 
@@ -496,19 +510,13 @@ public partial class RoboDoChaveamento
             && (p.Fase == "Final" || p.Fase == TabelaDoAmericano.FaseDesempate));
         if (jaTemDesfecho) return;
 
-        // Campeão já carimbado: sem isto, reabrir e refinalizar a última rodada carimbaria
-        // outro (ver DesfazerDoJogo — reabrir apaga as fases posteriores, não este carimbo).
+        // Campeão já carimbado: salvar de novo um jogo encerrado não carimba outro. Quando a soma muda,
+        // quem tira o carimbo antes de chegar aqui é TirarOTituloDaTabelaAsync (correção e reabrir).
         bool jaTemCampeao = await _context.Duplas.AnyAsync(d =>
             d.CategoriaId == categoriaId && d.UltimaFase == "Campeao");
         if (jaTemCampeao) return;
 
-        var partidas = await _context.Partidas
-            .Include(p => p.Dupla1).ThenInclude(d => d.Jogador1)
-            .Include(p => p.Dupla1).ThenInclude(d => d.Jogador2)
-            .Include(p => p.Dupla2).ThenInclude(d => d.Jogador1)
-            .Include(p => p.Dupla2).ThenInclude(d => d.Jogador2)
-            .Where(p => p.CategoriaId == categoriaId && p.Fase.StartsWith("Americano"))
-            .ToListAsync();
+        var partidas = await JogosDoAmericanoAsync(categoriaId);
 
         if (partidas.Count == 0) return;
 

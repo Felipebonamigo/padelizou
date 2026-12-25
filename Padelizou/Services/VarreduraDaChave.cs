@@ -21,7 +21,7 @@ namespace Padelizou.Services;
 // aquilo já devia ter virado chave. Mesma família do "sistema mudo" de 11/09.
 //
 // ✅ NENHUMA RÉGUA NOVA. A varredura chama os MESMOS dois robôs, que já são guardados contra
-// rodar duas vezes (`mataMataJaGerado` no primeiro, o contador `jaCriados` nos dois). O que
+// rodar duas vezes (`mataMataJaGerado` no primeiro, o número do jogo na fase nos dois). O que
 // muda é só passar a chamá-los de novo — é conserto de entrega, não de chaveamento.
 public class VarreduraDaChave
 {
@@ -85,7 +85,7 @@ public class VarreduraDaChave
             // sumia da varredura — a categoria ficava travada pra sempre, em silêncio.
             var partidas = await _context.Partidas
                 .Where(p => p.Categoria.TorneioId == torneioId)
-                .Select(p => new { p.CategoriaId, p.Fase, p.Status })
+                .Select(p => new { p.CategoriaId, p.Categoria.CategoriaDeOrigemId, p.Fase, p.Status })
                 .ToListAsync(ct);
 
             foreach (var daCategoria in partidas.GroupBy(p => p.CategoriaId))
@@ -96,17 +96,24 @@ public class VarreduraDaChave
 
                 try
                 {
-                    // 1. A fase de grupos fechou e o mata-mata não nasceu — o caso do ER.
-                    if (deGrupo.Count > 0 && deGrupo.All(p => p.Status == "Finalizada")
-                        && doMataMata.Count == 0)
+                    // 1. A fase de grupos fechou e o mata-mata não nasceu — o caso do ER —, ou nasceu
+                    //    pela metade (a abertura vem grupo a grupo; o DTN, cópias e depois jogos).
+                    if (deGrupo.Count > 0 && deGrupo.All(p => p.Status == "Finalizada"))
                     {
                         await _robo.MontarMataMataDosGruposAsync(categoriaId, torneioId);
-                        destravou++;
-                        _logger.LogWarning(
-                            "Varredura da chave: montei o mata-mata da categoria {CategoriaId} "
-                            + "(torneio {TorneioId}) — a chamada do encerramento tinha se perdido.",
-                            categoriaId, torneioId);
-                        continue;
+
+                        int agora = await _context.Partidas.CountAsync(p =>
+                            p.CategoriaId == categoriaId || p.Categoria.CategoriaDeOrigemId == categoriaId, ct);
+                        int antes = partidas.Count(p => p.CategoriaId == categoriaId || p.CategoriaDeOrigemId == categoriaId);
+                        if (agora > antes)
+                        {
+                            destravou++;
+                            _logger.LogWarning(
+                                "Varredura da chave: completei o mata-mata da categoria {CategoriaId} "
+                                + "(torneio {TorneioId}) — a chamada do encerramento tinha se perdido.",
+                                categoriaId, torneioId);
+                            continue;
+                        }
                     }
 
                     // 2. Uma fase do mata-mata fechou inteira e a seguinte não nasceu. Mesmo
