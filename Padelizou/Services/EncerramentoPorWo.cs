@@ -63,7 +63,21 @@ public static class EncerramentoPorWo
     // corrige o placar pela tela de sempre. Sem limpar a marca aqui, aquele jogo — agora um
     // jogo de verdade, com placar de verdade — ficaria fora do Padelímetro para sempre, e
     // nenhuma tela mostraria o porquê.
-    public static void Limpar(Partida partida) => partida.MotivoDoEncerramento = null;
+    //
+    // ⚠️ E OS SETS DO W.O. SAEM JUNTO (25/12/2026). Eles são convenção, como o placar, e quem decide o
+    // vencedor olha os sets primeiro (QuemVenceu): reaberto o W.O. contra a dupla B e jogado o jogo, B
+    // vencia por 6 x 3 e a vitória ia pra A, pelo 1 x 0 em sets que ninguém jogou.
+    public static void Limpar(Partida partida)
+    {
+        if (Foi(partida))
+        {
+            partida.SetsDupla1 = null;
+            partida.SetsDupla2 = null;
+            partida.PlacarDosSets = null;
+        }
+
+        partida.MotivoDoEncerramento = null;
+    }
 
     // Por que este W.O. não pode ser registrado — null quando pode.
     public static string? MotivoParaNaoRegistrar(Partida partida, int duplaQueNaoCompareceuId)

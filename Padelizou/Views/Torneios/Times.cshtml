@@ -88,7 +88,7 @@
                             <button type="submit" formaction="@Url.Action("RemoverCategoriaDeTimes")"
                                     class="btn btn-sm btn-outline-danger rounded-pill px-3"
                                     formnovalidate
-                                    onclick="return confirm('Remover a categoria @categoria.Nome deste torneio?');">
+                                    data-confirmar="Remover a categoria @categoria.Nome deste torneio?" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                                 <i class="bi bi-trash"></i> Remover categoria
                             </button>
                         }
@@ -116,7 +116,7 @@
                                 @if (podeMexer)
                                 {
                                     <form asp-action="RemoverTime" method="post"
-                                          onsubmit="return confirm('Remover o time @time.NomeTime desta categoria?');">
+                                          data-confirmar="Remover o time @time.NomeTime desta categoria?" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                                         <input type="hidden" name="torneioId" value="@Model.Id" />
                                         <input type="hidden" name="duplaId" value="@time.Id" />
                                         <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill">

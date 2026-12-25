@@ -563,7 +563,7 @@ namespace Padelizou.Controllers
                 var horariosMudados = AvisoDeHorarioMudado.Capturar(_context, id);
                 await _context.SaveChangesAsync();
                 AnotarHorariosMudados(torneio, horariosMudados);
-                await GravarAGradePrevistaAsync(torneio);
+                await Robo.GravarAGradePrevistaAsync(torneio.Id);
                 await _context.SaveChangesAsync();
 
                 var marcados = remarcar.Where(j => j.HorarioPrevisto != null).ToList();

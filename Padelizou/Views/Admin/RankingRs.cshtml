@@ -107,9 +107,9 @@
                         }
                     </div>
                     <div class="d-flex align-items-center gap-3">
-                        <span class="fs-5 fw-bold" style="color: var(--padel-green);">@i.Valor.ToString("C")</span>
+                        <span class="fs-5 fw-bold" style="color: var(--pdz-verde-texto);">@i.Valor.ToString("C")</span>
                         <form asp-action="RegistrarAcertoRankingRs" method="post"
-                              onsubmit="return confirm('Registrar que você já pagou @i.Valor.ToString("C") ao @MarcaDoRanking.Nome por @i.Torneio.Nome? Isso lança a despesa no caixa.');">
+                              data-confirmar="Registrar que você já pagou @i.Valor.ToString("C") ao @MarcaDoRanking.Nome por @i.Torneio.Nome? Isso lança a despesa no caixa." data-confirmar-ok="Já paguei">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@i.Torneio.Id" />
                             <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3 fw-bold">

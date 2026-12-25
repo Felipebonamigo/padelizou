@@ -45,9 +45,11 @@ public static class DeuProblema
         jogos.Where(j => j.Status is "Agendada" or "AoVivo" && j.Dupla1Id != j.Dupla2Id)
             .OrderBy(j => j.HorarioPrevisto ?? DateTime.MaxValue).ThenBy(j => j.Id).ToList();
 
-    // Jogo em quadra ou jogado: um agendado empurrado pra cima dele encavalaria. O W.O. não foi jogado e
-    // não segura nada — senão quem desiste de manhã travaria os horários da tarde.
-    public static bool SeguraOHorario(Partida jogo) => jogo.Status != "Agendada" && !EncerramentoPorWo.Foi(jogo);
+    // Jogo em quadra ou jogado: um agendado empurrado pra cima dele encavalaria. O W.O. não foi jogado, e
+    // o que acabou antes da hora dele deixou a vaga (25/12/2026): não seguram nada — senão quem desiste
+    // ou joga de manhã travaria os horários da tarde.
+    public static bool SeguraOHorario(Partida jogo) =>
+        jogo.Status != "Agendada" && !EncerramentoPorWo.Foi(jogo) && !(jogo.HorarioFimReal < jogo.HorarioPrevisto);
 
     // O próximo dia com jogo por jogar, e os horários dele a partir dos quais dá pra empurrar. O
     // InserirHorario recusa quando há jogo em quadra ou encerrado dali em diante.

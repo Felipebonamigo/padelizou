@@ -52,7 +52,7 @@ public class CancelamentoPorBloqueioBackgroundService : BackgroundService
             var push = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
             var cfg = scope.ServiceProvider.GetRequiredService<IOptions<PlanoProfessorSettings>>().Value;
 
-            var canceladas = await VarrerAsync(context, push, cfg, DateTime.Now, stoppingToken);
+            var canceladas = await VarrerAsync(context, push, cfg, DateTime.Now, stoppingToken, _logger);
 
             if (canceladas > 0)
                 _logger.LogInformation("{Total} aula(s) canceladas por plano vencido.", canceladas);
@@ -66,7 +66,7 @@ public class CancelamentoPorBloqueioBackgroundService : BackgroundService
     // A varredura, com o `agora` por parâmetro pra poder ser exercitada inteira. Devolve quantas
     // aulas caíram.
     public static async Task<int> VarrerAsync(DbPadelContext context, IPushNotificationService push,
-        PlanoProfessorSettings cfg, DateTime agora, CancellationToken stoppingToken = default)
+        PlanoProfessorSettings cfg, DateTime agora, CancellationToken stoppingToken = default, ILogger? logger = null)
     {
         // ⚠️ A PRIMEIRA TRAVA, E A MAIS IMPORTANTE: com o interruptor desligado este serviço não
         // encosta em nada. É o que faz o bloco inteiro subir em produção sem risco.
@@ -113,7 +113,18 @@ public class CancelamentoPorBloqueioBackgroundService : BackgroundService
                 aula.RecorrenciaSemFim = false;
             }
 
-            await context.SaveChangesAsync(stoppingToken);
+            try
+            {
+                await context.SaveChangesAsync(stoppingToken);
+            }
+            catch (DbUpdateException ex)
+            {
+                // O cancelamento deste não entrou, e o que ficou pendurado barraria o dos próximos.
+                logger?.LogError(ex, "Falha ao cancelar as aulas do professor {ProfessorId}.", professor.Id);
+                context.ChangeTracker.Clear();
+                continue;
+            }
+
             total += aulas.Count;
 
             await AvisarAsync(push, professor, aulas, cancela);

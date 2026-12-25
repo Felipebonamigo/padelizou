@@ -263,6 +263,13 @@ builder.Services.AddScoped<OtimizacaoDeImagens>();
 // somem). Ele não cai em fonte do sistema: o pacote NoDependencies do SkiaSharp não enxerga
 // nenhuma no Linux, e o card sairia com todo texto invisível. Ver Services/FonteDoCartao.
 builder.Services.AddSingleton<FonteDoCartao>();
+// Aviso sai por fora da requisição: finalizar jogo não pode esperar SMTP. Ver FilaDeAvisos.
+//
+// ⚠️ O PRIMEIRO DOS SERVIÇOS DE FUNDO, e é de propósito: o site para na ordem INVERSA desta
+// lista, e o entregador esvazia a fila antes de sair. Registrado depois dos que mandam aviso,
+// ele saía antes deles, e a última leva de cada publicação se perdia.
+builder.Services.AddSingleton<FilaDeAvisos>();
+builder.Services.AddHostedService<EntregadorDeAvisosBackgroundService>();
 // "O torneio acabou — vote no MVP", pra todo mundo que jogou.
 //
 // ⚠️ VARREDOR e não gancho: `Status = "Finalizado"` é carimbado em SEIS lugares (dois no
@@ -335,8 +342,6 @@ builder.Services.AddSingleton<FilaDeWhatsApp>();
 // PROCESSO — ver Services/VolumeDoWhatsApp pro que o espaçamento da fila não resolve.
 builder.Services.AddSingleton<VolumeDoWhatsApp>();
 builder.Services.AddHostedService<EntregadorDeWhatsAppBackgroundService>();
-// Aviso sai por fora da requisição: finalizar jogo não pode esperar SMTP. Ver FilaDeAvisos.
-builder.Services.AddSingleton<FilaDeAvisos>();
 // O portão de acesso antecipado: padrão no systemd, chave de virada no banco. Singleton
 // porque o middleware lê isto em TODA requisição — ver Services/PortaoDeAcesso.
 builder.Services.AddSingleton<PortaoDeAcesso>();
@@ -344,7 +349,6 @@ builder.Services.AddSingleton<PortaoDeAcesso>();
 // aviso, e um `SELECT` por aviso pra ler um booleano seria caro à toa — ver
 // Services/SilencioDeAvisos.
 builder.Services.AddSingleton<SilencioDeAvisos>();
-builder.Services.AddHostedService<EntregadorDeAvisosBackgroundService>();
 builder.Services.AddHostedService<QuadraAtrasadaBackgroundService>();
 
 // A CHAVE QUE FICOU PRA TRÁS (12/09/2026). O robô do chaveamento só roda no instante em

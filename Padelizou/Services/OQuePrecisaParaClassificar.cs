@@ -242,6 +242,7 @@ public static class OQuePrecisaParaClassificar
                           Dele: souLado1 ? s.g2 : s.g1,
                           Passo: s.Classificados.Contains(duplaId)))
             .OrderByDescending(x => x.Meus - x.Dele)
+            .ThenByDescending(x => x.Meus)   // 7x5 vale mais que 6x4: mesmo saldo, mais games
             .ToList();
 
         int quantos = meus.TakeWhile(x => x.Passo).Count();
@@ -372,7 +373,7 @@ public static class OQuePrecisaParaClassificar
         int de, int ate, int menorPossivel, int maiorPossivel, string apertado, string folgado)
     {
         if (de == menorPossivel && ate == maiorPossivel) return "";
-        if (de == ate) return $" por {apertado}";
+        if (de == ate) return apertado == folgado ? $" por {apertado}" : $" por {apertado} ou {folgado}";
         if (ate == maiorPossivel) return $" por {apertado} ou mais folgado";
         if (de == menorPossivel) return $" no máximo por {folgado}";
         return $" de {folgado} a {apertado}";
@@ -391,39 +392,11 @@ public static class OQuePrecisaParaClassificar
     //
     // ⚠️ Empate não entra: `QuemVenceu` devolve null e o sistema recusa finalizar — simular um
     // resultado que não pode ser gravado encheria o painel de linha impossível.
-    private static IEnumerable<(int g1, int g2)> ResultadosPossiveis(FormatoDaPartida.Formato formato)
-    {
-        if (formato.EhSoma)
-        {
-            // Na soma o total é fixo: 5x2 e 4x3 fecham a mesma soma de 7.
-            for (int g1 = 0; g1 <= formato.Games; g1++)
-            {
-                int g2 = formato.Games - g1;
-                if (g1 != g2) yield return (g1, g2);
-            }
-            yield break;
-        }
-
-        // O +1 é o desempate do limite par (jogo até 4 que empata em 3x3 vai até 5) — a mesma
-        // conta do TetoDeGames, perguntada a ele em vez de repetida aqui.
-        int teto = formato.Games + 1;
-        for (int g1 = 0; g1 <= teto; g1++)
-        {
-            for (int g2 = 0; g2 <= teto; g2++)
-            {
-                if (g1 == g2) continue;
-                if (FormatoDaPartida.PlacarValido(formato, g1, g2) != (g1, g2)) continue;
-                if (!FormatoDaPartida.PodeEncerrar(formato, g1, g2)) continue;
-
-                // Placar FINAL, não "um que já dava pra encerrar antes": tirando o último game
-                // do vencedor, o jogo ainda não podia ter acabado. Sem isto, um jogo até 9
-                // listaria 10x3, 11x3… — placares que a quadra nunca produz.
-                int antes1 = g1 > g2 ? g1 - 1 : g1;
-                int antes2 = g2 > g1 ? g2 - 1 : g2;
-                if (FormatoDaPartida.PodeEncerrar(formato, antes1, antes2)) continue;
-
-                yield return (g1, g2);
-            }
-        }
-    }
+    //
+    // A lista é a das fichas do palpite (Services/PlacaresPossiveis), virada pros dois lados. A conta que
+    // morava aqui era outra e não conhecia o 7x5 (25/12/2026). Em jogo de vários sets o que conta na
+    // tabela são os games do set decisivo, e por isso o formato vai com um set só.
+    private static IEnumerable<(int g1, int g2)> ResultadosPossiveis(FormatoDaPartida.Formato formato) =>
+        PlacaresPossiveis.Do(formato with { Sets = 1 })
+            .SelectMany(p => new[] { (p.Vencedor, p.Perdedor), (p.Perdedor, p.Vencedor) });
 }

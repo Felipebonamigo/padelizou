@@ -63,6 +63,7 @@
         <div class="btn-group btn-group-sm" role="group">
             <a href="@UrlPeriodo("mes")" class="btn @(periodo == "mes" ? "btn-primary" : "btn-outline-secondary")">Este mês</a>
             <a href="@UrlPeriodo("ano")" class="btn @(periodo == "ano" ? "btn-primary" : "btn-outline-secondary")">Este ano</a>
+            <a href="@UrlPeriodo("anopassado")" class="btn @(periodo == "anopassado" ? "btn-primary" : "btn-outline-secondary")">Ano passado</a>
             <a href="@UrlPeriodo("sempre")" class="btn @(periodo == "sempre" ? "btn-primary" : "btn-outline-secondary")">Sempre</a>
         </div>
     </div>
@@ -250,7 +251,7 @@
                                             <td class="text-end fw-semibold text-danger">@d.Valor.ToString("C")</td>
                                             <td class="text-end">
                                                 <form asp-action="ApagarDespesa" method="post" class="d-inline"
-                                                      onsubmit="return confirm('Apagar a despesa \'@d.Descricao\'?');">
+                                                      data-confirmar="Apagar a despesa “@d.Descricao”?" data-confirmar-ok="Apagar" data-confirmar-tom="perigo">
                                                     @Html.AntiForgeryToken()
                                                     <input type="hidden" name="id" value="@d.Id" />
                                                     <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-2"

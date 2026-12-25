@@ -1301,13 +1301,7 @@ namespace Padelizou.Controllers
 
                     foreach (var categoria in torneio.Categorias.Where(c => c.GruposTorneio.Count > 0))
                     {
-                        var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
-                        var congelado = CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata);
-                        var desenho = congelado
-                                   ?? CruzamentoDoMataMata.Padrao(
-                                          grupos.Select(g => g.Nome).ToList(),
-                                          ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                                          grupos.Select(g => g.Duplas.Count).ToList());
+                        var desenho = CruzamentoDoMataMata.Previsto(categoria);
 
                         var deGrupo = todosOsJogosDeGrupo.Where(p => p.CategoriaId == categoria.Id).ToList();
                         // ⚠️ NA ORDEM DO QUADRO: a régua compara `doMataMata[i]` com
@@ -1323,7 +1317,7 @@ namespace Padelizou.Controllers
                         var classificados = new List<ChaveamentoMataMata.Classificado>();
                         if (doMataMata.Count > 0 && deGrupo.All(p => p.Status == "Finalizada"))
                         {
-                            var duplasDosGrupos = grupos.SelectMany(g => g.Duplas).ToList();
+                            var duplasDosGrupos = categoria.GruposTorneio.SelectMany(g => g.Duplas).ToList();
                             var pontos = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
                                 duplasDosGrupos, deGrupo, _estatisticas.ObterPontosPorJogadorAsync);
                             classificados = ClassificacaoDeGrupos.Calcular(
@@ -1332,7 +1326,7 @@ namespace Padelizou.Controllers
                         }
 
                         refazerPorCategoria[categoria.Id] = RefazerComoPrevisto.Avaliar(
-                            desenho, congelado != null, deGrupo, doMataMata, classificados)
+                            desenho, CruzamentoDoMataMata.Gravado(categoria) != null, deGrupo, doMataMata, classificados)
                             .ValeMostrarOPainel;
                     }
 

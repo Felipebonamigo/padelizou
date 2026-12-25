@@ -54,12 +54,12 @@ public static class PlacaresPossiveis
         for (int perdedor = 0; perdedor < formato.Games; perdedor++)
             lista.Add(new Placar(formato.Games, perdedor));
 
-        // O DESEMPATE do padel: jogo até um número PAR que empata na penúltima vai um game
-        // além (até 6 empatado em 5x5 termina 7x5) — é a mesma paridade de
-        // `FormatoDaPartida.TetoDeGames`, e a razão dela está escrita lá: limite ímpar já
-        // embute o desempate no próprio número (o 9º game do jogo até 9 É o tie-break).
-        if (formato.Games > 1 && formato.Games % 2 == 0)
-            lista.Add(new Placar(formato.Games + 1, formato.Games - 1));
+        // O DESEMPATE do padel: jogo até um número PAR que empata na penúltima vai um game além — até 6,
+        // o 5x5 termina 7x5, e o 6x6 termina 7x6 no tie-break. Quem diz se o limite estende é o
+        // `FormatoDaPartida.TetoDeGames` (o ímpar não, nem o par com o tie-break já no 5x5).
+        int ultimo = formato.Games - 1;
+        if (FormatoDaPartida.TetoDeGames(formato.Games, ultimo, ultimo, formato.TieBreakNaPenultima) > formato.Games)
+            lista.AddRange([new(formato.Games + 1, ultimo), new(formato.Games + 1, formato.Games)]);
 
         return lista;
     }

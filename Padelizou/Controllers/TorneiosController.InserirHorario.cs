@@ -28,6 +28,8 @@ namespace Padelizou.Controllers
         {
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
+            // Um de cada vez, a trava do dia de jogo: o segundo pedido lê a grade que o primeiro deixou.
+            using var trava = await EncerramentoDaPartida.UmDeCadaVezPorTorneioAsync(id);
             var torneio = await _context.Torneios.FirstOrDefaultAsync(t => t.Id == id);
             if (torneio == null) return NotFound();
 
@@ -98,6 +100,16 @@ namespace Padelizou.Controllers
             if (novos.Count == 0)
             {
                 TempData["Erro"] = $"Não há jogo agendado a partir de {corte:dd/MM HH:mm} pra empurrar.";
+                return VoltarPara(voltarPara, id, filtros);
+            }
+
+            // O ESPAÇO PEDIDO JÁ ESTÁ ABERTO (25/12/2026): dois toques, ou duas pessoas da organização,
+            // empurravam o torneio duas vezes.
+            var primeiro = agendados.Select(p => p.HorarioPrevisto!.Value).Concat(promessas.Select(r => r.Horario)).Min();
+            if (primeiro >= corte.AddMinutes(vezes * duracao))
+            {
+                TempData["Erro"] = $"Já tem espaço aberto às {corte:HH:mm}: o próximo jogo só começa às "
+                    + $"{primeiro:dd/MM HH:mm}. Pra abrir mais, escolha esse horário.";
                 return VoltarPara(voltarPara, id, filtros);
             }
 

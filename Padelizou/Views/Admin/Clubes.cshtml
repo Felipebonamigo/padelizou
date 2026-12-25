@@ -243,11 +243,6 @@
    o Razor tem uma regra de e-mail e o `@` colado num caractere anterior sai LITERAL na tela,
    sem erro nenhum — e um clube chamado "Rafa's" fecharia a aspa do JS. *@
 <script>
-    document.addEventListener('submit', function (e) {
-        var texto = e.target.dataset ? e.target.dataset.confirmar : null;
-        if (texto && !confirm(texto)) e.preventDefault();
-    });
-
     (function () {
         var campoNome = document.getElementById('filtroNome');
         var campoCidade = document.getElementById('filtroCidade');

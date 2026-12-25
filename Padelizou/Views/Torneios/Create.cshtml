@@ -441,7 +441,10 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-bold small">Data de Início</label>
-                        <input type="date" asp-for="DataInicio" id="dataInicio" class="form-control bg-light" required />
+                        @* O mês de folga é pra registrar o que já aconteceu. Sem o limite, digitar em
+                           janeiro com o ano que passou criava um torneio um ano atrasado. *@
+                        <input type="date" asp-for="DataInicio" id="dataInicio" class="form-control bg-light" required
+                               min="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM-dd")" />
 
                     </div>
                     @* A PERGUNTA QUE DESPOLUI A TELA. Metade dos campos daqui só existe pra
@@ -757,7 +760,7 @@
                             @* A régua por forma efetiva é o que faz esta opção deixar de ser um
                                castigo: aceitar cartão não encarece mais as inscrições que vierem
                                por Pix, que na prática são a maioria. *@
-                            <div class="small mt-1" style="color: var(--padel-green);">
+                            <div class="small mt-1" style="color: var(--pdz-verde-texto);">
                                 <i class="bi bi-check-circle-fill"></i>
                                 <strong>Você paga a taxa da forma que o jogador escolher:</strong>
                                 quem pagar por Pix custa @taxas.ComissaoPercentualSomentePix.ToString("0.#")%,
@@ -1542,7 +1545,7 @@
 
                     <!-- Coluna Feminina -->
                     <div class="col-md-4 mb-4">
-                        <h6 class="fw-bold mb-3" style="color: var(--padel-green);"><i class="bi bi-gender-female"></i> Femininas</h6>
+                        <h6 class="fw-bold mb-3" style="color: var(--pdz-verde-texto);"><i class="bi bi-gender-female"></i> Femininas</h6>
                         @foreach (var cat in catalogo.Where(c => c.Tipo == "Feminina"))
                         {
                             <div class="form-check mb-2 d-flex align-items-center gap-2">

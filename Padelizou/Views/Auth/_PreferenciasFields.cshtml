@@ -379,7 +379,7 @@
         <label class="form-label fw-bold text-muted small mb-0">Cidades onde jogo ou aceito jogar</label>
         @if (ufsDisponiveis.Count > 1)
         {
-            <select id="filtroUfCidades" class="form-select form-select-sm" style="max-width: 180px;" onchange="filtrarCidadesPorEstado()">
+            <select id="filtroUfCidades" class="form-select form-select-sm" style="max-width: 180px;" aria-label="Estado das cidades" onchange="filtrarCidadesPorEstado()">
                 <option value="">Todos os estados</option>
                 @foreach (var uf in ufsDisponiveis)
                 {
@@ -472,7 +472,7 @@
                     {
                         @* O cabeçalho vira botão da COLUNA: "só de noite" é um toque, não sete. *@
                         <th class="p-0">
-                            <button type="button" class="pdz-atalho-horario w-100" onclick="alternarPeriodoInteiro('@periodo')"
+                            <button type="button" class="pdz-atalho-horario w-100" onclick="alternarPeriodoInteiro(this.dataset.periodo)" data-periodo="@periodo"
                                     title="Marcar ou desmarcar @periodo na semana toda">@periodo</button>
                         </th>
                     }

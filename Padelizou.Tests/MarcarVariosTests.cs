@@ -73,6 +73,21 @@ public class MarcarVariosTests
 
     private static string Slot(int quadra, DateTime inicio) => $"{quadra}|{inicio:yyyy-MM-ddTHH:mm:ss}";
 
+    // Reservar UM horário segue a grade igual a reservar vários (25/12/2026): horário que o clube
+    // não abriu não vira reserva, e a duração é a da grade.
+    [Fact]
+    public async Task Um_horario_so_tambem_precisa_estar_na_grade()
+    {
+        var (ctx, slots) = Cenario((1, Amanha19, 80m));
+        using var _ = ctx;
+
+        await Controller(ctx, 5, slots).Marcar(1, 1, Amanha19.AddHours(5), 60);
+        Assert.Empty(ctx.MarcacoesJogo);
+
+        await Controller(ctx, 5, slots).Marcar(1, 1, Amanha19, duracaoMinutos: 600);
+        Assert.Equal(60, Assert.Single(ctx.MarcacoesJogo).DuracaoMinutos);
+    }
+
     [Fact]
     public async Task Dois_horarios_seguidos_viram_duas_reservas_paga_la()
     {

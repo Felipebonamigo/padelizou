@@ -34,6 +34,7 @@ public static class PeriodoDoFinanceiro
 {
     public const string MesPassado = "mespassado";
     public const string Personalizado = "personalizado";
+    public const string AnoPassado = "anopassado";
 
     // `dataInicio`/`dataFim` só valem quando `periodo` é "personalizado" — os outros cinco
     // continuam ignorando os dois parâmetros, do mesmo jeito que sempre ignoraram.
@@ -80,6 +81,18 @@ public static class PeriodoDoFinanceiro
                 return new(new DateTime(hoje.Year, hoje.Month, 1), null, "neste mês");
         }
     }
+
+    // Os cortes do extrato do organizador (tela e CSV) e do caixa do Padelizou. "Ano passado"
+    // existe porque, sem ele, o total do ano some de todas as telas à meia-noite de 31/12 — e é o
+    // número que a declaração anual pede em maio. `Ate` é EXCLUSIVO.
+    public static (string Nome, DateTime? De, DateTime? Ate) DoExtrato(string? periodo, DateTime agora) =>
+        (periodo ?? "").Trim().ToLowerInvariant() switch
+        {
+            "mes" => ("mes", new DateTime(agora.Year, agora.Month, 1), null),
+            "ano" => ("ano", new DateTime(agora.Year, 1, 1), null),
+            AnoPassado => (AnoPassado, new DateTime(agora.Year - 1, 1, 1), new DateTime(agora.Year, 1, 1)),
+            _ => ("sempre", null, null),
+        };
 
     // "agosto", não "08/2026": o rótulo entra no meio de uma frase da tela ("Recebido em
     // agosto"), e número ali lê como código.

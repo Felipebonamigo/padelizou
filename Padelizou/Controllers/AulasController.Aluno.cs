@@ -6,6 +6,7 @@ using Padelizou.Models;
 using Padelizou.Filters;
 using Padelizou.Services;
 using Padelizou.ViewModels;
+using System.Net;
 using System.Security.Claims;
 
 namespace padelizou.Controllers
@@ -65,7 +66,7 @@ namespace padelizou.Controllers
                     .ToListAsync())
                 .DistinctBy(p => p.Id)
                 .Where(p => !BloqueioDoProfessor.EstaBloqueado(p, DateTime.Now, _plano))
-                .Select(p => new { p.Id, p.Nome })
+                .Select(p => new { p.Id, p.Nome, politica = PoliticaAula.DescreverPolitica(p) })
                 .OrderBy(p => p.Nome)
                 .ToList();
 
@@ -301,14 +302,14 @@ namespace padelizou.Controllers
 
                     await _emailService.EnviarAsync(professor!.Email!, professor.Nome,
                         "Nova solicitação de aula - Padelizou",
-                        $@"<p>Olá {professor.Nome},</p>
-                           <p><strong>{aula.NomeCompletoAluno ?? aluno!.Nome}</strong> solicitou uma aula em
-                           <strong>{local.Nome}</strong>
+                        $@"<p>Olá {WebUtility.HtmlEncode(professor.Nome)},</p>
+                           <p><strong>{WebUtility.HtmlEncode(aula.NomeCompletoAluno ?? aluno!.Nome)}</strong> solicitou uma aula em
+                           <strong>{WebUtility.HtmlEncode(local.Nome)}</strong>
                            no dia <strong>{aula.DataHora:dd/MM/yyyy 'às' HH:mm}</strong>.</p>
                            {(aula.Acompanhantes == null ? "" :
                              // Quantos vêm muda o treino e quantas bolas levar — então vai no
                              // e-mail, que é onde o professor decide se aceita.
-                             $"<p><strong>Vem mais gente:</strong> {aula.Acompanhantes}</p>")}
+                             $"<p><strong>Vem mais gente:</strong> {WebUtility.HtmlEncode(aula.Acompanhantes)}</p>")}
                            <p>
                              <a href=""{linkAceitar}"" style=""padding:10px 20px;background:#28a745;color:#fff;text-decoration:none;border-radius:6px;"">Aceitar</a>
                              &nbsp;
@@ -323,8 +324,8 @@ namespace padelizou.Controllers
 
                     await _emailService.EnviarAsync(professor!.Email!, professor.Nome,
                         "Nova solicitação de aulas (série) - Padelizou",
-                        $@"<p>Olá {professor.Nome},</p>
-                           <p><strong>{aluno!.Nome}</strong> solicitou um {tipoSerie} de {novasAulas.Count} aula(s) em <strong>{local.Nome}</strong>:</p>
+                        $@"<p>Olá {WebUtility.HtmlEncode(professor.Nome)},</p>
+                           <p><strong>{WebUtility.HtmlEncode(aluno!.Nome)}</strong> solicitou um {tipoSerie} de {novasAulas.Count} aula(s) em <strong>{WebUtility.HtmlEncode(local.Nome)}</strong>:</p>
                            <ul>{listaDatas}</ul>
                            <p>Acesse sua <a href=""{linkAgenda}"">Minha Agenda</a> para aceitar tudo de uma vez ou aula por aula.</p>");
                 }
@@ -382,12 +383,15 @@ namespace padelizou.Controllers
         {
             List<Aula> aulas;
 
+            // Quem marcou e quem dá a aula: a tela mostra horário, local e o contato do professor.
+            var meuId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+
             if (recorrenciaId.HasValue)
             {
                 aulas = await _context.Aulas
                     .Include(a => a.Professor)
                     .Include(a => a.LocalAula)
-                    .Where(a => a.RecorrenciaId == recorrenciaId)
+                    .Where(a => a.RecorrenciaId == recorrenciaId && (a.AlunoId == meuId || a.ProfessorId == meuId))
                     .OrderBy(a => a.DataHora)
                     .ToListAsync();
             }
@@ -396,7 +400,7 @@ namespace padelizou.Controllers
                 var aula = await _context.Aulas
                     .Include(a => a.Professor)
                     .Include(a => a.LocalAula)
-                    .FirstOrDefaultAsync(a => a.Id == id);
+                    .FirstOrDefaultAsync(a => a.Id == id && (a.AlunoId == meuId || a.ProfessorId == meuId));
                 aulas = aula != null ? new List<Aula> { aula } : new List<Aula>();
             }
 
@@ -439,6 +443,7 @@ namespace padelizou.Controllers
             aula.CobrarMesmoFaltando = cobra;
 
             await _context.SaveChangesAsync();
+            await TirarDoGoogleSeVagouAsync(aula.ProfessorId, aula.GoogleEventId);
 
             try
             {

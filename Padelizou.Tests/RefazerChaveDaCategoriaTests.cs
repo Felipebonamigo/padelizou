@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Padelizou.Models;
+using Padelizou.Services;
 using Xunit;
 
 namespace Padelizou.Tests;
@@ -10,10 +11,13 @@ namespace Padelizou.Tests;
 // Refaz SÓ a categoria da dupla; as outras ficam com os mesmos jogos e horários.
 public class RefazerChaveDaCategoriaTests
 {
-    private static async Task<(DbPadelContext ctx, Torneio t, Categoria a, Categoria b, Jogador org)> SorteadoAsync(int duplasEmA = 6)
+    private static async Task<(DbPadelContext ctx, Torneio t, Categoria a, Categoria b, Jogador org)> SorteadoAsync(
+        int duplasEmA = 6, DateTime? inicio = null, Jogador? sozinho = null)
     {
         var ctx = TestInfra.NovoContexto();
         var (t, a, org) = TestInfra.MontarTorneio(ctx, duplasEmA);
+        if (inicio is DateTime quando) (t.DataInicio, t.DataFim) = (quando, quando.AddDays(5));
+        if (sozinho != null) ctx.Duplas.Add(new Dupla { Categoria = a, Jogador1 = sozinho });
         var b = new Categoria { Nome = "3ª Categoria Masculina", Codigo = "CAT3M", TorneioId = t.Id };
         ctx.Categorias.Add(b);
         for (int i = 0; i < 3; i++)
@@ -126,6 +130,154 @@ public class RefazerChaveDaCategoriaTests
             impQuintaNoite: false, impSextaNoite: false, impSabadoManha: false, impSabadoTarde: false);
 
         Assert.False(await ctx.Duplas.AnyAsync(d => d.Jogador1Id == x.Id));
+    }
+
+    // ── COM O TORNEIO JÁ ANDANDO E COM A CHAVE JÁ PUBLICADA (25/12/2026) ────────────────────────
+    // Refazer uma categoria encaixava os jogos novos a partir da abertura do torneio e só enxergava os
+    // jogos que existem: marcava no passado, em cima do horário prometido à eliminatória de outra
+    // categoria, e deixava a própria categoria sem promessa nenhuma.
+
+    private static Task<List<ReservaDeHorario>> ReservasDe(DbPadelContext ctx, int categoriaId) =>
+        ctx.ReservasDeHorario.AsNoTracking().Where(r => r.CategoriaId == categoriaId)
+            .OrderBy(r => r.Fase).ThenBy(r => r.Numero).ToListAsync();
+
+    private static async Task RefazerSemUmaDuplaAsync(DbPadelContext ctx, int categoriaId, int orgId)
+    {
+        var alvo = await ctx.Duplas.Where(d => d.CategoriaId == categoriaId).OrderBy(d => d.Id).FirstAsync();
+        var controller = TestInfra.NovoTorneiosController(ctx, orgId);
+        await controller.RemoverDupla(alvo.Id, refazerChave: true);
+        Assert.Null(controller.TempData["Erro"]);
+        Assert.False(await ctx.Duplas.AnyAsync(d => d.Id == alvo.Id));
+    }
+
+    [Fact]
+    public async Task Refazer_com_o_torneio_andando_nao_marca_jogo_no_passado()
+    {
+        var (ctx, t, a, b, org) = await SorteadoAsync(inicio: DateTime.Today.AddDays(-1).AddHours(9));
+        using var _ = ctx;
+        var jaJogado = await ctx.Partidas.Where(p => p.CategoriaId == b.Id).OrderBy(p => p.HorarioPrevisto).FirstAsync();
+        jaJogado.Status = "Finalizada";
+        await ctx.SaveChangesAsync();
+        var agora = DateTime.Now;
+
+        await RefazerSemUmaDuplaAsync(ctx, a.Id, org.Id);
+
+        var novos = await ctx.Partidas.Where(p => p.CategoriaId == a.Id).ToListAsync();
+        Assert.Equal(4, novos.Count);
+        Assert.All(novos, p => Assert.True(p.HorarioPrevisto >= agora,
+            $"{p.Codigo} foi marcado pra {p.HorarioPrevisto:dd/MM HH:mm}, e agora são {agora:dd/MM HH:mm}"));
+    }
+
+    [Fact]
+    public async Task Refazer_nao_ocupa_o_horario_prometido_a_eliminatoria_de_outra_categoria()
+    {
+        var (ctx, t, a, b, org) = await SorteadoAsync();
+        using var _ = ctx;
+        t.QuantidadeQuadras = 1;
+        ctx.Quadras.Add(new Quadra { TorneioId = t.Id, Nome = "Quadra 1" });
+        int passo = VagasDaGrade.Duracao(t);
+        var daOutra = await ctx.Partidas.Where(p => p.CategoriaId == b.Id).OrderBy(p => p.Id).ToListAsync();
+        Assert.Equal(3, daOutra.Count);
+        for (int i = 0; i < daOutra.Count; i++)
+            (daOutra[i].HorarioPrevisto, daOutra[i].NomeQuadra) = (t.AberturaDaGrade.AddMinutes(i * passo), "Quadra 1");
+        var prometido = t.AberturaDaGrade.AddMinutes(4 * passo);
+        ctx.ReservasDeHorario.Add(new ReservaDeHorario
+        {
+            CategoriaId = b.Id, Fase = "Final", Numero = 1, Horario = prometido, NomeQuadra = "Quadra 1",
+        });
+        await ctx.SaveChangesAsync();
+
+        await RefazerSemUmaDuplaAsync(ctx, a.Id, org.Id);
+
+        var novos = await ctx.Partidas.Where(p => p.CategoriaId == a.Id).OrderBy(p => p.HorarioPrevisto).ToListAsync();
+        Assert.Equal(new[] { 3, 5, 6, 7 },
+            novos.Select(p => (int)(p.HorarioPrevisto!.Value - t.AberturaDaGrade).TotalMinutes / passo));
+        Assert.Equal(prometido, Assert.Single(await ReservasDe(ctx, b.Id)).Horario);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Refazer_com_a_chave_publicada_promete_de_novo_as_eliminatorias_da_categoria(bool publicada)
+    {
+        var (ctx, t, a, b, org) = await SorteadoAsync();
+        using var _ = ctx;
+        if (publicada) await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(t.Id);
+        var daOutra = (await ReservasDe(ctx, b.Id)).Select(r => (r.Fase, r.Numero, r.Horario, r.NomeQuadra)).ToList();
+        Assert.Equal(publicada ? 1 : 0, daOutra.Count);
+
+        await RefazerSemUmaDuplaAsync(ctx, a.Id, org.Id);
+
+        var salva = await ctx.Categorias.AsNoTracking().SingleAsync(c => c.Id == a.Id);
+        var promessas = await ReservasDe(ctx, a.Id);
+        if (publicada)
+        {
+            // 5 duplas: grupo de 2 e grupo de 3 → quatro classificadas → duas semifinais e a final.
+            Assert.NotNull(salva.CruzamentoDoMataMata);
+            Assert.Equal(new[] { ("Final", 1), ("Semifinal", 1), ("Semifinal", 2) }, promessas.Select(r => (r.Fase, r.Numero)));
+        }
+        else
+        {
+            // Enquanto espera aprovação ela ainda é rascunho: quem congela é o Aprovar.
+            Assert.Null(salva.CruzamentoDoMataMata);
+            Assert.Empty(promessas);
+        }
+        Assert.Equal(daOutra, (await ReservasDe(ctx, b.Id)).Select(r => (r.Fase, r.Numero, r.Horario, r.NomeQuadra)));
+    }
+
+    [Fact]
+    public async Task Refazer_guarda_a_escolha_de_dar_a_folga_aos_melhores()
+    {
+        var (ctx, t, a, b, org) = await SorteadoAsync();
+        using var _ = ctx;
+        a.CruzamentoDoMataMata = AberturaPelaCampanha.Marca;
+        await ctx.SaveChangesAsync();
+
+        await RefazerSemUmaDuplaAsync(ctx, a.Id, org.Id);
+
+        Assert.True(AberturaPelaCampanha.Ligada(await ctx.Categorias.AsNoTracking().SingleAsync(c => c.Id == a.Id)));
+    }
+
+    // O InMemory não tem chave estrangeira: o Postgres recusa apagar a dupla que ainda tem jogo.
+    private static void RecusarApagarDuplaComJogo(DbPadelContext ctx) => ctx.SavingChanges += (_, _) =>
+    {
+        var saindo = ctx.ChangeTracker.Entries<Dupla>().Where(e => e.State == EntityState.Deleted)
+            .Select(e => e.Entity.Id).ToHashSet();
+        if (saindo.Count == 0) return;
+        var jogosSaindo = ctx.ChangeTracker.Entries<Partida>().Where(e => e.State == EntityState.Deleted)
+            .Select(e => e.Entity.Id).ToHashSet();
+        if (ctx.Partidas.AsNoTracking().AsEnumerable().Any(p => !jogosSaindo.Contains(p.Id)
+                && (saindo.Contains(p.Dupla1Id) || saindo.Contains(p.Dupla2Id))))
+            throw new DbUpdateException("violates foreign key constraint FK__Partida__Dupla1I");
+    };
+
+    [Fact]
+    public async Task Juntar_a_inscricao_sozinha_que_ja_esta_na_chave_refaz_a_chave_antes_de_apagar_a_sozinha()
+    {
+        var x = TestInfra.NovoJogador(91); x.Cpf = "11144477735"; x.Nome = "Felipe Bonamigo";
+        var (ctx, t, a, b, org) = await SorteadoAsync(duplasEmA: 5, sozinho: x);
+        using var _ = ctx;
+        var sozinha = await ctx.Duplas.SingleAsync(d => d.Jogador1Id == x.Id);
+        Assert.True(await ctx.Partidas.AnyAsync(p => p.Dupla1Id == sozinha.Id || p.Dupla2Id == sozinha.Id));
+        var y = TestInfra.NovoJogador(92); y.Cpf = "52998224725"; y.Nome = "Maickel Klein";
+        ctx.Jogadores.Add(y);
+        await ctx.SaveChangesAsync();
+        RecusarApagarDuplaComJogo(ctx);
+
+        await TestInfra.NovoDuplasController(ctx, org.Id).Create(
+            torneioId: t.Id, categoriaId: a.Id,
+            nome1: x.Nome, cpf1: x.Cpf, celular1: null, cidade1: null, estado1: null,
+            nome2: y.Nome, cpf2: y.Cpf, celular2: null, cidade2: null, estado2: null,
+            impQuintaNoite: false, impSextaNoite: false, impSabadoManha: false, impSabadoTarde: false,
+            juntarComInscricaoSolo: true, refazerChave: true);
+
+        ctx.ChangeTracker.Clear();
+        var junta = await ctx.Duplas.SingleAsync(d => d.CategoriaId == a.Id && d.Jogador1Id == x.Id);
+        Assert.Equal(y.Id, junta.Jogador2Id);
+        var jogos = await ctx.Partidas.Where(p => p.CategoriaId == a.Id).ToListAsync();
+        Assert.Equal(6, jogos.Count);
+        Assert.Contains(jogos, p => p.Dupla1Id == junta.Id || p.Dupla2Id == junta.Id);
+        Assert.DoesNotContain(jogos, p => p.Dupla1Id == sozinha.Id || p.Dupla2Id == sozinha.Id);
     }
 
     private static string Tela()

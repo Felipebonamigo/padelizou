@@ -236,7 +236,7 @@
 
 <!-- Cabeçalho do Torneio -->
 <div class="mb-4">
-    <h2 class="fw-bold" style="color: var(--pdz-ink);">@Model.Nome</h2>
+    <h1 class="h2 fw-bold" style="color: var(--pdz-ink);">@Model.Nome</h1>
     <p class="text-muted">
         @* QUANDO O TORNEIO É — e até 09/08/2026 esta tela não dizia (Felipe, adiando o NATA
            PADEL TOUR: "coloque a data do torneio no cabeçalho"). Ela trazia local, preço, quando
@@ -1377,7 +1377,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                CRIAÇÃO (a 4ª Feminina, acrescentada depois, caía atrás da 7ª), e o rótulo
                repetia "Categoria" dentro de um campo já chamado Categoria — era essa palavra
                que jogava cada opção pra segunda linha no celular. *@
-            <select id="seletorCategoriaInscritos" class="form-select" onchange="mostrarCategoriaInscritos(this.value)">
+            <select id="seletorCategoriaInscritos" class="form-select" aria-label="Categoria dos inscritos" onchange="mostrarCategoriaInscritos(this.value)">
                 @* "Todos" VEM PRIMEIRO e é onde a aba abre pra quem não está inscrito
                    (Felipe, 04/09/2026). A primeira categoria da lista não responde pergunta
                    nenhuma — no ER PADEL TOUR ela mostrava 2 duplas de 49, e quem chegava na
@@ -3539,7 +3539,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                     </h6>
                     @if (Model.Oculto)
                     {
-                        <p class="small mb-3">@Padelizou.Services.VisibilidadeDoTorneio.AvisoDeOculto</p>
+                        <p class="small mb-3">@Padelizou.Services.VisibilidadeDoTorneio.Divulgacao(Model)</p>
                         <form asp-controller="Torneios" asp-action="AlternarVisibilidade" method="post" class="mb-0">
                             <input type="hidden" name="id" value="@Model.Id" />
                             <input type="hidden" name="ocultar" value="false" />
@@ -3551,10 +3551,9 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                     else
                     {
                         <p class="small mb-3">
-                            Este torneio está <strong>visível</strong>: aparece na lista de torneios, na página
-                            inicial e no Google, e quem receber o link consegue abrir e se inscrever.
-                            Escondendo, ele some de tudo isso na hora — só você, os outros organizadores e
-                            quem já está inscrito continuam vendo. Dá pra publicar de novo quando quiser.
+                            @Padelizou.Services.VisibilidadeDoTorneio.Divulgacao(Model)
+                            Escondendo, ninguém mais abre: só você, os outros organizadores e quem já está
+                            inscrito continuam vendo. Dá pra publicar de novo quando quiser.
                         </p>
                         <form asp-controller="Torneios" asp-action="AlternarVisibilidade" method="post" class="mb-0">
                             <input type="hidden" name="id" value="@Model.Id" />
@@ -5141,12 +5140,14 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
 
             <!-- ORGANIZADORES DO TORNEIO -->
             @* 🗣️ Felipe, 30/11/2026: *"os organizadores podem ficar minimizados"*. *@
+            @* ⚠️ O <summary> é filho DIRETO do <details>: dentro da <div> o navegador o ignora e
+               escreve "Details" no lugar do título. *@
             <details class="card bg-light border-0 shadow-sm pdz-organizadores">
-                <div class="card-body">
-                    <summary class="fw-bold text-muted text-uppercase small" style="cursor: pointer;">
-                        Organizadores deste Torneio (@(((ViewBag.Organizadores as List<Padelizou.Models.TorneioOrganizador>) ?? new()).Count))
-                    </summary>
-                    <div class="mt-3">
+                <summary class="card-body fw-bold text-muted text-uppercase small" style="cursor: pointer;">
+                    Organizadores deste Torneio (@(((ViewBag.Organizadores as List<Padelizou.Models.TorneioOrganizador>) ?? new()).Count))
+                </summary>
+                <div class="card-body pt-0">
+                    <div>
 
                     <ul class="list-group list-group-flush mb-3">
                         @foreach (var org in (ViewBag.Organizadores as List<Padelizou.Models.TorneioOrganizador>) ?? new())
@@ -5208,7 +5209,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                     <img src="@(string.IsNullOrEmpty(marc.Jogador.FotoPerfil) ? "/img/default-avatar.png" : marc.Jogador.FotoPerfil)"
                                          class="rounded-circle" style="width: 32px; height: 32px; object-fit: cover;" />
                                     <span class="fw-bold">@marc.Jogador.ComoChamar</span>
-                                    <span class="badge bg-info ms-2">Marcador</span>
+                                    <span class="badge bg-info text-dark ms-2">Marcador</span>
                                     <form asp-action="RemoverMarcador" method="post" class="ms-auto"
                                           onsubmit="return confirm('Remover este marcador? Ele perde o acesso à mesa na hora.');">
                                         @Html.AntiForgeryToken()
@@ -7570,7 +7571,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                            se o primeiro passar quem enfrenta" — e "cuidado para nao mexer nada no que
                            ja tem do ER hoje, isso é para os próximos torneios".
 
-                           ⚠️ O campo abre com o desenho QUE O MOTOR FARIA (CruzamentoDoMataMata.Padrao),
+                           ⚠️ O campo abre com o desenho QUE O MOTOR FARIA (CruzamentoDoMataMata.Previsto),
                            e não vazio: abrir a tela e salvar sem mexer produz a MESMA chave de antes.
                            Vazio, o sistema volta a montar sozinho — é o desfazer desta tela.
 
@@ -7580,13 +7581,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                              && ViewBag.PodeAprovarChaves == true
                              && categoria.GruposTorneio.Count > 0)
                         {
-                            var gruposDaCategoria = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Nome).ToList();
-                            var duplasPorGrupo = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Duplas.Count).ToList();
-                            var desenhoAtual = Padelizou.Services.CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata)
-                                            ?? Padelizou.Services.CruzamentoDoMataMata.Padrao(
-                                                   gruposDaCategoria,
-                                                   Padelizou.Services.ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                                                   duplasPorGrupo);
+                            var desenhoAtual = Padelizou.Services.CruzamentoDoMataMata.Previsto(categoria);
 
                             if (desenhoAtual != null)
                             {
@@ -7598,7 +7593,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         <p class="small text-muted mb-2">
                                             Quem cruza com quem quando os grupos acabarem — e, por consequência, o
                                             caminho de cada um até a final.
-                                            @if (categoria.CruzamentoDoMataMata == null)
+                                            @if (Padelizou.Services.CruzamentoDoMataMata.Gravado(categoria) == null)
                                             {
                                                 <span>Hoje quem monta é o sistema; o que está aí embaixo é o que ele faria.</span>
                                             }
@@ -7674,13 +7669,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                              && categoria.GruposTorneio.Count > 0
                              && mostraORefazer)
                         {
-                            var gruposPrevisto = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Nome).ToList();
-                            var tamanhosPrevisto = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Duplas.Count).ToList();
-                            var previsto = Padelizou.Services.CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata)
-                                        ?? Padelizou.Services.CruzamentoDoMataMata.Padrao(
-                                               gruposPrevisto,
-                                               Padelizou.Services.ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                                               tamanhosPrevisto);
+                            var previsto = Padelizou.Services.CruzamentoDoMataMata.Previsto(categoria);
 
                             if (previsto != null)
                             {
@@ -8547,8 +8536,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
             if (!dados.encontrado) return;
 
             if (dados.jaInscritoComParceiro) {
-                texto.innerHTML = '<strong>' + dados.nome + '</strong> já está inscrito nesta categoria, '
-                    + 'em dupla com <strong>' + dados.parceiroAtual + '</strong>. '
+                texto.innerHTML = '<strong>' + pdzTexto(dados.nome) + '</strong> já está inscrito nesta categoria, '
+                    + 'em dupla com <strong>' + pdzTexto(dados.parceiroAtual) + '</strong>. '
                     + 'Ninguém joga duas vezes na mesma categoria — escolha outro parceiro.';
                 bloco.classList.add('d-none');
                 caixa.classList.remove('d-none');
@@ -8557,7 +8546,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
             }
 
             if (dados.jaInscritoSozinho) {
-                texto.innerHTML = '<strong>' + dados.nome + '</strong> já está inscrito nesta categoria, '
+                texto.innerHTML = '<strong>' + pdzTexto(dados.nome) + '</strong> já está inscrito nesta categoria, '
                     + 'sozinho, procurando parceiro. Quer juntar? A inscrição sozinha dele sai e fica '
                     + 'só a dupla — a vaga é a mesma, ninguém perde lugar.';
                 bloco.classList.remove('d-none');
@@ -8603,7 +8592,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         pdzAvisarSeJaInscrito(alvo, dados);
                         if (dados.encontrado) {
                             status.innerHTML = '<span class="text-success fw-semibold">'
-                                + '<i class="bi bi-check-circle-fill"></i> ' + dados.nome + ' — já cadastrado</span>';
+                                + '<i class="bi bi-check-circle-fill"></i> ' + pdzTexto(dados.nome) + ' — já cadastrado</span>';
                             if (nome) nome.value = dados.nome;
 
                             // Celular, cidade e estado só voltam preenchidos quando o CPF é o
@@ -8848,8 +8837,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                 .filter(function (j) { return j && j.forcaDeclarada > 0 && forcaEscolhida > 0; })
                 .filter(function (j) { return j.forcaDeclarada > forcaEscolhida; })
                 .map(function (j) {
-                    return 'No cadastro, <strong>' + j.nome + '</strong> colocou que é '
-                        + j.categoriaDeclarada + '. Por que quer se inscrever na ' + escolhida + '?';
+                    return 'No cadastro, <strong>' + pdzTexto(j.nome) + '</strong> colocou que é '
+                        + pdzTexto(j.categoriaDeclarada) + '. Por que quer se inscrever na ' + pdzTexto(escolhida) + '?';
                 });
 
             aviso.innerHTML = frases.length
@@ -9007,9 +8996,9 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                             item.type = 'button';
                             item.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
                             var foto = j.fotoPerfil || '/img/default-avatar.png';
-                            item.innerHTML = '<img src="' + foto + '" class="rounded-circle" '
+                            item.innerHTML = '<img src="' + pdzTexto(foto) + '" class="rounded-circle" '
                                 + 'style="width:28px;height:28px;object-fit:cover;" alt="">'
-                                + '<span>' + (j.exibicao || j.nome) + '</span>';
+                                + '<span>' + pdzTexto(j.exibicao || j.nome) + '</span>';
                             item.addEventListener('click', function () { escolher(j); });
                             lista.appendChild(item);
                         });

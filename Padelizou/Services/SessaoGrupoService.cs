@@ -38,7 +38,21 @@ public class SessaoGrupoService : ISessaoGrupoService
 
         sessao = new SessaoGrupo { GrupoId = grupo.Id, DataHora = dataHora };
         _context.SessoesGrupo.Add(sessao);
-        await _context.SaveChangesAsync();
+        try
+        {
+            await _context.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            // Duas pessoas abriram a semana juntas (o aviso do jogo chega pra panelinha inteira no
+            // mesmo minuto) e a outra gravou primeiro: o índice único recusou esta. Usa a dela.
+            // 🐛 05/12/2026: aqui saía o erro 500 de /Grupos/Semana. Não achou a dela? Era outro erro.
+            _context.Entry(sessao).State = EntityState.Detached;
+            var aDeQuemChegouPrimeiro = await _context.SessoesGrupo
+                .FirstOrDefaultAsync(s => s.GrupoId == grupo.Id && s.DataHora == dataHora);
+            if (aDeQuemChegouPrimeiro == null) throw;
+            sessao = aDeQuemChegouPrimeiro;
+        }
 
         await AdicionarMembrosQueFaltamAsync(sessao);
 
@@ -48,6 +62,25 @@ public class SessaoGrupoService : ISessaoGrupoService
     // Cria a confirmação dos membros do grupo que ainda não têm uma nesta sessão.
     // Devolve true se criou alguma.
     private async Task<bool> AdicionarMembrosQueFaltamAsync(SessaoGrupo sessao)
+    {
+        try
+        {
+            return await GravarQuemFaltaAsync(sessao);
+        }
+        catch (DbUpdateException)
+        {
+            // A mesma corrida, na lista: a outra pessoa pôs os membros entre a leitura e a gravação
+            // daqui. Larga os meus e confere de novo quem ainda falta; se recusar outra vez, sobe.
+            foreach (var recusada in _context.ChangeTracker.Entries<ConfirmacaoSessao>()
+                         .Where(e => e.State == EntityState.Added).ToList())
+                recusada.State = EntityState.Detached;
+
+            await GravarQuemFaltaAsync(sessao);
+            return true;
+        }
+    }
+
+    private async Task<bool> GravarQuemFaltaAsync(SessaoGrupo sessao)
     {
         var jaTem = await _context.ConfirmacoesSessao
             .Where(c => c.SessaoId == sessao.Id)

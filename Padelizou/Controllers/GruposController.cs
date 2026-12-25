@@ -197,6 +197,16 @@ namespace padelizou.Controllers
             return RedirectToAction("Detalhes", new { id = grupo.Id });
         }
 
+        // O mês que o "Ranking do Mês" mostra.
+        public static (int Mes, int Ano) MesDoRanking(int? mes, int? ano, DateTime hoje)
+        {
+            var (m, a) = (mes is >= 1 and <= 12 ? mes.Value : hoje.Month, ano ?? hoje.Year);
+
+            // São dois campos que se enviam sozinhos: em janeiro, quem escolhe dezembro manda 12 com
+            // o ano novo — um mês que ainda não chegou. O que a pessoa quer é o que passou.
+            return a == hoje.Year && m > hoje.Month ? (m, a - 1) : (m, a);
+        }
+
         [HttpGet]
         public async Task<IActionResult> Detalhes(int id, int? mes, int? ano)
         {
@@ -213,8 +223,7 @@ namespace padelizou.Controllers
                 .OrderByDescending(jg => jg.PontuacaoInterna)
                 .ToListAsync();
 
-            var mesConsulta = mes ?? DateTime.Today.Month;
-            var anoConsulta = ano ?? DateTime.Today.Year;
+            var (mesConsulta, anoConsulta) = MesDoRanking(mes, ano, DateTime.Today);
 
             var jogosDoMes = await _context.JogosSemanais
                 .Where(j => j.GrupoId == id && j.DataJogo.Month == mesConsulta && j.DataJogo.Year == anoConsulta)
@@ -1050,8 +1059,9 @@ namespace padelizou.Controllers
             // convite. Quem foi achado pelo CPF pode não ter celular cadastrado, e montar um
             // wa.me com número vazio abriria uma conversa com ninguém: parece que o recado
             // foi, e não foi. Sem número, a pessoa já está na lista de "Aguardando resposta"
-            // e recebe pelo app.
-            if (WhatsAppLinkHelper.NumeroValido(jogador.Celular))
+            // e recebe pelo app. Quem não deixa o contato à vista (Services/ContatoDoJogador)
+            // cai no mesmo caminho, e o recado não diz qual dos dois foi.
+            if (WhatsAppLinkHelper.NumeroValido(jogador.Celular) && ContatoDoJogador.PodeVerContato(jogador, userId))
             {
                 TempData["WhatsAppLink"] = WhatsAppLinkHelper.GerarLink(jogador.Celular, mensagem);
                 TempData["WhatsAppNome"] = jogador.Nome;
@@ -1059,7 +1069,7 @@ namespace padelizou.Controllers
             else
             {
                 TempData["Sucesso"] = $"{jogador.ComoChamar} entrou na lista de convidados e recebeu o aviso pelo app. "
-                                    + "Ele não tem WhatsApp cadastrado aqui, então o recado por lá fica com você.";
+                                    + "O WhatsApp dessa pessoa não está à vista aqui, então o recado por lá fica com você.";
             }
 
             return RedirectToAction("Convidar", new { grupoId = grupo.Id, data = sessao.DataHora.ToString("s") });

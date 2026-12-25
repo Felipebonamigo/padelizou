@@ -37,6 +37,23 @@ public class ChaveDiretaNoSorteioTests
         Assert.Equal(8, duplas.Count(d => !naPrimeiraRodada.Contains(d.Id)));
     }
 
+    // A RECUSA VEM ANTES DE GRAVAR (25/12/2026): a categoria de cima já tinha os grupos salvos quando a
+    // chave direta era recusada, e eles ficavam lá, vazios, com o torneio ainda por sortear.
+    [Fact]
+    public async Task Chave_direta_que_passa_do_limite_e_recusada_sem_deixar_grupo_de_outra_categoria()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, org, chave) = MontarTorneioComChaveDiretaAsync(ctx, duplasNaChave: 33);
+        var controller = TestInfra.NovoTorneiosController(ctx, org.Id);
+
+        await controller.GerarChaves(torneio.Id);
+
+        Assert.Contains(chave.Nome, controller.TempData["Erro"]?.ToString());
+        Assert.Empty(await ctx.Set<GrupoTorneio>().ToListAsync());
+        Assert.Empty(await ctx.Partidas.ToListAsync());
+        Assert.Equal("Chaves em Sorteio", (await ctx.Torneios.AsNoTracking().SingleAsync()).Status);
+    }
+
     // ⚠️ 25 sorteios, não um. O chaveamento da chave direta é ALEATÓRIO (`OrderBy(Guid)`),
     // então cada execução monta uma grade diferente: um teste de uma rodada só afirma "esse
     // sorteio deu certo", e passa ou falha por sorte. Foi assim que o furo do encaixe chegou

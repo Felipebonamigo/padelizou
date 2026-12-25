@@ -219,8 +219,10 @@ namespace padelizou.Controllers
         // (10/08/2026), marcar 18h numa quadra ocupada das 17h às 19h é conflito. A conta roda
         // em memória de propósito — são as aulas de um dia, e a soma de DataHora + duração
         // dentro do SQL depende de tradução de `AddMinutes` que muda com o provedor.
+        // `ignorar` são as linhas da própria aula que está sendo editada: a dela e, na turma, a dos
+        // colegas — a mesma sessão no mesmo horário não é conflito.
         private async Task<bool> HorarioOcupadoAsync(int professorId, DateTime inicio, int duracaoMinutos,
-            int? ignorarAulaId = null, Guid? ignorarTurmaId = null)
+            params int[] ignorar)
         {
             // Janela de um dia pra cada lado: aula que começa 23h e dura 2h termina no dia seguinte.
             var de = inicio.Date.AddDays(-1);
@@ -230,15 +232,26 @@ namespace padelizou.Controllers
                 .Where(a => a.ProfessorId == professorId
                          && a.DataHora >= de && a.DataHora < ate
                          && (a.Status == PoliticaAula.Pendente || a.Status == PoliticaAula.Confirmada)
-                         && (ignorarAulaId == null || a.Id != ignorarAulaId)
-                         // Colega de TURMA não é conflito — é a mesma sessão (ver Models/Aula.TurmaId
-                         // e a mesma exclusão em Services/RenovacaoDaAulaFixa). Sem isto, editar o
-                         // horário de UM aluno de uma turma esbarraria nos próprios colegas.
-                         && (ignorarTurmaId == null || a.TurmaId != ignorarTurmaId))
+                         && !ignorar.Contains(a.Id))
                 .Select(a => new { a.DataHora, a.DuracaoMinutos })
                 .ToListAsync();
 
             return vizinhas.Any(v => DuracaoDaAula.Conflita(inicio, duracaoMinutos, v.DataHora, v.DuracaoMinutos));
+        }
+
+        // O evento da Google Agenda é da AULA, e na turma as N linhas têm o mesmo: ele só sai quando
+        // não sobra ninguém nela. Deixá-lo lá com a aula desmarcada faria o professor olhar o celular
+        // e achar que o horário está ocupado.
+        private async Task TirarDoGoogleSeVagouAsync(int professorId, string? eventoId)
+        {
+            if (eventoId == null) return;
+
+            var aindaTemGente = await _context.Aulas.AnyAsync(a => a.ProfessorId == professorId
+                && a.GoogleEventId == eventoId
+                && a.Status != PoliticaAula.Cancelada && a.Status != PoliticaAula.Recusada
+                && a.Status != PoliticaAula.ARecuperar);
+
+            if (!aindaTemGente) await _googleCalendarService.RemoverEventoAsync(professorId, eventoId);
         }
 
         // Quanto dura a aula naquele horário, segundo a GRADE do professor (a mesma regra que

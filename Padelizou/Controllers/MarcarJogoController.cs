@@ -100,8 +100,17 @@ namespace padelizou.Controllers
                 var slots = await _horarioMarcacaoService.ObterSlotsDisponiveisAsync(clubeId, dataHora.Date);
                 var slot = slots.FirstOrDefault(s => s.QuadraClubeId == quadraClubeId && s.Inicio == dataHora);
 
+                // Horário que não está na grade não se reserva — a mesma resposta do MarcarVarios.
+                // E a duração é a da grade, não a do formulário, pela razão do preço aí em cima.
+                if (slot == null)
+                {
+                    TempData["Erro"] = "Esse horário não está mais disponível.";
+                    return RedirectToAction("Clube", new { clubeId, data = dataHora.Date });
+                }
+                duracaoMinutos = (int)(slot.Fim - slot.Inicio).TotalMinutes;
+
                 var dono = await _pagamentos.ObterDonoDoClubeAsync(clubeId);
-                if (slot != null && _pagamentos.PodeCobrarQuadra(slot.Preco, dono))
+                if (_pagamentos.PodeCobrarQuadra(slot.Preco, dono))
                 {
                     var jogador = await _context.Jogadores.FindAsync(meuId);
                     if (jogador != null)
@@ -318,8 +327,16 @@ namespace padelizou.Controllers
             var mensagem = $"Oi {jogador.Nome}! Marquei quadra em {marcacao.Clube.Nome} " +
                            $"dia {marcacao.DataHora:dd/MM 'às' HH:mm} ({marcacao.QuadraClube.Nome}). Bora jogar?";
 
-            TempData["WhatsAppLink"] = WhatsAppLinkHelper.GerarLink(jogador.Celular, mensagem);
-            TempData["WhatsAppNome"] = jogador.Nome;
+            // A mesma régua do perfil: o link do WhatsApp é o telefone da pessoa.
+            if (ContatoDoJogador.PodeChamarNoWhatsApp(jogador, meuId))
+            {
+                TempData["WhatsAppLink"] = WhatsAppLinkHelper.GerarLink(jogador.Celular, mensagem);
+                TempData["WhatsAppNome"] = jogador.Nome;
+            }
+            else
+            {
+                TempData["Erro"] = $"O WhatsApp de {jogador.ComoChamar} não está à vista aqui — chame por outro caminho.";
+            }
 
             return RedirectToAction("Convidar", new { marcacaoId, categoriaId, cidadeId });
         }

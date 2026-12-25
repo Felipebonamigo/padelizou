@@ -321,7 +321,11 @@ public class ChaveDaCategoria
 
     // Apaga a chave da categoria: jogos, grupos e reservas de horário. As duplas ficam.
     // O chaveamento desenhado à mão (CruzamentoDoMataMata) vai junto: foi desenhado sobre grupos
-    // que deixaram de existir.
+    // que deixaram de existir. A folga pela campanha não fala de grupo nenhum: é escolha do
+    // organizador, e fica.
+    //
+    // ⚠️ QUEM CHAMA É QUE GRAVA (25/12/2026): a inscrição que sai vai na mesma gravação dos jogos dela —
+    // a partida aponta pra dupla, e gravar em duas vezes deixaria a categoria sem chave se a segunda falhasse.
     public async Task LimparAsync(Categoria categoria)
     {
         _context.Partidas.RemoveRange(await _context.Partidas.Where(p => p.CategoriaId == categoria.Id).ToListAsync());
@@ -332,12 +336,15 @@ public class ChaveDaCategoria
             dupla.Grupo = null;
         }
         _context.RemoveRange(await _context.Set<GrupoTorneio>().Where(g => g.CategoriaId == categoria.Id).ToListAsync());
-        categoria.CruzamentoDoMataMata = null;
-        await _context.SaveChangesAsync();
+        if (!AberturaPelaCampanha.Ligada(categoria)) categoria.CruzamentoDoMataMata = null;
     }
 
     // Sorteia a categoria de novo e encaixa os jogos dela nas vagas que sobram — os jogos das
     // outras categorias entram como intocados: não mudam de hora nem de quadra.
+    //
+    // 25/12/2026: "as vagas que sobram" são as do FUTURO (o torneio pode já estar andando) e as que não
+    // foram prometidas a uma eliminatória de outra categoria. E, com a chave já pública, o previsto desta
+    // categoria congela de novo aqui — é o Aprovar que congela, e ele já passou.
     public async Task<string?> SortearDeNovoAsync(int torneioId, int categoriaId)
     {
         var torneio = await _context.Torneios
@@ -362,11 +369,18 @@ public class ChaveDaCategoria
 
         var robo = new RoboDoChaveamento(_context, _estatisticas);
         var sedes = await robo.SedesAsync(torneioId);
-        var intocados = await _context.Partidas
-            .Where(p => p.TorneioId == torneioId && p.CategoriaId != categoriaId && p.HorarioPrevisto != null)
+        var dasOutras = await _context.Partidas
+            .Where(p => p.TorneioId == torneioId && p.CategoriaId != categoriaId)
             .ToListAsync();
+        var marcados = dasOutras.Where(p => p.HorarioPrevisto != null).ToList();
+        var prometidos = ReservasDeHorario.AindaPorNascer(
+            await ReservasDeHorario.DoTorneio(_context, torneioId).ToListAsync(),
+            ReservasDeHorario.JogosQueExistem(dasOutras),
+            (outra, fase) => LevasDaGrade.PisoDaCategoria(torneio, marcados, OrdemDasFases.Posto(fase), outra));
 
-        LevasDaGrade.Encaixar(torneio, novos, torneio.AberturaDaGrade, intocados,
+        LevasDaGrade.Encaixar(torneio, novos,
+            LevasDaGrade.AberturaDoRecalculo(torneio, dasOutras.Where(p => p.Status != "Agendada").ToList()),
+            marcados.Concat(prometidos).ToList(),
             new LevasDaGrade.Restricoes(
                 RoboDoChaveamento.OcupantesPorDupla(torneio.Categorias.SelectMany(c => c.Duplas)),
                 await robo.QuadrasDoTorneioAsync(torneioId),
@@ -381,6 +395,13 @@ public class ChaveDaCategoria
 
         _context.Partidas.AddRange(novos);
         await _context.SaveChangesAsync();
+
+        if (AprovacaoDeChaves.ChavePublicada(torneio))
+        {
+            CruzamentoDoMataMata.Congelar(categoria);
+            await robo.GravarAGradePrevistaAsync(torneioId, categoriaId);
+            await _context.SaveChangesAsync();
+        }
         return null;
     }
 }

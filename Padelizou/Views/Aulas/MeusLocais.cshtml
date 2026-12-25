@@ -191,7 +191,7 @@
                                                     </span>
                                                 </span>
                                                 <form asp-controller="Aulas" asp-action="RemoverPacote" method="post"
-                                                      onsubmit="return confirm('Tirar o pacote de @pacote.QuantidadeAulas aulas?');">
+                                                      data-confirmar="Tirar o pacote de @pacote.QuantidadeAulas aulas?" data-confirmar-ok="Tirar" data-confirmar-tom="perigo">
                                                     <input type="hidden" name="id" value="@pacote.Id" />
                                                     <button type="submit" class="btn btn-sm btn-link text-danger p-0"
                                                             title="Remover pacote" aria-label="Remover pacote de @pacote.QuantidadeAulas aulas">
@@ -231,7 +231,7 @@
                             @if (totalDeAulas == 0)
                             {
                                 <form asp-controller="Aulas" asp-action="ExcluirLocal" method="post" class="mt-2"
-                                      onsubmit="return confirm('@RemocaoDeLocal.Consequencia(local.Horarios.Count, local.Pacotes.Count)');">
+                                      data-confirmar="@RemocaoDeLocal.Consequencia(local.Horarios.Count, local.Pacotes.Count)" data-confirmar-ok="Apagar" data-confirmar-tom="perigo">
                                     <input type="hidden" name="id" value="@local.Id" />
                                     <button type="submit" class="btn btn-sm btn-link text-danger w-100 text-decoration-none">
                                         <i class="bi bi-trash"></i> Apagar este local

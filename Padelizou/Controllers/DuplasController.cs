@@ -619,6 +619,12 @@ namespace Padelizou.Controllers
                 ValorInscricao = PrecoDaInscricao.Total(torneio, quemPaga, impedimentosMarcados),
             };
 
+            // Depois do sorteio, a chave da categoria sai quando entra gente nela — ou quando a inscrição
+            // sozinha que esta substitui já estava lá: apagar a sozinha com jogo marcado dava erro, e a
+            // dupla não entrava (25/12/2026).
+            bool refazAChave = jaSorteou && (!emListaDeEspera || idsQueSaem.Count > 0);
+            if (refazAChave) await chaveDaCategoria.LimparAsync(categoria);
+
             _context.Duplas.Add(dupla);
 
             JuntarInscricoes.ImpedimentoAoJuntar? impedimentoAoJuntar = null;
@@ -658,9 +664,8 @@ namespace Padelizou.Controllers
             await AvisarImpedimentoQueNaoEntrouAsync(torneio, dupla, impedimentoAoJuntar);
 
             string chaveRefeita = "";
-            if (jaSorteou && !emListaDeEspera)
+            if (refazAChave)
             {
-                await chaveDaCategoria.LimparAsync(categoria);
                 chaveRefeita = await chaveDaCategoria.SortearDeNovoAsync(torneioId, categoria.Id) is { } erroDaChave
                     ? $" ⚠️ A chave não foi sorteada de novo: {erroDaChave}"
                     : " A chave da categoria foi sorteada de novo — confira os grupos e os horários.";

@@ -151,6 +151,36 @@ public class CruzamentoDoMataMataTests
         Assert.Contains("mesma vaga", CruzamentoDoMataMata.Conferir(mapa, classificados) ?? "");
     }
 
+    // ⚠️ E PRECISA FECHAR (25/12/2026). A rodada seguinte junta os vencedores e quem passou direto, e só
+    // fecha com 1, 2, 4, 8… lugares. "1A×2B|1B×2C|1C×2A" dava 3 vencedores: a rodada seguinte se
+    // chamava "Final", cruzava o 1º com o 3º e o 2º vencedor sumia do torneio, sem aviso nenhum.
+    [Fact]
+    public void Desenho_que_nao_fecha_a_chave_e_descartado()
+    {
+        var classificados = Classificados((1, "A"), (1, "B"), (1, "C"), (2, "A"), (2, "B"), (2, "C"));
+
+        var motivo = CruzamentoDoMataMata.Conferir(CruzamentoDoMataMata.Ler("1A×2B|1B×2C|1C×2A")!, classificados);
+        Assert.Contains("2 jogos e 2 passando direto", motivo ?? "");
+        Assert.Null(CruzamentoDoMataMata.Conferir(
+            CruzamentoDoMataMata.Ler("1A×2B|1B×2C;bye:1C,2A")!, classificados));
+    }
+
+    // O desenho que o próprio motor faz nunca pode cair na conferência: é ele que fica gravado em toda
+    // categoria, e recusado faria a chave sair diferente da prévia.
+    [Fact]
+    public void O_desenho_do_motor_sempre_fecha()
+    {
+        for (int grupos = 1; grupos <= 16; grupos++)
+        for (int passam = 1; passam <= 4 && grupos * passam <= 32; passam++)
+        {
+            var nomes = Enumerable.Range(0, grupos).Select(i => "Grupo " + (char)('A' + i)).ToList();
+            if (CruzamentoDoMataMata.Padrao(nomes, passam) is not { } padrao) continue;
+
+            var vagas = nomes.SelectMany(g => Enumerable.Range(1, passam).Select(p => (p, g["Grupo ".Length..]))).ToArray();
+            Assert.Null(CruzamentoDoMataMata.Conferir(padrao, Classificados(vagas)));
+        }
+    }
+
     // ── O AVISO DAS METADES (decisão do Felipe: avisa e deixa passar) ────────────────────────
 
     // ⚠️ A GEOMETRIA DA CHAVE É CONTRAINTUITIVA, e as duas primeiras versões destes testes
@@ -382,7 +412,18 @@ public class CruzamentoDoMataMataTests
     {
         var fonte = File.ReadAllText(Path.Combine(PastaDoProjeto(), "Views", "Torneios", "Details.cshtml"));
 
-        Assert.Contains("CruzamentoDoMataMata.Padrao", fonte);
+        Assert.Contains("CruzamentoDoMataMata.Previsto(categoria)", fonte);
+
+        var categoria = new Categoria { Nome = "4ª Masculina", Codigo = "M4" };
+        foreach (var letra in new[] { "A", "B", "C" })
+            categoria.GruposTorneio.Add(new GrupoTorneio
+            {
+                Nome = "Grupo " + letra,
+                Duplas = new List<Dupla> { new(), new(), new() },
+            });
+        var doMotor = CruzamentoDoMataMata.Padrao(
+            new[] { "Grupo A", "Grupo B", "Grupo C" }, 2, new[] { 3, 3, 3 })!.Escrever();
+        Assert.Equal(doMotor, CruzamentoDoMataMata.Previsto(categoria)!.Escrever());
     }
 
     private static string PastaDoProjeto()

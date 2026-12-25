@@ -90,6 +90,37 @@ public class TimeDuplicadoNoPerfilTests
         Assert.Empty(ctx.TimeAdministradores);
     }
 
+    // A junção é pra quem corrige o PRÓPRIO nome e entra no cadastro certo. No sentido contrário —
+    // o meu ficaria de pé e o outro deixaria de existir — quem decide é quem administra o outro.
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public async Task Juntar_absorvendo_outro_time_e_de_quem_administra_os_dois(bool administraOsDois, int times)
+    {
+        var (ctx, jogador) = await CenarioAsync();
+        using var _ = ctx;
+        ctx.Jogadores.AddRange(
+            new Jogador { Id = 2, Nome = "Rafael", Cpf = "2", TimeId = 11 },
+            new Jogador { Id = 3, Nome = "Bruno", Cpf = "3", TimeId = 10 });
+        ctx.Times.Add(new Time { Id = 11, Nome = "Los Corneteiros" });
+        jogador.TimeId = 11;
+        foreach (var timeId in administraOsDois ? new[] { 10, 11 } : new[] { 11 })
+            ctx.TimeAdministradores.Add(new TimeAdministrador
+            {
+                TimeId = timeId, JogadorId = jogador.Id, ConcedidoPorId = jogador.Id,
+                // "O meu" da tela é o primeiro que a pessoa administrou: aqui, o 11.
+                ConcedidoEm = DateTime.Now.AddDays(-timeId),
+            });
+        await ctx.SaveChangesAsync();
+
+        await SalvarComoDonoAsync(ctx, jogador.Id, "ER Padel");
+
+        Assert.Equal(times, ctx.Times.Count());
+        Assert.Equal(administraOsDois ? 11 : 10, (await ctx.Jogadores.FindAsync(3))!.TimeId);
+        // Recusada, a junção não leva o resto do perfil junto nem troca o nome do meu time.
+        if (!administraOsDois) Assert.Equal("Los Corneteiros", (await ctx.Times.FindAsync(11))!.Nome);
+    }
+
     [Fact]
     public async Task Dono_com_nome_novo_continua_criando_o_time_e_administrando()
     {

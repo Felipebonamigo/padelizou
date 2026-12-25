@@ -372,10 +372,30 @@ namespace Padelizou.Controllers
             return RedirectToAction("Details", new { id });
         }
 
+        // OS CAMPOS QUE A TELA DE CRIAR PERGUNTA (25/12/2026). O resto do Torneio — situação, código,
+        // datas de controle — é a ação quem preenche. Campo novo no formulário entra aqui também:
+        // CamposDoFormularioDeTorneioTests compara as duas listas e quebra se uma andar sem a outra.
+        public const string CamposDaCriacao =
+            "Nome, ClubeId, DataInicio, DataFim, Formato, FormatoUnico, Oculto, Restrito, TimeExclusivoId, "
+            + "LimiteDuplasTotal, PermiteMultiplasCategorias, ValidarPeloRankingRs, "
+            + "PrecoInscricao, PrecoSegundaInscricao, TaxaPorImpedimento, FormaPagamento, ChavePixOrganizador, "
+            + "PagamentoObrigatorioNaInscricao, PrazoPagamento, ExcluirSeNaoPagar, "
+            + "PermiteImpedimentos, PermiteImpedimentoQuintaNoite, PermiteImpedimentoSextaNoite, "
+            + "PermiteImpedimentoSabadoManha, PermiteImpedimentoSabadoTarde, "
+            + "QuantidadeQuadras, HoraInicioDoDia, HoraInicioDiasSeguintes, HoraFimDoDia, SemHorarioPrevisto, "
+            + "TempoPrevistoPartidaMinutos, TempoMataMataMinutos, TempoSemifinalMinutos, TempoFinalMinutos, "
+            + "MinutosParaTrocarDeClube, "
+            + "SetsFaseGrupos, GamesFaseGrupos, PontosTieBreakGrupos, SetsFaseMataMata, GamesFaseMataMata, "
+            + "PontosTieBreakMataMata, SetsFaseFinal, GamesFaseFinal, PontosTieBreakFinal, SetsSoDaFinal, "
+            + "GamesSoDaFinal, PontosTieBreakSoDaFinal, ContagemDeGames, TieBreakNaPenultima, "
+            + "DesempateAmericano, PontuaNoRankingAmericano, "
+            + "PrevisaoEncerramentoInscricoes, PrevisaoChaveamento, "
+            + "RecadoAosInscritos, LinkGrupoWhatsApp, QuemMarcaPlacar, UsaCheckIn, UsaVotacaoDeMvp, PalpitometroEm";
+
         // 2. RECEBE OS DADOS E SALVA O TORNEIO
         [HttpPost]
         [Authorize]
-        public async Task<IActionResult> Create(Torneio torneio, int[] categoriasSelecionadas, int[]? organizadoresSelecionados, string[]? nomesQuadras, IFormFile? capa, Dictionary<int, int?>? limiteCategoria, string? novoClubeNome = null,
+        public async Task<IActionResult> Create([Bind(CamposDaCriacao)] Torneio torneio, int[] categoriasSelecionadas, int[]? organizadoresSelecionados, string[]? nomesQuadras, IFormFile? capa, Dictionary<int, int?>? limiteCategoria, string? novoClubeNome = null,
             // A cidade do local, escrita junto com o nome. É dela que sai o estado do torneio
             // (Services/UfDoTorneio), e é o que faz o "Novo torneio aberto" ser mirado.
             string? novoClubeCidade = null, string? novoClubeEstado = null,
@@ -1012,7 +1032,6 @@ namespace Padelizou.Controllers
                 j.Id,
                 j.Nome,
                 j.FotoPerfil,
-                j.Login,
                 apelido = j.Apelido ?? "",
                 // A tela mostra uma linha só: o apelido quando existir, senão o nome.
                 exibicao = j.ComoChamar,

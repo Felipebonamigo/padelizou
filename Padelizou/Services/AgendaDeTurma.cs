@@ -11,14 +11,28 @@ namespace Padelizou.Services;
 // cascadeiam pro grupo direto no controller — isto aqui é só o que aparece na tela.
 public static class AgendaDeTurma
 {
-    // Colapsa cada grupo de TurmaId numa linha representante. Aula sem TurmaId passa direto.
+    // O que faz um card. ⚠️ `TurmaId` sozinho NÃO é a aula: ele é o mesmo em todas as semanas da
+    // turma (ver Models/Aula.TurmaId), e até 25/12/2026 concluir, cancelar ou apagar a de hoje
+    // levava a série inteira junto. O STATUS entra porque quem desmarcou sozinho já não está na
+    // aula: ele tem o próprio card, e o dos outros continua com os botões e com o preço certo.
+    public static (Guid? TurmaId, DateTime Quando, string Status) Chave(Aula a) => (a.TurmaId, a.DataHora, a.Status);
+
+    // As linhas que o card representa — o botão mexe em quem a tela mostra, e em mais ninguém.
+    // É a `Chave` escrita de um jeito que o banco entende: as duas têm que dizer a mesma coisa.
+    public static IQueryable<Aula> DoMesmoCard(this IQueryable<Aula> aulas, Aula aula) =>
+        aula.TurmaId == null
+            ? aulas.Where(a => a.Id == aula.Id)
+            : aulas.Where(a => a.ProfessorId == aula.ProfessorId && a.TurmaId == aula.TurmaId
+                            && a.DataHora == aula.DataHora && a.Status == aula.Status);
+
+    // Colapsa cada aula de turma numa linha representante. Aula sem TurmaId passa direto.
     public static List<Aula> Colapsar(IEnumerable<Aula> aulas)
     {
         var resultado = new List<Aula>();
 
-        foreach (var grupo in aulas.GroupBy(a => a.TurmaId))
+        foreach (var grupo in aulas.GroupBy(Chave))
         {
-            if (grupo.Key == null)
+            if (grupo.Key.TurmaId == null)
             {
                 resultado.AddRange(grupo);
                 continue;
@@ -72,11 +86,26 @@ public static class AgendaDeTurma
         return resultado.OrderBy(a => a.DataHora).ToList();
     }
 
-    private static string NomeDeExibicao(Aula a) =>
+    public static string NomeDeExibicao(Aula a) =>
         a.NomeCompletoAluno ?? a.Aluno?.Nome ?? a.NomeAlunoAvulso ?? "Aluno avulso";
 
-    // "Fulano, Beltrano e Cicrano" — vírgula entre todos, "e" só antes do último. Mesma regra
-    // do título do evento único na Google Agenda (ver AulasController.Agenda.NomesJuntos).
+    // A Google Agenda leva UM evento por aula, e não por aluno: a turma joga junto, e três avisos
+    // iguais no mesmo horário não ajudam ninguém. O título leva todos os nomes, do jeito que o
+    // professor escreveu.
+    public static Aula ParaOGoogle(IReadOnlyList<Aula> linhas) => linhas.Count == 1
+        ? linhas[0]
+        : new Aula
+        {
+            Id = linhas[0].Id,
+            ProfessorId = linhas[0].ProfessorId,
+            LocalAula = linhas[0].LocalAula,
+            DataHora = linhas[0].DataHora,
+            DuracaoMinutos = linhas[0].DuracaoMinutos,
+            GoogleEventId = linhas[0].GoogleEventId,
+            NomeAlunoAvulso = NomesJuntos(linhas.Select(a => a.NomeAlunoAvulso ?? a.Aluno?.Nome)),
+        };
+
+    // "Fulano, Beltrano e Cicrano" — vírgula entre todos, "e" só antes do último.
     public static string NomesJuntos(IEnumerable<string?> nomes)
     {
         var lista = nomes.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();

@@ -18,6 +18,11 @@ public class AgendaProfessorVM
     // Aulas dentro da janela, já em ordem cronológica.
     public List<Aula> NoPeriodo { get; set; } = new();
 
+    // As linhas por trás de cada card de turma (ver Services/AgendaDeTurma.Chave). A folha da aula
+    // usa pra perguntar QUEM vai recuperar, que é uma pessoa e não a turma.
+    public ILookup<(Guid? TurmaId, DateTime Quando, string Status), Aula> DaTurma { get; set; }
+        = Array.Empty<Aula>().ToLookup(Services.AgendaDeTurma.Chave);
+
     // Pendências de qualquer data. Ficam FORA da janela de propósito: uma solicitação de
     // aula pro mês que vem some se o professor estiver olhando esta semana, e ele perderia
     // o prazo de responder sem nunca ver.

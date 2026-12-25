@@ -519,7 +519,7 @@ namespace Padelizou.Controllers
                     TempData["Erro"] = motivo;
                     return RedirectToAction("Details", new { id = torneioId });
                 }
-                // Os jogos saem ANTES da dupla: a partida aponta pra ela.
+                // Os jogos saem junto da dupla: a partida aponta pra ela.
                 await chave.LimparAsync(dupla.Categoria);
             }
 
@@ -898,7 +898,13 @@ namespace Padelizou.Controllers
                 var resultado = TrocaPeloImpedimento.Resolver(jogos, duplaId,
                     JanelasDeImpedimento.PorDupla(torneio, duplasDoTorneio),
                     RoboDoChaveamento.OcupantesPorDupla(duplasDoTorneio),
-                    j => DuracaoDaPartida.Tempo(torneio, j.Fase));
+                    j => DuracaoDaPartida.Tempo(torneio, j.Fase),
+                    await SedesAsync(torneioId));
+
+                // No mata-mata a vaga trocada vira a promessa, como em toda mexida na mão: sem isso o robô
+                // remarcaria os dois jogos na próxima rodada que nascesse.
+                foreach (var jogo in resultado.Trocas.SelectMany(t => new[] { t.Movido, t.Par }))
+                    ReservasDeHorario.FixarNaMao(_context, jogo, jogos);
 
                 var horariosMudados = AvisoDeHorarioMudado.Capturar(_context, torneioId);
                 await _context.SaveChangesAsync();
@@ -1370,7 +1376,7 @@ namespace Padelizou.Controllers
             bool cobra = torneio.PrecoInscricao > 0;
             static string SimNao(bool pago) => pago ? "Sim" : "Não";
 
-            static string Campo(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("Categoria;Jogador 1;Fone 1;Pago 1;Jogador 2;Fone 2;Pago 2;Dupla paga;Impedimento;Impedimento alterado em");
             foreach (var dupla in duplas)

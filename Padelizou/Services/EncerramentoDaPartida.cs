@@ -43,6 +43,9 @@ public class EncerramentoDaPartida
         _logger = logger;
     }
 
+    // Quem corrige um resultado pergunta a ele quem passa, antes e depois (RoboDoChaveamento.Correcao).
+    public RoboDoChaveamento Robo => _robo;
+
     // Os endereços que o push leva. Vêm de fora porque quem sabe montar rota é o controller;
     // este serviço não carrega IUrlHelper só pra isso.
     public record LinksDoAviso(string? DoTorneio, string? DaListaDeJogos);
@@ -154,7 +157,7 @@ public class EncerramentoDaPartida
         {
             if (FasesTorneio.EhFaseDeGrupos(partida.Fase))
             {
-                await _robo.MontarMataMataDosGruposAsync(partida.CategoriaId, torneioId);
+                await _robo.GrupoFechouAsync(partida.CategoriaId, torneioId);
             }
             else if (ChaveamentoMataMata.ProximaFase(partida.Fase) != null)
             {
@@ -280,7 +283,8 @@ public class EncerramentoDaPartida
             {
                 duplaVencedora.UltimaFase = "Campeao";
             }
-            else
+            // Salvar de novo o desempate encerrado (o link da câmera, por exemplo) dava um segundo título.
+            else if (!await _context.Duplas.AnyAsync(d => d.CategoriaId == duplaVencedora.CategoriaId && d.UltimaFase == "Campeao"))
             {
                 _context.Duplas.Add(new Dupla
                 {
@@ -405,13 +409,14 @@ public class EncerramentoDaPartida
 
         try
         {
-            var agendadas = await _context.Partidas
+            // As que estão em quadra vão junto: é por elas que se sabe que um W.O. não liberou quadra nenhuma.
+            var porJogar = await _context.Partidas
                 .Include(p => p.Dupla1)
                 .Include(p => p.Dupla2)
-                .Where(p => p.TorneioId == terminada.TorneioId && p.Status == "Agendada")
+                .Where(p => p.TorneioId == terminada.TorneioId && p.Status != "Finalizada")
                 .ToListAsync();
 
-            var proxima = AvisosDoDiaDeJogo.ProximaAposTerminar(terminada, agendadas, DateTime.Now);
+            var proxima = AvisosDoDiaDeJogo.ProximaAposTerminar(terminada, porJogar, DateTime.Now);
             if (proxima == null) return;
 
             // O clube da quadra, pro aviso não mandar quem está no clube A correr pra uma quadra

@@ -140,7 +140,7 @@
                 @if (aFechar.Any() && Model.PodeFechar)
                 {
                     <form asp-action="FecharMes" method="post" class="row g-2 align-items-end"
-                          onsubmit="return confirm('@confirmacao');">
+                          data-confirmar="@confirmacao" data-confirmar-ok="Fechar o mês">
                         <input type="hidden" name="ano" value="@Model.Ano" />
                         <input type="hidden" name="mes" value="@Model.Mes" />
                         <div class="col-6 col-md-3">

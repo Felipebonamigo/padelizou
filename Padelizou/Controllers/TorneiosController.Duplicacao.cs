@@ -61,7 +61,8 @@ namespace Padelizou.Controllers
                 .Select(t => new { t.Nome, t.Status })
                 .ToListAsync();
             novo.Nome = DuplicacaoDeTorneio.NomeParaEdicaoNova(
-                original.Nome, meusTorneios.Select(t => (t.Nome, (string?)t.Status)));
+                DuplicacaoDeTorneio.ComOAnoNovo(original.Nome, original.DataInicio, DateTime.Today),
+                meusTorneios.Select(t => (t.Nome, (string?)t.Status)));
 
             // "Pelo site" exige a conta de quem RECEBE — e quem recebe agora é quem duplicou.
             // Sem isso, um co-organizador sem conta duplicaria um torneio pago e as inscrições

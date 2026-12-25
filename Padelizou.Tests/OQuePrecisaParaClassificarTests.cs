@@ -90,6 +90,32 @@ public class OQuePrecisaParaClassificarTests
         Assert.Null(OQuePrecisaParaClassificar.Montar(duplas, jogos, 2, Ate9, ClassificacaoDeGrupos.SemPontos));
     }
 
+    // ATÉ 6, O JOGO TAMBÉM ACABA 7x5 (25/12/2026). A conta simulava o 6x5 e o 7x6 e pulava o 7x5, e o
+    // painel não avisava do empate em tudo que ele dá aqui.
+    [Fact]
+    public void Jogo_ate_6_e_simulado_tambem_com_7x5()
+    {
+        var duplas = new[] { Dupla(1, "Ana"), Dupla(2, "Bia"), Dupla(3, "Cadu") };
+        var jogos = new[] { Jogo(1, 2, 7, 5), Jogo(3, 1, 7, 5), Jogo(2, 3, null, null) };
+
+        var quadro = OQuePrecisaParaClassificar.Montar(duplas, jogos, 2, new(1, 6), ClassificacaoDeGrupos.SemPontos)!;
+
+        Assert.Equal("Bia / Parceiro vence por 7x5", Assert.Single(quadro.EmpatesNoCorte).Placar);
+    }
+
+    // 6x5 e 7x6 têm a mesma diferença: quem só torce lia "se a Bia vencer por 6x5", e o 7x6 também serve.
+    [Fact]
+    public void Dois_placares_de_mesma_diferenca_aparecem_os_dois()
+    {
+        var duplas = new[] { Dupla(1, "Ana"), Dupla(2, "Bia"), Dupla(3, "Cadu") };
+        var jogos = new[] { Jogo(3, 1, 6, 3), Jogo(2, 3, 6, 1), Jogo(1, 2, null, null) };
+
+        var quadro = OQuePrecisaParaClassificar.Montar(duplas, jogos, 2, new(1, 6), ClassificacaoDeGrupos.SemPontos)!;
+
+        Assert.Equal("Passa se Bia / Parceiro vencer ou se Ana / Parceiro vencer por 6x5 ou 7x6.",
+            quadro.Situacoes.Single(s => s.Dupla.Id == 3).Frase);
+    }
+
     // ═══════════════ O GRUPO QUE NÃO TEM O QUE RESPONDER ═══════════════
     //
     // 🗣️ Felipe, 12/09/2026, olhando o card do Grupo B: *"so deve aparecer depois q finalizar o

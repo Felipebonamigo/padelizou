@@ -23,13 +23,16 @@ public partial class RoboDoChaveamento
 
         // A DTN pode já existir VAZIA (criada no sorteio pra prévia ter onde prender a reserva de
         // horário — ChaveDtn.GarantirCategoriaAsync). Vazia, é aqui que ela é preenchida; com
-        // dupla ou jogo, já foi montada e não se monta de novo.
+        // jogo, já foi montada e não se monta de novo.
         var existente = await _context.Categorias.FirstOrDefaultAsync(c =>
             c.CategoriaDeOrigemId == modulo.Id && c.PapelDaChave == ChaveDtn.Dtn);
-        if (existente != null
-            && (await _context.Duplas.AnyAsync(d => d.CategoriaId == existente.Id)
-                || await _context.Partidas.AnyAsync(p => p.CategoriaId == existente.Id)))
-            return;
+        if (existente != null)
+        {
+            if (await _context.Partidas.AnyAsync(p => p.CategoriaId == existente.Id)) return;
+
+            // Cópia sem jogo é montagem que parou no meio (elas entram antes, uma a uma): sai e recomeça.
+            _context.Duplas.RemoveRange(await _context.Duplas.Where(d => d.CategoriaId == existente.Id).ToListAsync());
+        }
 
         var grupos = modulo.GruposTorneio.OrderBy(g => g.Nome).ToList();
         var duplasDosGrupos = grupos.SelectMany(g => g.Duplas).ToList();

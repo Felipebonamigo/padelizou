@@ -87,6 +87,29 @@ public static class SetsDoJogo
         p.PontosTieBreak2 = 0;
     }
 
+    // CORRIGIR O PLACAR DE UM JOGO JÁ DECIDIDO EM SETS (25/12/2026). Os contadores da tela são só os do
+    // último set, que está também no fim de PlacarDosSets: os dois andam juntos. Falso = com este placar o
+    // último set iria pro outro lado, e aí o que muda são os sets, que esta tela não edita.
+    public static bool CorrigirOUltimoSet(Partida p)
+    {
+        if (QuemVenceu.PorSets(p) is not int vencedor) return true;   // sem sets, os games decidem
+
+        var sets = Texto(p)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        bool superTieBreak = sets != null && sets[^1].StartsWith('[');
+        var (a, b) = superTieBreak
+            ? (p.PontosTieBreak1 ?? 0, p.PontosTieBreak2 ?? 0)
+            : (p.GamesDupla1 ?? 0, p.GamesDupla2 ?? 0);
+        if (superTieBreak && (p.GamesDupla1 ?? 0) + (p.GamesDupla2 ?? 0) > 0) return false;
+        if (a == b || (a > b ? p.Dupla1Id : p.Dupla2Id) != vencedor) return false;
+
+        if (sets != null)
+        {
+            sets[^1] = superTieBreak ? $"[{a}-{b}]" : $"{a}-{b}";
+            p.PlacarDosSets = string.Join(' ', sets);
+        }
+        return true;
+    }
+
     // Finalizar um jogo de vários sets antes de alguém vencê-los entregaria o jogo a quem levou o
     // primeiro set (a régua antiga lia "sets diferentes" como vitória).
     public static string? MotivoParaNaoFinalizar(FormatoDaPartida.Formato f, Partida p) =>

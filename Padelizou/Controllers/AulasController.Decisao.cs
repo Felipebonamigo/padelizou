@@ -5,6 +5,7 @@ using padelizou.Models;
 using Padelizou.Models;
 using Padelizou.Services;
 using Padelizou.ViewModels;
+using System.Net;
 using System.Security.Claims;
 
 namespace padelizou.Controllers
@@ -142,9 +143,9 @@ namespace padelizou.Controllers
                 {
                     await _emailService.EnviarAsync(aula.Aluno!.Email!, aula.Aluno.Nome,
                         "Sua aula foi confirmada! - Padelizou",
-                        $@"<p>Olá {aula.Aluno!.Nome},</p>
-                           <p>O professor <strong>{aula.Professor.Nome}</strong> confirmou sua aula em
-                           <strong>{aula.LocalAula.NomeComEndereco}</strong>
+                        $@"<p>Olá {WebUtility.HtmlEncode(aula.Aluno!.Nome)},</p>
+                           <p>O professor <strong>{WebUtility.HtmlEncode(aula.Professor.Nome)}</strong> confirmou sua aula em
+                           <strong>{WebUtility.HtmlEncode(aula.LocalAula.NomeComEndereco)}</strong>
                            no dia <strong>{aula.DataHora:dd/MM/yyyy 'às' HH:mm}</strong>.</p>");
                 }
                 catch (Exception ex)
@@ -158,8 +159,8 @@ namespace padelizou.Controllers
                 {
                     await _emailService.EnviarAsync(aula.Aluno!.Email!, aula.Aluno.Nome,
                         "Sua solicitação de aula foi recusada - Padelizou",
-                        $@"<p>Olá {aula.Aluno!.Nome},</p>
-                           <p>O professor <strong>{aula.Professor.Nome}</strong> não pôde confirmar a aula
+                        $@"<p>Olá {WebUtility.HtmlEncode(aula.Aluno!.Nome)},</p>
+                           <p>O professor <strong>{WebUtility.HtmlEncode(aula.Professor.Nome)}</strong> não pôde confirmar a aula
                            no dia <strong>{aula.DataHora:dd/MM/yyyy 'às' HH:mm}</strong>. Tente outro horário.</p>");
                 }
                 catch (Exception ex)

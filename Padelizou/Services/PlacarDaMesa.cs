@@ -21,7 +21,8 @@ public static class PlacarDaMesa
         public static Resultado Recusado(string motivo) => new(false, motivo);
     }
 
-    // Mesma trava que sempre existiu na Mesa (contagem de games não passa de 9).
+    // Mesma trava que sempre existiu na Mesa (contagem de games não passa de 9) — a não ser que o
+    // jogo vá além, e aí quem chama manda o `formato`.
     public const int LimiteDeGames = 9;
 
     // `pontosTieBreak1/2` e `formato` (12/09/2026): a contagem do 8x8 também atravessa a fila
@@ -37,6 +38,10 @@ public static class PlacarDaMesa
         if (partida.Status == "Finalizada")
             return Resultado.Recusado("a partida já foi finalizada");
 
+        // Voltou pra agendada com o toque ainda na fila. A mesma régua do −/+ da lista.
+        if (partida.Status != "AoVivo")
+            return Resultado.Recusado("o jogo não está em quadra");
+
         // O que chegou é mais velho do que o que já está gravado: ignora. É isso que impede
         // uma fila atrasada (ou um segundo aparelho esquecido aberto) de atropelar o placar
         // que o organizador está marcando AGORA.
@@ -51,19 +56,25 @@ public static class PlacarDaMesa
         //
         // ⚠️ E o placar ABSOLUTO continua: o que muda é quais lados ele afirma, não o "+1" —
         // incremento reentregue dobraria o game, que é o motivo de esta fila existir assim.
-        partida.GamesDupla1 = games1 < 0 ? partida.GamesDupla1 : Math.Clamp(games1, 0, LimiteDeGames);
-        partida.GamesDupla2 = games2 < 0 ? partida.GamesDupla2 : Math.Clamp(games2, 0, LimiteDeGames);
+        var (g1, g2) = formato == null
+            ? (Math.Clamp(games1, 0, LimiteDeGames), Math.Clamp(games2, 0, LimiteDeGames))
+            : FormatoDaPartida.PlacarValido(formato,
+                games1 < 0 ? partida.GamesDupla1 ?? 0 : games1, games2 < 0 ? partida.GamesDupla2 ?? 0 : games2);
+        if (games1 >= 0) partida.GamesDupla1 = g1;
+        if (games2 >= 0) partida.GamesDupla2 = g2;
         partida.SetsDupla1 = sets1 < 0 ? partida.SetsDupla1 : Math.Max(0, sets1);
         partida.SetsDupla2 = sets2 < 0 ? partida.SetsDupla2 : Math.Max(0, sets2);
         partida.PlacarMarcadoEm = marcadoEm;
         partida.SendoTransmitida = true;
 
         // ⚠️ Os pontos só entram onde o tie-break PODE acontecer (TieBreakDoJogo.PodeAcontecer):
-        // alvo configurado, contagem "até" e fase de número ímpar. Sem o formato na mão, não se
+        // alvo configurado, contagem "até" e fase de número ímpar — ou no super tie-break do 1x1
+        // (Services/SetsDoJogo), que conta nos mesmos campos. Sem o formato na mão, não se
         // grava — é a mesma recusa que o POST em lote e a tela cheia fazem, e ela vale aqui
         // também porque a fila pode reentregar um corpo montado à mão.
-        if ((pontosTieBreak1 >= 0 || pontosTieBreak2 >= 0)
-            && formato != null && TieBreakDoJogo.PodeAcontecer(formato))
+        if ((pontosTieBreak1 >= 0 || pontosTieBreak2 >= 0) && formato != null
+            && (TieBreakDoJogo.PodeAcontecer(formato)
+                || SetsDoJogo.EmSuperTieBreak(formato, partida.SetsDupla1, partida.SetsDupla2)))
         {
             // Mesmo "não toquei" dos games: no 8x8 cada mesário conta o ponto do seu lado.
             if (pontosTieBreak1 >= 0) partida.PontosTieBreak1 = TieBreakDoJogo.PontoValido(pontosTieBreak1.Value);

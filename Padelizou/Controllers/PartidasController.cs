@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Padelizou.Models;
 using Padelizou.Services;
+using Padelizou.ViewModels;
 using System.Security.Claims;
 
 namespace Padelizou.Controllers
@@ -401,6 +402,16 @@ namespace Padelizou.Controllers
             // marcar o placar quando o organizador abriu essa porta.
             if (!await PodeMarcarPlacarAsync(partida)) return Forbid();
 
+            // Lista aberta há minutos ainda mostra o play de um jogo que começou e acabou. Voltá-lo pro
+            // ar por aqui deixava de pé o vencedor, o Padelímetro e a fase seguinte (25/12/2026): quem
+            // desfaz um resultado é o Reabrir.
+            if (partida.Status == "Finalizada")
+            {
+                TempData["Erro"] = $"O jogo {partida.Codigo} já foi encerrado. Se foi sem querer, "
+                    + "a organização desfaz pelo botão Reabrir, na lista de jogos.";
+                return VoltarDaLargada(partida, id, voltarPara, filtros);
+            }
+
             // A quadra só é escolhida na LARGADA, e só pra jogo que ainda NÃO tem uma. Jogo com
             // quadra já tem a tela de mudar de quadra, que sabe avisar quem perdeu o lugar;
             // deixar este POST remanejar seria uma segunda porta pro mesmo estrago, sem avisos.
@@ -420,7 +431,7 @@ namespace Padelizou.Controllers
             // O que foi DIGITADO ganha do que a câmera da quadra sugeriu: TransmissaoDaQuadra é
             // um palpite bom, mas quem está no balcão olhando a tela sabe mais. Campo vazio não
             // apaga link nenhum — pra TIRAR a transmissão existe o Controle de Partida.
-            if (!string.IsNullOrWhiteSpace(linkTransmissao)) partida.LinkTransmissao = linkTransmissao.Trim();
+            partida.LinkTransmissao = TransmissaoDaQuadra.Endereco(linkTransmissao) ?? partida.LinkTransmissao;
 
             // Idempotente: dois toques no botão (celular, dedo grande, 3G lento) não podem
             // zerar o cronômetro de uma partida que já começou.
@@ -603,6 +614,8 @@ namespace Padelizou.Controllers
 
             bool acabouDeTerminar = partida.Status != "Finalizada";
             int? vencedorAntes = partida.VencedorId;
+            // A foto de quem passava, pra acertar a chave depois de gravar (RoboDoChaveamento.Correcao).
+            var passavam = acabouDeTerminar ? new List<int>() : await _encerramento.Robo.QuemPassaAsync(partida);
 
             EncerramentoPorWo.Registrar(partida, duplaQueNaoCompareceuId,
                 FormatoDaPartida.De(partida.Categoria?.Torneio, partida));
@@ -633,7 +646,8 @@ namespace Padelizou.Controllers
                 await PadelimetroService.DesfazerCampanhaAsync(_context, partida.CategoriaId);
             }
 
-            partida.HorarioInicioReal ??= DateTime.Now;
+            // Só o fim: quem não foi pra quadra não começou (25/12/2026). É pelo início que se sabe se a
+            // quadra vagou (AvisosDoDiaDeJogo) e de onde o relógio conta se o W.O. for reaberto.
             partida.HorarioFimReal ??= DateTime.Now;
             partida.SendoTransmitida = false;
 
@@ -660,34 +674,12 @@ namespace Padelizou.Controllers
                 }
             }
 
-            // W.O. TARDIO EM FASE NÃO-FINAL que troca o vencedor: a fase seguinte desta
-            // categoria nasceu do vencedor ERRADO (o encerramento normal, mais abaixo, já
-            // avança quem ganhou — mas quem já tinha avançado antes, com o resultado velho,
-            // continua marcado pra jogar). Mesma receita do ControlePlacar (linhas ~634-651
-            // deste arquivo): se a fase seguinte ainda não começou, refaz sozinho; se já
-            // começou, avisa em vez de mexer sozinho num jogo em andamento. Achado de
-            // 21/08/2026 — até então só a correção de placar tinha este cuidado; o W.O.
-            // tardio deixava a fase seguinte com a dupla errada, em silêncio.
-            bool faseSeguinteRefeita = false;
-            string? avisoDaFaseSeguinte = null;
-            if (woTardioTrocouVencedor && partida.Fase != "Final")
-            {
-                var daCategoria = await _context.Partidas
-                    .Where(p => p.CategoriaId == partida.CategoriaId).ToListAsync();
-                var depois = DesfazerDoJogo.GeradosDepois(partida, daCategoria);
-
-                if (depois.Count > 0 && depois.All(p => p.Status == "Agendada"))
-                {
-                    _context.Partidas.RemoveRange(depois);
-                    faseSeguinteRefeita = true;
-                }
-                else if (depois.Count > 0)
-                {
-                    avisoDaFaseSeguinte = "A fase seguinte já começou e NÃO foi refeita — confira o chaveamento à mão.";
-                }
-            }
-
             await _context.SaveChangesAsync();
+
+            // W.O. TARDIO muda quem passa como qualquer correção de placar: quem já tinha avançado com o
+            // resultado velho sai do jogo seguinte. Até 21/08/2026 isto não existia aqui, e a fase
+            // seguinte ficava com a dupla errada, em silêncio.
+            var acerto = acabouDeTerminar ? null : await _encerramento.Robo.AcertarAChaveAsync(partida, passavam);
 
             if (partida.TorneioId.HasValue)
             {
@@ -702,12 +694,7 @@ namespace Padelizou.Controllers
                 + $"{faltou?.NomeDeExibicao ?? "a dupla"} não compareceu. "
                 + "O resultado vale pra chave e pra classificação, e NÃO mexe no Padelímetro de ninguém.";
 
-            if (avisoDaFaseSeguinte != null)
-                TempData["Erro"] = $"{mensagemBase} {avisoDaFaseSeguinte}";
-            else
-                TempData["Sucesso"] = faseSeguinteRefeita
-                    ? $"{mensagemBase} O vencedor mudou e a fase seguinte foi refeita com a dupla certa."
-                    : mensagemBase;
+            TempData[acerto is { Avisar: true } ? "Erro" : "Sucesso"] = $"{mensagemBase} {acerto?.Recado}".TrimEnd();
 
             return partida.TorneioId.HasValue
                 ? RedirectToAction("Jogos", "Torneios", new { id = partida.TorneioId.Value })
@@ -744,7 +731,6 @@ namespace Padelizou.Controllers
             foreach (var jogo in faltam)
             {
                 EncerramentoPorWo.Registrar(jogo, duplaId, FormatoDaPartida.De(jogo.Categoria?.Torneio, jogo));
-                jogo.HorarioInicioReal ??= DateTime.Now;
                 jogo.HorarioFimReal ??= DateTime.Now;
                 jogo.SendoTransmitida = false;
                 if (!FasesTorneio.EhFaseDeGrupos(jogo.Fase)) dupla.UltimaFase = jogo.Fase;
@@ -764,25 +750,56 @@ namespace Padelizou.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ReabrirPartida(int id)
         {
+            // Mesma trava do finalizar (ver ControlePlacar): reabrir apaga a fase que o robô cria.
+            var torneioDaPartida = await _context.Partidas
+                .Where(p => p.Id == id)
+                .Select(p => p.TorneioId)
+                .FirstOrDefaultAsync();
+            using var travaDoTorneio = await EncerramentoDaPartida.UmDeCadaVezPorTorneioAsync(torneioDaPartida);
+
             var partida = await _context.Partidas.FindAsync(id);
             if (partida == null) return NotFound();
             if (!await PodeControlarPlacarAsync(partida)) return Forbid();
 
+            bool eraWo = EncerramentoPorWo.Foi(partida);
+            var (motivo, jogosDesfeitos) = await DesfazerOResultadoAsync(partida);
+            if (motivo != null)
+            {
+                TempData["Erro"] = motivo;
+            }
+            else
+            {
+                await _context.SaveChangesAsync();
+
+                TempData["Sucesso"] = $"O jogo {partida.Codigo} voltou pra AO VIVO. " +
+                    (jogosDesfeitos > 0
+                        ? $"A fase seguinte ({jogosDesfeitos} jogo(s)) foi desfeita e nasce de novo quando este resultado for confirmado."
+                        : eraWo ? "O W.O. saiu, e o jogo recomeça sem placar."
+                        : "O placar continua na tela pra você corrigir.");
+            }
+
+            return partida.TorneioId.HasValue
+                ? RedirectToAction("Jogos", "Torneios", new { id = partida.TorneioId.Value })
+                : RedirectToAction("ControlePlacar", new { id });
+        }
+
+        // TIRAR O RESULTADO de um jogo encerrado, com tudo que ele gerou. É o que o botão Reabrir faz e
+        // o que o lápis faz quando alguém escolhe outra situação num jogo encerrado (25/12/2026). Quem
+        // chama é que grava. Devolve o motivo da recusa (nulo = desfez) e quantos jogos sumiram junto.
+        private async Task<(string? Motivo, int JogosDesfeitos)> DesfazerOResultadoAsync(Partida partida)
+        {
             var daCategoria = await _context.Partidas
                 .Where(p => p.CategoriaId == partida.CategoriaId)
                 .ToListAsync();
 
-            if (DesfazerDoJogo.MotivoParaNaoReabrir(partida, daCategoria) is { } motivo)
-            {
-                TempData["Erro"] = motivo;
-                return partida.TorneioId.HasValue
-                    ? RedirectToAction("Jogos", "Torneios", new { id = partida.TorneioId.Value })
-                    : RedirectToAction("ControlePlacar", new { id });
-            }
+            bool pelaCampanha = AberturaPelaCampanha.Ligada(await _context.Categorias.FindAsync(partida.CategoriaId));
+            if (DesfazerDoJogo.MotivoParaNaoReabrir(partida, daCategoria, pelaCampanha) is { } motivo) return (motivo, 0);
 
-            // 1. A fase que este resultado gerou some — ela era consequência dele.
-            var geradosDepois = DesfazerDoJogo.GeradosDepois(partida, daCategoria);
+            // 1. A fase que este resultado gerou some — ela era consequência dele. E o título, quando sai
+            //    da tabela em vez de uma final (Americano, todos contra todos).
+            var geradosDepois = DesfazerDoJogo.GeradosDepois(partida, daCategoria, pelaCampanha);
             if (geradosDepois.Count > 0) _context.Partidas.RemoveRange(geradosDepois);
+            await _encerramento.Robo.TirarOTituloDaTabelaAsync(partida);
 
             // 2. O carimbo de eliminação do perdedor volta a ficar em aberto, e o campeão
             //    deixa de ser campeão (ele volta a ser só finalista).
@@ -840,20 +857,16 @@ namespace Padelizou.Controllers
             // o placar corrigido volta ao vivo com o card sem bolinha (Services/SaqueDoJogo).
             SaqueDoJogo.DefinirNaLargada(partida);
 
-            // Reabrir um W.O. desfaz o W.O. junto: o jogo volta a ser um jogo por acontecer,
-            // e o placar convencional que ficou na tela é pra ser corrigido, não mantido.
-            EncerramentoPorWo.Limpar(partida);
+            // Reabrir um W.O. desfaz o W.O. junto: o jogo volta a ser um jogo por acontecer, e o
+            // placar convencional sai com ele — ninguém jogou aqueles games.
+            if (EncerramentoPorWo.Foi(partida))
+            {
+                partida.GamesDupla1 = null;
+                partida.GamesDupla2 = null;
+                EncerramentoPorWo.Limpar(partida);
+            }
 
-            await _context.SaveChangesAsync();
-
-            TempData["Sucesso"] = $"O jogo {partida.Codigo} voltou pra AO VIVO. " +
-                (geradosDepois.Count > 0
-                    ? $"A fase seguinte ({geradosDepois.Count} jogo(s)) foi desfeita e nasce de novo quando este resultado for confirmado."
-                    : "O placar continua na tela pra você corrigir.");
-
-            return partida.TorneioId.HasValue
-                ? RedirectToAction("Jogos", "Torneios", new { id = partida.TorneioId.Value })
-                : RedirectToAction("ControlePlacar", new { id });
+            return (null, geradosDepois.Count);
         }
 
         // PASSAR O SAQUE PRA OUTRA DUPLA, de um toque, no próprio card AO VIVO.
@@ -912,7 +925,8 @@ namespace Padelizou.Controllers
             // antes deste deploy, ou torneio sem tie-break configurado. Nesse caso o que está
             // gravado FICA: zerar aqui apagaria a contagem da quadra num salvar que só queria
             // trocar a quadra ou o link da câmera.
-            int? pontosTieBreak1 = null, int? pontosTieBreak2 = null, bool fecharSet = false)
+            int? pontosTieBreak1 = null, int? pontosTieBreak2 = null, bool fecharSet = false,
+            [Bind(Prefix = "visto")] PlacarVisto? visto = null)
         {
             // UM FINALIZAR DE CADA VEZ POR TORNEIO (ensaio do Er, 10/09/2026, anomalia C1 — ver
             // EncerramentoDaPartida.UmDeCadaVezPorTorneioAsync): a trava vem ANTES do FindAsync,
@@ -933,6 +947,53 @@ namespace Padelizou.Controllers
             bool ehDaMesa = await PodeControlarPlacarAsync(partida);
             if (!ehDaMesa && !await LiberadoPeloTorneioAsync(partida)) return Forbid();
 
+            // São as três da tela. Uma quarta deixaria o jogo fora de todas as listas.
+            if (status is not ("Agendada" or "AoVivo" or "Finalizada")) return BadRequest();
+
+            // ⚠️ SÓ VALE O QUE A PESSOA MUDOU (25/12/2026, ViewModels/PlacarVisto). A tela fica aberta
+            // enquanto o jogo anda: quem entrava no 3 x 2 pra trocar a quadra devolvia o 3 x 2 num jogo
+            // que já estava 5 x 3, e quem abria com o jogo agendado o tirava da quadra. Campo igual ao
+            // que a tela mostrava fica com o que está gravado — o "não toquei neste lado" da Mesa.
+            if (visto?.Status != null)
+            {
+                bool mexeuNoJogo = status != visto.Status
+                    || gamesDupla1 != visto.Games1 || gamesDupla2 != visto.Games2;
+
+                // Placar ou situação escolhidos olhando um jogo que já mudou de situação: não dá pra
+                // adivinhar o que a pessoa faria vendo o de agora, então quem responde é ela.
+                if (mexeuNoJogo && partida.Status != visto.Status)
+                {
+                    TempData["Erro"] = $"O jogo {partida.Codigo} "
+                        + partida.Status switch
+                        {
+                            "Finalizada" => "foi encerrado",
+                            "AoVivo" => "entrou em quadra",
+                            _ => "voltou pra agendado"
+                        }
+                        + " enquanto esta tela estava aberta, e nada foi salvo. Confira como ele está agora e salve de novo.";
+                    return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
+                }
+
+                if (status == visto.Status) status = partida.Status;
+                if (gamesDupla1 == visto.Games1) gamesDupla1 = partida.GamesDupla1;
+                if (gamesDupla2 == visto.Games2) gamesDupla2 = partida.GamesDupla2;
+                if (pontosTieBreak1 == visto.Pontos1) pontosTieBreak1 = null;   // nulo = o gravado fica
+                if (pontosTieBreak2 == visto.Pontos2) pontosTieBreak2 = null;
+                if (duplaSacandoId == visto.Sacando) duplaSacandoId = partida.DuplaSacandoId;
+                if (nomeQuadra == visto.Quadra) nomeQuadra = partida.NomeQuadra;
+                if (linkTransmissao == visto.Link) linkTransmissao = partida.LinkTransmissao;
+            }
+
+            // Quem joga marca o jogo pra FRENTE: dá a largada, lança o placar e encerra. Voltar
+            // atrás é da organização — a regra já estava escrita em Services/QuemMarcaOPlacar.
+            if (!ehDaMesa && (partida.Status == "Finalizada" || (status == "Agendada" && partida.Status != "Agendada")))
+            {
+                TempData["Erro"] = partida.Status == "Finalizada"
+                    ? "Esse jogo já foi encerrado. Se o placar saiu errado, chame a organização do torneio."
+                    : "Esse jogo já está em quadra. Pra voltar pra lista, chame a organização do torneio.";
+                return VoltarDaLargada(partida, id, voltarPara, filtros);
+            }
+
             // Quem entra só pela liberação do torneio marca o JOGO: games, saque e status.
             // Quadra e transmissão são operação da mesa — os campos que vierem no POST são
             // ignorados (a tela nem os desenha, mas formulário montado à mão viria por aqui),
@@ -942,6 +1003,29 @@ namespace Padelizou.Controllers
                 nomeQuadra = partida.NomeQuadra;
                 linkTransmissao = partida.LinkTransmissao;
                 aplicarLinkNaQuadra = false;
+            }
+
+            // Campo vazio TIRA a transmissão; texto que não é endereço não mexe nela — e o resto do
+            // salvar segue, porque o placar é o que a pessoa veio fazer aqui.
+            if (!string.IsNullOrWhiteSpace(linkTransmissao))
+            {
+                var endereco = TransmissaoDaQuadra.Endereco(linkTransmissao);
+                if (endereco == null && ehDaMesa)
+                    TempData["Erro"] = "O link da transmissão não foi trocado: ele precisa ser um endereço de página, "
+                                     + "como https://youtube.com/live/...";
+                linkTransmissao = endereco ?? partida.LinkTransmissao;
+            }
+
+            // TIRAR UM JOGO DE "FINALIZADA" É REABRIR, também por aqui (25/12/2026): trocar só a situação
+            // deixava de pé a fase seguinte, o Padelímetro e o campeão do resultado que acabou de sair.
+            if (partida.Status == "Finalizada" && status != "Finalizada")
+            {
+                var (motivoDoReabrir, _) = await DesfazerOResultadoAsync(partida);
+                if (motivoDoReabrir != null)
+                {
+                    TempData["Erro"] = motivoDoReabrir;
+                    return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
+                }
             }
 
             // Guardado ANTES de mexer no status: "acabou de terminar" é diferente de "está
@@ -964,6 +1048,14 @@ namespace Padelizou.Controllers
                 return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
             }
 
+            // Corrigir um resultado pode mudar quem passa: a foto de antes é comparada depois de gravar.
+            bool corrigindo = partida.Status == "Finalizada" && status == "Finalizada";
+            var passavam = corrigindo ? await _encerramento.Robo.QuemPassaAsync(partida) : new List<int>();
+
+            bool mudouOPlacar = partida.GamesDupla1 != gamesDupla1 || partida.GamesDupla2 != gamesDupla2;
+            // A Mesa recusa toque mais velho que isto (Services/PlacarDaMesa). Correção de jogo encerrado
+            // não mexe: é por esta hora que o recálculo do Padelímetro põe os jogos em ordem.
+            if (mudouOPlacar && partida.Status != "Finalizada") partida.PlacarMarcadoEm = DateTime.Now;
             partida.GamesDupla1 = gamesDupla1;
             partida.GamesDupla2 = gamesDupla2;
 
@@ -1023,7 +1115,9 @@ namespace Padelizou.Controllers
             // ⚠️ PLACAR DIGITADO AQUI DESFAZ O W.O. — a dupla apareceu e o jogo aconteceu.
             // Sem esta linha o jogo ficaria com placar de verdade e marca de W.O. pra sempre,
             // fora do Padelímetro, sem nenhuma tela explicando por quê.
-            EncerramentoPorWo.Limpar(partida);
+            // Só com placar novo (25/12/2026): salvar a quadra ou o link de um W.O. tirava a marca, e o
+            // 6x0 que ninguém jogou entrava no Padelímetro.
+            if (mudouOPlacar) EncerramentoPorWo.Limpar(partida);
 
             // ⚠️ SET VELHO NÃO DECIDE JOGO CORRIGIDO.
             //
@@ -1046,6 +1140,25 @@ namespace Padelizou.Controllers
             {
                 partida.SetsDupla1 = null;
                 partida.SetsDupla2 = null;
+            }
+
+            // Em branco ou empatado ninguém venceu, e o jogo saía com a dupla 1 vencedora. O Finalizar
+            // da lista e o da Mesa já recusavam; esta porta não (25/12/2026). Vale pra correção também.
+            if (status == "Finalizada" && QuemVenceu.MotivoParaNaoFinalizar(partida) is { } semVencedor)
+            {
+                TempData["Erro"] = $"Jogo {partida.Codigo}: {semVencedor}";
+                return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
+            }
+
+            // Decidido em sets, a tela só tem o último set. Inverter os games dele salvava um placar que
+            // dizia uma coisa e uma vitória que dizia outra (25/12/2026).
+            if (corrigindo && SetsDoJogo.TemMaisDeUmSet(formatoDoJogo)
+                && (mudouOPlacar || pontosTieBreak1 != null || pontosTieBreak2 != null)
+                && !SetsDoJogo.CorrigirOUltimoSet(partida))
+            {
+                TempData["Erro"] = $"Jogo {partida.Codigo}: aqui dá pra acertar só o placar do último set, sem trocar "
+                    + "quem venceu. Pra corrigir outro set ou o vencedor, salve o jogo como \"Agendada\" e marque os sets de novo.";
+                return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
             }
 
             // Quem saca só pode ser uma das duas duplas DESTE jogo (Services/SaqueDoJogo).
@@ -1100,7 +1213,7 @@ namespace Padelizou.Controllers
                 // Quem venceu sai de Services/QuemVenceu — a mesma função que a classificação
                 // de grupos usa. A conta que morava aqui comparava os campos NULÁVEIS direto
                 // e ignorava sets, então divergia das outras duas cópias da mesma pergunta.
-                int vencedorId = QuemVenceu.Da(partida) ?? partida.Dupla1Id;
+                int vencedorId = QuemVenceu.Da(partida)!.Value;   // garantido pela recusa lá em cima
                 partida.VencedorId = vencedorId;
 
                 int perdedorId = (vencedorId == partida.Dupla1Id) ? partida.Dupla2Id : partida.Dupla1Id;
@@ -1121,7 +1234,7 @@ namespace Padelizou.Controllers
             // `VencedorId` antigo de pé — e a fase seguinte, que nasceu daquele vencedor,
             // seguia com a dupla errada. No Interno de 05/08 isso deixou dois jogos de grupo
             // e a FINAL da chave geral com vencedor contradizendo o próprio placar.
-            else if (status == "Finalizada" && partida.Status == "Finalizada")
+            else if (corrigindo)
             {
                 // ⚠️ O PADELÍMETRO PRECISA VOLTAR À ESTACA ZERO ANTES DE QUALQUER OUTRA COISA.
                 // Achado de 21/08/2026: até então esta correção mexia em VencedorId/UltimaFase/
@@ -1161,32 +1274,13 @@ namespace Padelizou.Controllers
                         var novoDono = await _context.Duplas.FindAsync(novoVencedor);
                         if (novoDono != null && novoDono.UltimaFase == partida.Fase) novoDono.UltimaFase = "Grupos";
                     }
-
-                    // A fase seguinte saiu do vencedor que acabou de mudar: ela não vale mais.
-                    // Só dá pra refazer se ninguém entrou em quadra nela — senão apagaríamos
-                    // um jogo em andamento, e aí a correção vira um estrago maior que o erro.
-                    var daCategoria = await _context.Partidas
-                        .Where(p => p.CategoriaId == partida.CategoriaId).ToListAsync();
-                    var depois = DesfazerDoJogo.GeradosDepois(partida, daCategoria);
-
-                    if (depois.Count > 0 && depois.All(p => p.Status == "Agendada"))
-                    {
-                        _context.Partidas.RemoveRange(depois);
-                        TempData["Sucesso"] = "Placar corrigido: o vencedor mudou e a fase seguinte " +
-                                              "foi refeita com a dupla certa.";
-                    }
-                    else if (depois.Count > 0)
-                    {
-                        TempData["Erro"] = "Placar corrigido e vencedor acertado, MAS a fase seguinte já " +
-                                           "começou e não foi refeita — confira o chaveamento à mão.";
-                    }
                 }
             }
-            else if (status == "Agendada")
+            // O mesmo que o "Voltar pra agendado" da lista: placar de jogo que não começou é número que
+            // ninguém sabe de onde veio.
+            else if (status == "Agendada" && partida.Status != "Agendada")
             {
-                partida.HorarioInicioReal = null;
-                partida.HorarioFimReal = null;
-                partida.VencedorId = null;
+                DesfazerDoJogo.VoltarParaAgendado(partida);
             }
 
             partida.Status = status;
@@ -1217,6 +1311,10 @@ namespace Padelizou.Controllers
 
             _context.Update(partida);
             await _context.SaveChangesAsync();
+
+            // A fase seguinte saiu do resultado que acabou de mudar: quem passa agora entra no lugar.
+            if (corrigindo && await _encerramento.Robo.AcertarAChaveAsync(partida, passavam) is { } acerto)
+                TempData[acerto.Avisar ? "Erro" : "Sucesso"] = $"Placar corrigido. {acerto.Recado}";
 
             // ====================================================================
             // O ENCERRAMENTO — O MESMO DA MESA DE CONTROLE

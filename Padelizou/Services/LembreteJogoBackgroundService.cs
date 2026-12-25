@@ -49,18 +49,9 @@ public class LembreteJogoBackgroundService : BackgroundService
             using var scope = _scopeFactory.CreateScope();
             var context = scope.ServiceProvider.GetRequiredService<DbPadelContext>();
             var sessaoGrupoService = scope.ServiceProvider.GetRequiredService<ISessaoGrupoService>();
-            var whatsAppService = scope.ServiceProvider.GetRequiredService<IWhatsAppService>();
             var pushService = scope.ServiceProvider.GetRequiredService<IPushNotificationService>();
 
-            var grupos = await context.GruposPrivados
-                .Include(g => g.Clube)
-                .Where(g => g.EnviarLembrete24h && g.DiaSemanaFixo != null && g.HorarioFixo != null)
-                .ToListAsync(stoppingToken);
-
-            foreach (var grupo in grupos)
-            {
-                await ProcessarGrupoAsync(grupo, context, sessaoGrupoService, whatsAppService, pushService, stoppingToken);
-            }
+            await VarrerAsync(context, sessaoGrupoService, pushService, _logger, stoppingToken);
         }
         catch (Exception ex)
         {
@@ -68,9 +59,33 @@ public class LembreteJogoBackgroundService : BackgroundService
         }
     }
 
-    private async Task ProcessarGrupoAsync(
+    // Uma passada por todas as panelinhas que pediram o lembrete.
+    public static async Task VarrerAsync(DbPadelContext context, ISessaoGrupoService sessaoGrupoService,
+        IPushNotificationService pushService, ILogger logger, CancellationToken stoppingToken = default)
+    {
+        var grupos = await context.GruposPrivados
+            .Include(g => g.Clube)
+            .Where(g => g.EnviarLembrete24h && g.DiaSemanaFixo != null && g.HorarioFixo != null)
+            .ToListAsync(stoppingToken);
+
+        foreach (var grupo in grupos)
+        {
+            try
+            {
+                await ProcessarGrupoAsync(grupo, context, sessaoGrupoService, pushService, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Uma panelinha torta não pode calar o lembrete das outras.
+                logger.LogError(ex, "Falha no lembrete da panelinha {GrupoId}.", grupo.Id);
+                context.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private static async Task ProcessarGrupoAsync(
         GrupoPrivado grupo, DbPadelContext context, ISessaoGrupoService sessaoGrupoService,
-        IWhatsAppService whatsAppService, IPushNotificationService pushService, CancellationToken stoppingToken)
+        IPushNotificationService pushService, CancellationToken stoppingToken)
     {
         var sessao = await sessaoGrupoService.ObterOuCriarSessaoAsync(grupo, null);
 

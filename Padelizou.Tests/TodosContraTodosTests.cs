@@ -71,6 +71,54 @@ public class TodosContraTodosTests
         Assert.Equal("Finalizado", ctx.Torneios.First(t => t.Id == torneio.Id).Status);
     }
 
+    // A coluna não aceita nulo, e o carimbo do campeão antigo saía com nulo: a correção era salva e a
+    // tela dava erro 500, com o título ainda em quem não era mais o 1º (25/12/2026).
+    [Fact]
+    public async Task Placar_corrigido_que_muda_o_1o_da_tabela_passa_o_titulo()
+    {
+        var (ctx, torneio, cat, org) = await SortearAsync(3);
+        using var _c = ctx;
+        var duplas = ctx.Duplas.Where(d => d.CategoriaId == cat.Id).OrderBy(d => d.Id).Select(d => d.Id).ToList();
+        var (a, b, c) = (duplas[0], duplas[1], duplas[2]);
+
+        async Task Placar(int vence, int perde, int gamesDoPerdedor)
+        {
+            ctx.ChangeTracker.Clear();
+            var jogo = ctx.Partidas.AsNoTracking().Single(p =>
+                (p.Dupla1Id == vence && p.Dupla2Id == perde) || (p.Dupla1Id == perde && p.Dupla2Id == vence));
+            await TestInfra.NovoPartidasController(ctx, org.Id).ControlePlacar(jogo.Id, "Finalizada",
+                jogo.Dupla1Id == vence ? 6 : gamesDoPerdedor, jogo.Dupla1Id == vence ? gamesDoPerdedor : 6, null, null);
+        }
+
+        await Placar(a, b, 4);
+        await Placar(a, c, 4);
+        await Placar(b, c, 4);
+        Assert.Equal(a, ctx.Duplas.AsNoTracking().Single(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao).Id);
+
+        await Placar(b, a, 1);   // era o contrário: B venceu as duas
+
+        ctx.ChangeTracker.Clear();
+        Assert.Equal(b, ctx.Duplas.Single(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao).Id);
+        Assert.Equal("Grupos", ctx.Duplas.Single(d => d.Id == a).UltimaFase);
+        Assert.Equal("Finalizado", ctx.Torneios.Single(t => t.Id == torneio.Id).Status);
+    }
+
+    [Fact]
+    public async Task Reabrir_um_jogo_tira_o_titulo_ate_ele_acabar_de_novo()
+    {
+        var (ctx, torneio, cat, org) = await SortearAsync(3);
+        using var _c = ctx;
+        foreach (var id in ctx.Partidas.Select(p => p.Id).ToList())
+            await TestInfra.NovoPartidasController(ctx, org.Id).ControlePlacar(id, "Finalizada", 6, 2, null, null);
+        Assert.Single(ctx.Duplas.Where(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao));
+
+        await TestInfra.NovoPartidasController(ctx, org.Id).ReabrirPartida(ctx.Partidas.First().Id);
+
+        ctx.ChangeTracker.Clear();
+        Assert.Empty(ctx.Duplas.Where(d => d.UltimaFase == CampeoesDoTorneio.FaseDeCampeao));
+        Assert.NotEqual("Finalizado", ctx.Torneios.Single(t => t.Id == torneio.Id).Status);
+    }
+
     [Fact]
     public async Task Com_jogo_faltando_ninguem_e_campeao()
     {

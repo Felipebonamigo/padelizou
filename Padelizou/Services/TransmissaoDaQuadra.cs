@@ -23,6 +23,11 @@ namespace Padelizou.Services;
 // que está por vir; e só então o histórico — desempatando sempre pelo jogo mais novo.
 public static class TransmissaoDaQuadra
 {
+    // O link pronto pra guardar e pra abrir, ou null se o que foi digitado não é endereço de página.
+    // A mesma régua do álbum de fotos: http ou https, e o "https://" completado quando faltou.
+    public static string? Endereco(string? link) =>
+        FotosDoTorneio.EhEnderecoDeAlbum(link) ? FotosDoTorneio.Normalizar(link) : null;
+
     // Nome da quadra → link que a câmera dela está usando. Quadra sem nenhum link fica de
     // fora: ausência é resposta, e um valor vazio no mapa viraria "apague o que você digitou".
     public static Dictionary<string, string> PorQuadra(IEnumerable<Partida> doTorneio) =>

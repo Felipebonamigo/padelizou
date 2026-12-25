@@ -126,14 +126,15 @@
     </div>
 }
 
-@if (TempData["Sucesso"] != null)
+@* Na página de jogos o recado já sai no topo, colado aqui; na aba do torneio o topo está longe. *@
+@if (Model.TargetAction != "Jogos" && TempData["Sucesso"] != null)
 {
     <div class="alert alert-success alert-dismissible fade show" role="alert">
         <i class="bi bi-check-circle-fill"></i> @TempData["Sucesso"]
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     </div>
 }
-@if (TempData["Erro"] != null)
+@if (Model.TargetAction != "Jogos" && TempData["Erro"] != null)
 {
     <div class="alert alert-danger alert-dismissible fade show" role="alert">
         <i class="bi bi-exclamation-triangle-fill"></i> @TempData["Erro"]
@@ -478,7 +479,8 @@
             @foreach (var jogo in aoVivoList)
             {
                 var youtubeId = ExtrairYoutubeId(jogo.LinkTransmissao);
-                var temTransmissao = !string.IsNullOrEmpty(jogo.LinkTransmissao);
+                var transmissao = Padelizou.Services.TransmissaoDaQuadra.Endereco(jogo.LinkTransmissao);
+                var temTransmissao = transmissao != null;
 
                 @* `data-partida-id` no CARD: é por ele que a atualização automática acha o
                    cartão correspondente pra trocar só o cabeçalho (placar, cronômetro,
@@ -521,7 +523,7 @@
                                 }
                                 @if (temTransmissao)
                                 {
-                                    <a href="@jogo.LinkTransmissao" target="_blank" rel="noopener" class="pdz-live-transmissao-btn">
+                                    <a href="@transmissao" target="_blank" rel="noopener" class="pdz-live-transmissao-btn">
                                         <i class="bi bi-play-circle-fill"></i> Assistir transmissão
                                     </a>
                                 }

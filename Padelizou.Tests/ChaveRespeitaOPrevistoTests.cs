@@ -188,6 +188,94 @@ public class ChaveRespeitaOPrevistoTests
         Assert.NotEmpty(previsto);
         Assert.Equal(previsto, real);
     }
+
+    // ══ O DESENHO QUE NÃO SERVE MAIS (25/12/2026) ═══════════════════════════════════════════
+    // Um desenho gravado sobre grupos que mudaram é ignorado pela prévia, que mostra o padrão; e o
+    // robô, na hora de criar a chave, semeava pela campanha. A chave saía diferente da prometida.
+    private static Task<Categoria> ComGruposAsync(DbPadelContext ctx, Categoria categoria) =>
+        ctx.Categorias.Include(c => c.GruposTorneio).ThenInclude(g => g.Duplas).FirstAsync(c => c.Id == categoria.Id);
+
+    [Fact]
+    public async Task Com_um_desenho_que_nao_serve_a_chave_real_sai_como_a_previa_mostrava()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = await TorneioSorteadoAsync(ctx);
+        categoria.CruzamentoDoMataMata = "1A×2Z|1B×2D|1C×2A|1D×2B";
+        await PublicarComoAntesDaCorrecaoAsync(ctx, torneio);
+        var comGrupos = await ComGruposAsync(ctx, categoria);
+        var previsto = PrevistoAsync(comGrupos);
+
+        await EncerrarOsGruposAsync(ctx, torneio, categoria, org.Id);
+
+        Assert.Equal(previsto, await RealAsync(ctx, comGrupos));
+    }
+
+    [Fact]
+    public async Task Aprovar_de_novo_com_outros_grupos_congela_o_desenho_dos_grupos_de_agora()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = await TorneioSorteadoAsync(ctx);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(torneio.Id);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).RecolherChaves(torneio.Id);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).DesfazerSorteio(torneio.Id);
+        categoria.QuantidadeGrupos = 3;
+        await ctx.SaveChangesAsync();
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(torneio.Id);
+
+        var comGrupos = await ComGruposAsync(ctx, categoria);
+        Assert.Equal(3, comGrupos.GruposTorneio.Count);
+        var grupos = comGrupos.GruposTorneio.OrderBy(g => g.Nome).ToList();
+        Assert.Equal(
+            CruzamentoDoMataMata.Padrao(grupos.Select(g => g.Nome).ToList(),
+                ClassificacaoDeGrupos.VagasPorGrupo(comGrupos), grupos.Select(g => g.Duplas.Count).ToList())!.Escrever(),
+            comGrupos.CruzamentoDoMataMata);
+
+        var previsto = PrevistoAsync(comGrupos);
+        await EncerrarOsGruposAsync(ctx, torneio, categoria, org.Id);
+        Assert.Equal(previsto, await RealAsync(ctx, comGrupos));
+    }
+
+    // ══ A ORDEM DE QUEM PASSA DIRETO TAMBÉM É DO DESENHO (25/12/2026) ════════════════════════
+    // A prévia da semifinal lê os byes na ordem desenhada; o robô os punha na ordem dos grupos, e o
+    // vencedor da Quartas 1 encontrava o outro 1º colocado.
+    [Fact]
+    public async Task Quem_passa_direto_entra_na_semifinal_na_ordem_desenhada()
+    {
+        const string desenho = "2A×2C|1C×2B;bye:1B,1A";
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = await TorneioSorteadoAsync(ctx, qtdDuplas: 9);
+        categoria.CruzamentoDoMataMata = desenho;
+        await ctx.SaveChangesAsync();
+        await PublicarComoAntesDaCorrecaoAsync(ctx, torneio);
+        await EncerrarOsGruposAsync(ctx, torneio, categoria, org.Id);
+
+        async Task<List<Partida>> DaFaseAsync(string fase) => ReservasDeHorario.NaOrdemDaFase(
+            await ctx.Partidas.Where(p => p.CategoriaId == categoria.Id).ToListAsync(), fase);
+        var quartas = await DaFaseAsync("Quartas de Final");
+        Assert.Equal(2, quartas.Count);
+        foreach (var jogo in quartas)
+            await TestInfra.FinalizarComPlacarAsync(ctx, TestInfra.NovoTorneiosController(ctx, org.Id), jogo, 9, 4);
+
+        var comGrupos = await ComGruposAsync(ctx, categoria);
+        var classificados = ClassificacaoDeGrupos.Calcular(
+            comGrupos.GruposTorneio.SelectMany(g => g.Duplas).ToList(),
+            await ctx.Partidas.Where(p => p.CategoriaId == categoria.Id && p.Fase.StartsWith("Grupo ")).ToListAsync(),
+            ClassificacaoDeGrupos.SemPontos, 2);
+        string Nome(int duplaId) => quartas.FindIndex(q => q.VencedorId == duplaId) is >= 0 and var i
+            ? $"Vencedor do jogo {i + 1}"
+            : classificados.Where(c => c.DuplaId == duplaId).Select(c => $"{c.Posicao}º do {c.Grupo}").Single();
+
+        var previa = ChaveProjetada.MontarCompleta(
+            comGrupos.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Nome).ToList(), 2,
+            comGrupos.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Duplas.Count).ToList(), desenho);
+        Assert.Equal(
+            previa.Single(r => r.Fase == "Semifinal").Jogos.Select(j =>
+                $"{j.Lado1} × {j.Lado2}".Replace(" (passou direto)", "").Replace("do Grupo ", "do ")),
+            (await DaFaseAsync("Semifinal")).Select(p => $"{Nome(p.Dupla1Id)} × {Nome(p.Dupla2Id)}".Replace("do Grupo ", "do ")));
+    }
+
     // ══ O CONSERTO DO TORNEIO QUE JÁ ESTÁ RODANDO ═══════════════════════════════════════════
     //
     // Congelar na aprovação resolve o PRÓXIMO torneio. O ER já estava aprovado e com as partidas

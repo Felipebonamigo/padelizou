@@ -20,8 +20,8 @@ const MesaOffline = (function () {
     let fila = {};              // partidaId -> {placar: {...estado, marcadoEm}, finalizar: ms|null}
     let enviando = false;
     let timerDebounce = null;
-    // O motivo da última recusa do servidor, ou null. Ele é o que impede a tarja verde de
-    // aparecer em cima de um toque que não virou placar.
+    // O que o servidor recusou por último, já escrito pra tarja, ou null. É o que impede a tarja
+    // verde de aparecer em cima de um toque que não virou placar.
     let recusado = null;
 
     // ---------- fila persistente ----------
@@ -83,7 +83,7 @@ const MesaOffline = (function () {
     function atualizarBadge(erroDeRede) {
         const n = pendencias();
         // Recusa vence o "sincronizado": a fila até esvaziou, mas o toque NÃO virou placar.
-        if (n === 0 && recusado) badge("Não valeu: " + recusado + ". O placar na tela é o do servidor.", "pdz-mesa-offline");
+        if (n === 0 && recusado) badge(recusado, "pdz-mesa-offline");
         else if (n === 0) badge("Placar sincronizado", "pdz-mesa-ok");
         else if (erroDeRede) badge(`Sem internet — ${n} mudança(s) guardada(s) no aparelho. Pode continuar marcando.`, "pdz-mesa-offline");
         else badge(`Sincronizando ${n} mudança(s)...`, "pdz-mesa-enviando");
@@ -259,6 +259,7 @@ const MesaOffline = (function () {
         if (pendencias() === 0) { atualizarBadge(false); return; }
         enviando = true;
         recusado = null;
+        let caiu = false;
         atualizarBadge(false);
 
         try {
@@ -305,8 +306,13 @@ const MesaOffline = (function () {
 
                     // "Já existe placar mais novo" também limpa a fila: pro aparelho, o
                     // servidor estar NA FRENTE é sucesso — e a tela adota o placar dele.
+                    //
+                    // ⚠️ MAS SÓ O PLACAR QUE FOI (25/12/2026). Um toque dado enquanto este viajava
+                    // já pôs outro no lugar dele: apagar a fila aqui jogava fora o mais novo, e o
+                    // servidor ficava no 8x8 com 9x8 na tela.
                     const resposta = await r.json();
-                    if (!resposta.aplicado) {
+                    const ehOUltimo = item.placar === p;
+                    if (!resposta.aplicado && ehOUltimo) {
                         estado[id] = {
                             games1: resposta.games1, games2: resposta.games2,
                             sets1: resposta.sets1, sets2: resposta.sets2,
@@ -319,25 +325,42 @@ const MesaOffline = (function () {
                         // a fila era esvaziada com a tarja VERDE de "Placar sincronizado". Era
                         // a pior combinação possível: o número sumia e a tela dizia que estava
                         // tudo certo.
-                        recusado = resposta.motivo || "o servidor já tinha um placar mais novo";
+                        recusado = "Não valeu: " + (resposta.motivo || "o servidor já tinha um placar mais novo")
+                            + ". O placar na tela é o do servidor.";
                     }
-                    delete item.placar;
+                    if (ehOUltimo) delete item.placar;
                     salvarFila();
                 }
 
-                if (item.finalizar) {
+                // Com placar ainda na fila, o finalizar espera a próxima volta.
+                if (item.finalizar && !item.placar) {
                     const r = await fetch("/Torneios/FinalizarPartida", {
                         method: "POST",
-                        headers: cabecalhoAntifalsificacao({ "Content-Type": "application/x-www-form-urlencoded" }),
+                        headers: cabecalhoAntifalsificacao({
+                            "Content-Type": "application/x-www-form-urlencoded",
+                            "X-Requested-With": "XMLHttpRequest",
+                        }),
                         body: `partidaId=${id}`,
                     });
                     if (!r.ok) throw new Error("servidor recusou o finalizar: " + r.status);
+
+                    // ⚠️ SÓ O JSON DIZ QUE ENCERROU (25/12/2026). A recusa (placar empatado, set em
+                    // aberto) vinha num redirecionamento, que chega aqui como 200: o jogo saía da tela
+                    // com "Placar sincronizado" e continuava ao vivo. Sessão vencida chega igual, com a
+                    // página de entrar — aí o `json()` falha e a fila fica como está.
+                    const resposta = await r.json();
                     delete item.finalizar;
                     salvarFila();
 
-                    // Cartão sai da tela como sairia no fluxo antigo (a página recarregava).
-                    const cartao = document.getElementById("cartao_" + id);
-                    if (cartao) cartao.remove();
+                    if (resposta.finalizada) {
+                        // Cartão sai da tela como sairia no fluxo antigo (a página recarregava).
+                        const cartao = document.getElementById("cartao_" + id);
+                        if (cartao) cartao.remove();
+                    } else {
+                        recusado = "Não finalizou: " + (resposta.motivo || "confira o placar.");
+                        const btn = document.getElementById("btnFim_" + id);
+                        if (btn) { btn.disabled = false; btn.innerText = "Finalizar Partida"; }
+                    }
                 }
 
                 if (!fila[id].placar && !fila[id].finalizar) { delete fila[id]; salvarFila(); }
@@ -346,10 +369,14 @@ const MesaOffline = (function () {
         } catch {
             // Sem rede (ou servidor fora): a fila fica como está e a gente tenta de novo.
             // NADA é descartado — perder toque de placar é perder o jogo de alguém.
+            caiu = true;
             atualizarBadge(true);
         } finally {
             enviando = false;
         }
+
+        // O que chegou durante o envio vai já, e não no próximo tique.
+        if (!caiu && pendencias() > 0) await enviarFila();
     }
 
     // ---------- partida ----------

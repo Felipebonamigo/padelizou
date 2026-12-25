@@ -10,7 +10,7 @@ namespace Padelizou.Tests;
 // enxergava conflito quando dois jogos caíam no mesmo minuto cravado.
 //
 // E o torneio produz horário fora do reticulado o tempo todo: o "Refazer grade" do meio do dia
-// parte de `DateTime.Now` (TorneiosController.Chaves.AberturaDoRecalculo). Aperte o botão às
+// parte de `DateTime.Now` (LevasDaGrade.AberturaDoRecalculo). Aperte o botão às
 // 20h13 e os jogos novos nascem em 20:13, 21:03…, enquanto os intocados seguem em 20:00, 20:50.
 // Duas grades desalinhadas, e o dicionário nunca cruzava as duas:
 //

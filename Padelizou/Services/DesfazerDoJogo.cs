@@ -39,6 +39,7 @@ public static class DesfazerDoJogo
     // Os números são os mesmos do mata-mata de propósito: os dois formatos nunca convivem na
     // MESMA categoria, e a comparação é sempre dentro dela.
     private const int OrdemDoGrupoFinalDoAmericano = 1;
+    private const int OrdemDoDesempateDoAmericano = 2;
 
     public static int OrdemDaFase(string? fase)
     {
@@ -47,6 +48,7 @@ public static class DesfazerDoJogo
         // Antes da fase de grupos genérica: a rodada do Americano também começa com o nome do
         // grupo, e cair no `EhFaseDeGrupos` erraria a resposta pro grupo final.
         if (FaseDoAmericano.EhDoGrupoFinal(fase)) return OrdemDoGrupoFinalDoAmericano;
+        if (fase == TabelaDoAmericano.FaseDesempate) return OrdemDoDesempateDoAmericano;
         if (FaseDoAmericano.EhDoAmericano(fase)) return 0;
 
         if (FasesTorneio.EhFaseDeGrupos(fase)) return 0;
@@ -81,6 +83,7 @@ public static class DesfazerDoJogo
         jogo.GamesDupla2 = null;
         jogo.SetsDupla1 = null;
         jogo.SetsDupla2 = null;
+        jogo.PlacarDosSets = null;
         jogo.VencedorId = null;
 
         // ⚠️ A CONTAGEM DO TIE-BREAK VAI COM O PLACAR (12/09/2026). Ela é contagem DE UM placar:
@@ -100,7 +103,7 @@ public static class DesfazerDoJogo
 
     // O que a finalização deste jogo pode ter GERADO: os jogos da mesma categoria em fases
     // posteriores. Numa fase de grupos é o mata-mata inteiro; numa semifinal, a final.
-    public static List<Partida> GeradosDepois(Partida jogo, IEnumerable<Partida> daCategoria)
+    public static List<Partida> GeradosDepois(Partida jogo, IReadOnlyCollection<Partida> daCategoria, bool folgaPelaCampanha = false)
     {
         int minha = OrdemDaFase(jogo.Fase);
         if (minha < 0) return new List<Partida>();
@@ -111,18 +114,29 @@ public static class DesfazerDoJogo
         // da 4ª, que vem da Quartas 2, sumiu quando mexeram na Quartas 1 — desde que a fase nasce
         // pela metade, a fase seguinte pode já ter jogo que não depende deste. O que nasceu deste
         // resultado é onde uma das duas duplas dele aparece depois (o vencedor, e na correção o
-        // vencedor antigo). No GRUPO continua a categoria inteira: o resultado mexe na
-        // classificação, e a vaga muda até pra quem não jogou este jogo.
+        // vencedor antigo).
         if (ChaveamentoMataMata.EhFaseDeMataMata(jogo.Fase))
             posteriores = posteriores.Where(p =>
                 p.Dupla1Id == jogo.Dupla1Id || p.Dupla2Id == jogo.Dupla1Id
                 || p.Dupla1Id == jogo.Dupla2Id || p.Dupla2Id == jogo.Dupla2Id);
 
+        // ⚠️ E NO GRUPO, ONDE HÁ DUPLA DESTE GRUPO (25/12/2026): o resultado mexe na classificação dele
+        // inteiro, até pra quem não jogou este jogo, e em mais nenhum. Com o mata-mata nascendo grupo a
+        // grupo, a quartas de dois outros grupos já em quadra impedia o Reabrir. Continua a categoria
+        // inteira quando a folga compara os grupos entre si, e quando a chave já passou da abertura.
+        else if (FasesTorneio.EhFaseDeGrupos(jogo.Fase) && !folgaPelaCampanha
+                 && posteriores.Select(p => p.Fase).Distinct().Count() == 1)
+        {
+            var doGrupo = daCategoria.Where(p => p.Fase == jogo.Fase)
+                .SelectMany(p => new[] { p.Dupla1Id, p.Dupla2Id }).ToHashSet();
+            posteriores = posteriores.Where(p => doGrupo.Contains(p.Dupla1Id) || doGrupo.Contains(p.Dupla2Id));
+        }
+
         return posteriores.ToList();
     }
 
     // Null = pode reabrir.
-    public static string? MotivoParaNaoReabrir(Partida? jogo, IEnumerable<Partida> daCategoria)
+    public static string? MotivoParaNaoReabrir(Partida? jogo, IReadOnlyCollection<Partida> daCategoria, bool folgaPelaCampanha = false)
     {
         if (jogo == null) return "Não encontrei o jogo.";
         if (jogo.Status == "AoVivo") return $"O jogo {jogo.Codigo} já está em quadra.";
@@ -131,7 +145,7 @@ public static class DesfazerDoJogo
 
         // A trava que importa: o que veio depois não pode ter saído do papel. Reabrir aqui
         // apagaria uma semifinal que já está rolando, com gente na quadra.
-        var depois = GeradosDepois(jogo, daCategoria);
+        var depois = GeradosDepois(jogo, daCategoria, folgaPelaCampanha);
         if (depois.FirstOrDefault(p => p.Status != "Agendada") is { } jaRolou)
         {
             return $"Não dá pra reabrir o {jogo.Codigo}: a fase seguinte já começou " +

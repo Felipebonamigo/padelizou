@@ -9,7 +9,7 @@
     var portaoDecididoAqui = (bool)ViewBag.PortaoDecididoAqui;
     var avisosMudos = (bool)ViewBag.AvisosMudos;
 
-    // O texto da confirmação sai daqui, e não de um `@(...)` dentro do atributo onsubmit:
+    // O texto da confirmação sai daqui, e não de um `@(...)` dentro do atributo data-confirmar:
     // condicional com aspas dentro de atributo é o tipo de linha que quebra na primeira
     // mexida e só dá sinal no navegador.
     var avisoDoPortao = portaoLigado
@@ -418,7 +418,7 @@
                         }
 
                         <form asp-controller="Admin" asp-action="AlternarSilencioDeAvisos" method="post"
-                              onsubmit="return confirm('@avisoDoSilencio');">
+                              data-confirmar="@avisoDoSilencio">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="silenciar" value="@((!avisosMudos).ToString().ToLowerInvariant())" />
                             <button type="submit" class="btn btn-sm rounded-pill px-3 @(avisosMudos ? "btn-padel" : "btn-outline-danger")">
@@ -469,7 +469,7 @@
                         }
 
                         <form asp-controller="Admin" asp-action="AlternarPortao" method="post"
-                              onsubmit="return confirm('@avisoDoPortao');">
+                              data-confirmar="@avisoDoPortao">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="habilitar" value="@((!portaoLigado).ToString().ToLowerInvariant())" />
                             <button type="submit" class="btn btn-sm rounded-pill px-3 @(portaoLigado ? "btn-padel" : "btn-outline-secondary")">

@@ -26,13 +26,40 @@ public class PalpiteComPlacarTests
     // ─────────────────────────── OS PLACARES POSSÍVEIS ───────────────────────────
 
     [Fact]
-    public void Jogo_ate_6_termina_de_6x0_a_6x5_e_o_desempate_vai_a_7x5()
+    public void Jogo_ate_6_termina_de_6x0_a_6x5_e_o_desempate_vai_a_7x5_ou_7x6()
     {
         // ⚠️ O 7x5 é o "vencer por dois" do padel: empatou em 5x5, joga-se o desempate. É a
         // mesma paridade de FormatoDaPartida.TetoDeGames — limite PAR estende.
         Assert.Equal(
-            new[] { "6x0", "6x1", "6x2", "6x3", "6x4", "6x5", "7x5" },
+            new[] { "6x0", "6x1", "6x2", "6x3", "6x4", "6x5", "7x5", "7x6" },
             PlacaresPossiveis.Do(Ate(6)).Select(Placar));
+    }
+
+    // O 5x5 QUE VAI PRO TIE-BREAK FECHA 6x5 (Torneio.TieBreakNaPenultima): a ficha de 7x5 oferecia um
+    // placar que o jogo não pode ter (25/12/2026).
+    [Fact]
+    public void Com_o_tie_break_no_5x5_ninguem_palpita_7x5()
+    {
+        Assert.Equal(
+            new[] { "6x0", "6x1", "6x2", "6x3", "6x4", "6x5" },
+            PlacaresPossiveis.Do(Ate(6) with { TieBreakNaPenultima = true }).Select(Placar));
+    }
+
+    // E no 6x6 do set comum ele fecha 7x6 — placar que o próprio sistema escreve e ninguém podia palpitar.
+    [Theory]
+    [InlineData(6, false)]
+    [InlineData(6, true)]
+    [InlineData(4, false)]
+    [InlineData(9, false)]
+    public void O_placar_que_o_tie_break_escreve_esta_entre_os_possiveis(int games, bool tieBreakNaPenultima)
+    {
+        var formato = Ate(games) with
+        {
+            PontosTieBreak = TieBreakDoJogo.PontosPadrao, TieBreakNaPenultima = tieBreakNaPenultima,
+        };
+        var (g1, g2) = TieBreakDoJogo.GamesAoFechar(formato, 7, 5)!.Value;
+
+        Assert.True(PlacaresPossiveis.Aceita(formato, g1, g2), $"{g1}x{g2} não está na lista");
     }
 
     [Fact]
@@ -550,8 +577,8 @@ public class PalpiteComPlacarTests
         var resumos = await new PalpiteService(ctx).ObterResumosAsync(new[] { partida.Id, final.Id }, null);
 
         // ⚠️ Os dois jogos são do mesmo torneio e têm fichas DIFERENTES. Uma lista só por
-        // torneio ofereceria 7x5 numa final que vai até 9 — placar que aquele jogo não termina.
-        Assert.Equal("7x5", Placar(resumos[partida.Id].PlacaresDoFormato.Last()));
+        // torneio ofereceria 7x6 numa final que vai até 9 — placar que aquele jogo não termina.
+        Assert.Equal("7x6", Placar(resumos[partida.Id].PlacaresDoFormato.Last()));
         Assert.Equal("9x8", Placar(resumos[final.Id].PlacaresDoFormato.Last()));
     }
 }
