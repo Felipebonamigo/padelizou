@@ -17,7 +17,7 @@ public class TrocaPeloImpedimentoTests
 
     private static Partida Jogo(int id, int d1, int d2, DateTime quando, string quadra, string fase = "Grupo A",
         string status = "Agendada") =>
-        new() { Id = id, Dupla1Id = d1, Dupla2Id = d2, HorarioPrevisto = quando, NomeQuadra = quadra, Fase = fase, Status = status, CategoriaId = 1 };
+        new() { Id = id, TorneioId = 1, Dupla1Id = d1, Dupla2Id = d2, HorarioPrevisto = quando, NomeQuadra = quadra, Fase = fase, Status = status, CategoriaId = 1 };
 
     private static Dictionary<int, (DateTime Inicio, DateTime Fim)[]> ManhaDe(params int[] duplas) =>
         duplas.ToDictionary(d => d, _ => new[] { (Sab.AddHours(8), Sab.AddHours(12)) });
@@ -124,5 +124,46 @@ public class TrocaPeloImpedimentoTests
 
         Assert.Equal(Sab.AddHours(9), meu.HorarioPrevisto);
         Assert.Single(r.SemTroca);
+    }
+
+    // ── A VAGA É HORA, QUADRA, CLUBE E LUGAR NA LINHA (25/12/2026) ──────────────────────────────
+    // Esta troca levava só hora e quadra. No torneio "por ordem" a quadra é nula e o clube do jogo é
+    // tudo que diz onde ele é: o jogo ia pra hora do outro clube com o nome do clube de antes.
+
+    [Fact]
+    public void O_clube_e_o_lugar_na_linha_vao_junto_com_a_hora()
+    {
+        var meu = Jogo(1, 1, 2, Sab.AddHours(9), "Q1");
+        (meu.ClubeId, meu.OrdemNoHorario) = (1, 3);
+        var outro = Jogo(2, 3, 4, Sab.AddHours(14), "Q2");
+        (outro.ClubeId, outro.OrdemNoHorario) = (2, 1);
+
+        Rodar(new List<Partida> { meu, outro }, 1, ManhaDe(1));
+
+        Assert.Equal((2, 1), (meu.ClubeId!.Value, meu.OrdemNoHorario!.Value));
+        Assert.Equal((1, 3), (outro.ClubeId!.Value, outro.OrdemNoHorario!.Value));
+    }
+
+    [Fact]
+    public void Categoria_que_fica_em_casa_nao_troca_com_jogo_do_clube_alugado()
+    {
+        var sedes = SedesDoTorneio.Montar(clubePrincipalId: 1, minutosParaTrocarDeClube: 0,
+            new[] { new Quadra { Nome = "Arena 1", ClubeId = 1 }, new Quadra { Nome = "Alugada 1", ClubeId = 2 } },
+            new[]
+            {
+                new Categoria { Id = 1, Nome = "3ª Masculina", Codigo = "C3", PodeJogarNaSedeExtra = false },
+                new Categoria { Id = 2, Nome = "5ª Masculina", Codigo = "C5" },
+            });
+        Assert.True(sedes.MaisDeUmClube);
+        var meu = Jogo(1, 1, 2, Sab.AddHours(9), "Arena 1");
+        var noAlugado = Jogo(2, 3, 4, Sab.AddHours(14), "Alugada 1");
+        noAlugado.CategoriaId = 2;
+        var emCasa = Jogo(3, 5, 6, Sab.AddHours(16), "Arena 1");
+
+        TrocaPeloImpedimento.Resolver(new List<Partida> { meu, noAlugado, emCasa }, 1, ManhaDe(1),
+            Ocupantes(1, 2, 3, 4, 5, 6), _ => Hora, sedes);
+
+        Assert.Equal((Sab.AddHours(16), "Arena 1"), (meu.HorarioPrevisto!.Value, meu.NomeQuadra));
+        Assert.Equal((Sab.AddHours(14), "Alugada 1"), (noAlugado.HorarioPrevisto!.Value, noAlugado.NomeQuadra));
     }
 }

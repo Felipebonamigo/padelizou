@@ -646,7 +646,8 @@ namespace Padelizou.Controllers
                 await PadelimetroService.DesfazerCampanhaAsync(_context, partida.CategoriaId);
             }
 
-            partida.HorarioInicioReal ??= DateTime.Now;
+            // Só o fim: quem não foi pra quadra não começou (25/12/2026). É pelo início que se sabe se a
+            // quadra vagou (AvisosDoDiaDeJogo) e de onde o relógio conta se o W.O. for reaberto.
             partida.HorarioFimReal ??= DateTime.Now;
             partida.SendoTransmitida = false;
 
@@ -730,7 +731,6 @@ namespace Padelizou.Controllers
             foreach (var jogo in faltam)
             {
                 EncerramentoPorWo.Registrar(jogo, duplaId, FormatoDaPartida.De(jogo.Categoria?.Torneio, jogo));
-                jogo.HorarioInicioReal ??= DateTime.Now;
                 jogo.HorarioFimReal ??= DateTime.Now;
                 jogo.SendoTransmitida = false;
                 if (!FasesTorneio.EhFaseDeGrupos(jogo.Fase)) dupla.UltimaFase = jogo.Fase;
@@ -761,6 +761,7 @@ namespace Padelizou.Controllers
             if (partida == null) return NotFound();
             if (!await PodeControlarPlacarAsync(partida)) return Forbid();
 
+            bool eraWo = EncerramentoPorWo.Foi(partida);
             var (motivo, jogosDesfeitos) = await DesfazerOResultadoAsync(partida);
             if (motivo != null)
             {
@@ -773,6 +774,7 @@ namespace Padelizou.Controllers
                 TempData["Sucesso"] = $"O jogo {partida.Codigo} voltou pra AO VIVO. " +
                     (jogosDesfeitos > 0
                         ? $"A fase seguinte ({jogosDesfeitos} jogo(s)) foi desfeita e nasce de novo quando este resultado for confirmado."
+                        : eraWo ? "O W.O. saiu, e o jogo recomeça sem placar."
                         : "O placar continua na tela pra você corrigir.");
             }
 
@@ -1145,6 +1147,17 @@ namespace Padelizou.Controllers
             if (status == "Finalizada" && QuemVenceu.MotivoParaNaoFinalizar(partida) is { } semVencedor)
             {
                 TempData["Erro"] = $"Jogo {partida.Codigo}: {semVencedor}";
+                return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
+            }
+
+            // Decidido em sets, a tela só tem o último set. Inverter os games dele salvava um placar que
+            // dizia uma coisa e uma vitória que dizia outra (25/12/2026).
+            if (corrigindo && SetsDoJogo.TemMaisDeUmSet(formatoDoJogo)
+                && (mudouOPlacar || pontosTieBreak1 != null || pontosTieBreak2 != null)
+                && !SetsDoJogo.CorrigirOUltimoSet(partida))
+            {
+                TempData["Erro"] = $"Jogo {partida.Codigo}: aqui dá pra acertar só o placar do último set, sem trocar "
+                    + "quem venceu. Pra corrigir outro set ou o vencedor, salve o jogo como \"Agendada\" e marque os sets de novo.";
                 return RedirectToAction(nameof(ControlePlacar), new { id, voltarPara });
             }
 

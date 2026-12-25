@@ -100,7 +100,7 @@ public class VarreduraDaChave
                     //    pela metade (a abertura vem grupo a grupo; o DTN, cópias e depois jogos).
                     if (deGrupo.Count > 0 && deGrupo.All(p => p.Status == "Finalizada"))
                     {
-                        await _robo.MontarMataMataDosGruposAsync(categoriaId, torneioId);
+                        await _robo.GrupoFechouAsync(categoriaId, torneioId);
 
                         int agora = await _context.Partidas.CountAsync(p =>
                             p.CategoriaId == categoriaId || p.Categoria.CategoriaDeOrigemId == categoriaId, ct);

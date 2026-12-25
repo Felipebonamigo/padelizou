@@ -266,13 +266,23 @@ public static class AvancoDaChave
                 duplas, partidasDeGrupo, buscarPontos);
             var classificadosDoQuadro = ClassificacaoDeGrupos.Calcular(
                 duplas, partidasDeGrupo, pontos, ClassificacaoDeGrupos.VagasPorGrupo(categoria));
-            // A MESMA ordem com que a abertura escolheu quem folga — pela campanha, quando a
-            // categoria pediu (Services/AberturaPelaCampanha).
-            noQuadro = (AberturaPelaCampanha.Ligada(categoria)
-                    ? ChaveamentoMataMata.OrdemDosByesPelaCampanha(classificadosDoQuadro)
-                    : ChaveamentoMataMata.OrdemDosByes(classificadosDoQuadro))
-                .Select(c => c.DuplaId)
-                .ToList();
+            // A MESMA ordem com que a abertura escolheu quem folga: a do cruzamento gravado, que é a
+            // que a prévia mostrou (25/12/2026 — o organizador pode desenhar o 1º do B antes do 1º do
+            // A); ou pela campanha, quando a categoria pediu (Services/AberturaPelaCampanha).
+            if (CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata) is { } desenho
+                && CruzamentoDoMataMata.Conferir(desenho, classificadosDoQuadro) == null)
+            {
+                var (_, jogos, byes) = CruzamentoDoMataMata.Aplicar(desenho, classificadosDoQuadro);
+                noQuadro = byes.Concat(jogos.SelectMany(j => new[] { j.Dupla1Id, j.Dupla2Id })).ToList();
+            }
+            else
+            {
+                noQuadro = (AberturaPelaCampanha.Ligada(categoria)
+                        ? ChaveamentoMataMata.OrdemDosByesPelaCampanha(classificadosDoQuadro)
+                        : ChaveamentoMataMata.OrdemDosByes(classificadosDoQuadro))
+                    .Select(c => c.DuplaId)
+                    .ToList();
+            }
         }
 
         int vagasNaPrimeiraRodada = primeiraRodada.Count * 2;

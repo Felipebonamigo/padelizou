@@ -129,6 +129,80 @@ public class OLapisSoGravaOQueAPessoaMudouTests
         Assert.Equal("ControlePlacar", Assert.IsType<RedirectToActionResult>(resposta).ActionName);
     }
 
+    // ---- o jogo decidido em sets ----
+
+    private static async Task<(Partida jogo, List<Dupla> duplas, Jogador org)> EmDoisSetsAsync(DbPadelContext ctx)
+    {
+        var (torneio, jogo, duplas, org) = await MontarAsync(ctx, "Finalizada", 6, 2);
+        (torneio.SetsFaseFinal, torneio.GamesFaseFinal) = (2, 6);
+        (jogo.SetsDupla1, jogo.SetsDupla2, jogo.PlacarDosSets) = (2, 0, "6-3 6-2");
+        await ctx.SaveChangesAsync();
+        return (jogo, duplas, org);
+    }
+
+    [Fact]
+    public async Task Inverter_os_games_de_um_jogo_decidido_em_sets_e_recusado_dizendo_como_corrigir()
+    {
+        // Os games da tela são só os do último set: quem venceu sai dos sets. A tela salvava o 2 x 6 e a
+        // vitória continuava com quem fez 2, sem dizer nada.
+        using var ctx = TestInfra.NovoContexto();
+        var (jogo, duplas, org) = await EmDoisSetsAsync(ctx);
+
+        var controller = TestInfra.NovoPartidasController(ctx, org.Id);
+        await controller.ControlePlacar(
+            jogo.Id, "Finalizada", 2, 6, "Quadra 1", null, visto: Visto("Finalizada", 6, 2));
+
+        var salvo = await NoBancoAsync(ctx, jogo);
+        Assert.Equal((6, 2), (salvo.GamesDupla1, salvo.GamesDupla2));
+        Assert.Equal(duplas[0].Id, salvo.VencedorId);
+        Assert.Contains("Agendada", controller.TempData["Erro"]?.ToString());
+    }
+
+    [Fact]
+    public async Task Corrigir_o_ultimo_set_sem_mudar_quem_venceu_acerta_tambem_o_texto_dos_sets()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (jogo, duplas, org) = await EmDoisSetsAsync(ctx);
+
+        var controller = TestInfra.NovoPartidasController(ctx, org.Id);
+        await controller.ControlePlacar(
+            jogo.Id, "Finalizada", 6, 4, "Quadra 1", null, visto: Visto("Finalizada", 6, 2));
+
+        Assert.Null(controller.TempData["Erro"]);
+        var salvo = await NoBancoAsync(ctx, jogo);
+        Assert.Equal((6, 4, "6-3 6-4"), (salvo.GamesDupla1, salvo.GamesDupla2, salvo.PlacarDosSets));
+        Assert.Equal((2, 0, duplas[0].Id), (salvo.SetsDupla1, salvo.SetsDupla2, salvo.VencedorId));
+    }
+
+    // Decidido no super tie-break, o último "set" são os PONTOS, e os games da tela ficam em 0 x 0.
+    [Theory]
+    [InlineData(0, 0, 10, 6, "6-3 4-6 [10-6]")]
+    [InlineData(6, 4, 10, 8, null)]     // games que não são de set nenhum
+    [InlineData(0, 0, 8, 10, null)]     // daria o jogo pra outra dupla
+    public async Task No_super_tie_break_o_que_se_corrige_sao_os_pontos(
+        int games1, int games2, int pontos1, int pontos2, string? ficou)
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, jogo, duplas, org) = await MontarAsync(ctx, "Finalizada", 0, 0);
+        (torneio.SetsFaseFinal, torneio.GamesFaseFinal, torneio.PontosTieBreakFinal) = (3, 6, TieBreakDoJogo.SuperTieBreak);
+        (jogo.SetsDupla1, jogo.SetsDupla2, jogo.PlacarDosSets) = (2, 1, "6-3 4-6 [10-8]");
+        (jogo.PontosTieBreak1, jogo.PontosTieBreak2, jogo.VencedorId) = (10, 8, duplas[0].Id);
+        await ctx.SaveChangesAsync();
+        var visto = Visto("Finalizada", 0, 0);
+        (visto.Pontos1, visto.Pontos2) = (10, 8);
+
+        var controller = TestInfra.NovoPartidasController(ctx, org.Id);
+        await controller.ControlePlacar(jogo.Id, "Finalizada", games1, games2, "Quadra 1", null,
+            pontosTieBreak1: pontos1, pontosTieBreak2: pontos2, visto: visto);
+
+        var salvo = await NoBancoAsync(ctx, jogo);
+        Assert.Equal(ficou == null, controller.TempData["Erro"] != null);
+        Assert.Equal(ficou ?? "6-3 4-6 [10-8]", salvo.PlacarDosSets);
+        Assert.Equal((0, 0), (salvo.GamesDupla1, salvo.GamesDupla2));
+        Assert.Equal((10, ficou == null ? 8 : pontos2), (salvo.PontosTieBreak1, salvo.PontosTieBreak2));
+        Assert.Equal(duplas[0].Id, salvo.VencedorId);
+    }
+
     // ---- voltar atrás um jogo encerrado ----
 
     [Fact]

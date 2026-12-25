@@ -17,6 +17,9 @@ namespace Padelizou.Controllers
         [Authorize]
         public async Task<IActionResult> GerarChaves(int id, bool sortearMesmoSemCaber = false)
         {
+            // Um sorteio de cada vez (25/12/2026): dois toques no botão sorteavam duas vezes, e a categoria
+            // ficava com os grupos e os jogos em dobro. O segundo espera e lê o que o primeiro gravou.
+            using var trava = await EncerramentoDaPartida.UmDeCadaVezPorTorneioAsync(id);
             var torneio = await _context.Torneios
                 .Include(t => t.Categorias)
                     .ThenInclude(c => c.Duplas)
@@ -26,8 +29,10 @@ namespace Padelizou.Controllers
                         .ThenInclude(d => d.Jogador2)
                 .FirstOrDefaultAsync(t => t.Id == id);
 
-            if (torneio == null || torneio.Status != "Chaves em Sorteio") return NotFound();
+            if (torneio == null || torneio.Status is not ("Chaves em Sorteio" or AprovacaoDeChaves.Pendente))
+                return NotFound();
             if (!await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
+            if (torneio.Status == AprovacaoDeChaves.Pendente) return ParaAsChaves(id);
 
             // A condição do "por fora", escrita na criação, vale aqui: sem a taxa paga (ou
             // negociada), o sorteio não sai. Esconder o botão não basta — POST montado à mão
@@ -60,6 +65,17 @@ namespace Padelizou.Controllers
                         categoriaDeTimes.QuantidadeGrupos, categoriaDeTimes.ClassificadosPorGrupo) is { } problemaTimes)
                 {
                     TempData["Erro"] = problemaTimes;
+                    return RedirectToAction("Details", new { id });
+                }
+            }
+
+            // Chave direta grande demais, pelo mesmo motivo: recusada antes de gravar (25/12/2026).
+            foreach (var direta in torneio.Categorias.Where(c => c.ChaveDireta && c.PapelDaChave == null && !c.DeTimes))
+            {
+                int duplas = direta.Duplas.Count(d => !ForaDoSorteio.FicaDeFora(d));
+                if (duplas >= 2 && ChaveamentoMataMata.ProblemaNaChaveDireta(duplas) is { } problemaChave)
+                {
+                    TempData["Erro"] = $"{direta.Nome}: {problemaChave}";
                     return RedirectToAction("Details", new { id });
                 }
             }
@@ -652,9 +668,9 @@ namespace Padelizou.Controllers
             // Os byes NÃO divergem (OrdemDosByes não olha campanha), o que fez o defeito passar
             // despercebido: as quartas saíam idênticas e só a primeira rodada embaralhava.
             //
-            // Nada de conta nova: `Padrao` é a própria prévia escrita como desenho, e
-            // `MontarPrimeiraFase` já lê o desenho antes de semear. Só faltava gravar.
-            CongelarOCruzamentoPrevisto(torneio);
+            // Nada de conta nova: `Previsto` é a própria prévia escrita como desenho (o do organizador,
+            // quando ele serve), e `MontarPrimeiraFase` já lê o desenho antes de semear. Só faltava gravar.
+            foreach (var categoria in torneio.Categorias) CruzamentoDoMataMata.Congelar(categoria);
 
             torneio.Status = "Fase de Grupos";
 
@@ -670,7 +686,7 @@ namespace Padelizou.Controllers
             //
             // ✅ Aqui a prévia deixa de ser rascunho e vira promessa; então é aqui que a hora dela
             // vira linha gravada. Depois disso ninguém recalcula: lê.
-            await GravarAGradePrevistaAsync(torneio);
+            await Robo.GravarAGradePrevistaAsync(torneio.Id);
 
             // O carimbo vai junto do status, numa gravação só: é ele que faz a próxima aprovação
             // saber que a rajada já saiu uma vez. Ele marca o DISPARO — a entrega em si é por
@@ -691,95 +707,6 @@ namespace Padelizou.Controllers
                 ? "Chaves aprovadas — já estão visíveis pra todo mundo, e os jogadores foram avisados."
                 : "Chaves aprovadas — já estão visíveis pra todo mundo. Ninguém foi avisado de novo.";
             return RedirectToAction("Details", new { id });
-        }
-
-        /// <summary>
-        /// Grava a hora (e a quadra) de cada eliminatória que a PRÉVIA está prometendo, pra que o
-        /// jogo nasça no horário que o jogador leu — e não no que o encaixe daquele momento achar.
-        /// </summary>
-        /// <remarks>
-        /// ⚠️ REUSA O `ReservaDeHorario`, e isso é o degrau 2 da escada do CLAUDE.md: a tabela já
-        /// existe, é chaveada por `(categoria, fase, número)` — a MESMA numeração com que a prévia
-        /// cita o jogo — e já tem TRÊS consumidores obedecendo a ela: a prévia, o robô ao criar a
-        /// rodada, e o reencaixe quando outra categoria avança. Nada disso precisa de código novo.
-        ///
-        /// ⚠️ E O 3-EM-2 MORRE DE BRINDE: `ReservasDeHorario.AindaPorNascer` já injeta os slots
-        /// reservados no `intocados` do encaixe. Hoje ela não protege quase nada porque quase não
-        /// existem reservas; com o sorteio gravado, o robô passa a enxergar o que foi prometido às
-        /// OUTRAS categorias e para de marcar em cima — que é exatamente o que pôs três jogos num
-        /// horário de duas quadras no ER.
-        ///
-        /// ⚠️ NÃO SOBRESCREVE O QUE JÁ EXISTE: a PK composta faz re-gravar ser UPDATE, mas uma
-        /// reserva já gravada é escolha de alguém (o organizador mexeu na mão, ou uma aprovação
-        /// anterior já prometeu). A mão sempre ganha da promessa automática.
-        /// </remarks>
-        private async Task GravarAGradePrevistaAsync(Torneio torneio)
-        {
-            var jogos = await _context.Partidas.Where(p => p.TorneioId == torneio.Id).ToListAsync();
-            var projecao = await Robo.ProjetarProximasFasesAsync(torneio.Id, jogos);
-
-            // ⚠️ O BANCO **E** O QUE JÁ ESTÁ NO TRACKER. Só o banco deixa passar a reserva que
-            // foi `Add`-ada e ainda não salva nesta mesma unidade de trabalho — e aí o segundo
-            // `Add` estoura com "another instance with the same key value is already being
-            // tracked", que é exceção na cara de quem clicou em "aprovar".
-            var doBanco = await _context.ReservasDeHorario
-                .Where(r => r.Categoria.TorneioId == torneio.Id)
-                .Select(r => new { r.CategoriaId, r.Fase, r.Numero })
-                .ToListAsync();
-
-            var gravadas = doBanco.Select(r => (r.CategoriaId, r.Fase, r.Numero))
-                .Concat(_context.ReservasDeHorario.Local.Select(r => (r.CategoriaId, r.Fase, r.Numero)))
-                .ToHashSet();
-
-            foreach (var jogo in projecao.Jogos)
-            {
-                if (jogo.CategoriaId is not int categoriaId) continue;
-                if (jogo.Horario is not DateTime quando) continue;
-                if (!gravadas.Add((categoriaId, jogo.Fase, jogo.Numero))) continue;
-
-                _context.ReservasDeHorario.Add(new ReservaDeHorario
-                {
-                    CategoriaId = categoriaId,
-                    Fase = jogo.Fase,
-                    Numero = jogo.Numero,
-                    Horario = quando,
-                    NomeQuadra = jogo.Quadra,
-                });
-            }
-        }
-
-        /// <summary>
-        /// Grava em cada categoria o cruzamento que a PRÉVIA está mostrando, pra que a chave de
-        /// verdade não possa sair diferente do que foi prometido.
-        /// </summary>
-        /// <remarks>
-        /// ⚠️ SÓ EM QUEM NÃO TEM DESENHO. Categoria que o organizador desenhou à mão já mandou —
-        /// sobrescrever aqui apagaria a escolha dele no momento em que ele aperta "aprovar".
-        ///
-        /// ⚠️ É EXATAMENTE O QUE A TELA JÁ MOSTRA: o bloco "Chaveamento da primeira eliminatória"
-        /// do Details.cshtml abre o campo com `CruzamentoDoMataMata.Padrao(...)` sobre os mesmos
-        /// três argumentos. Uma segunda régua aqui faria a tela e o congelamento discordarem —
-        /// que é a forma deste defeito.
-        ///
-        /// Categoria sem grupo (Americano, chave direta) e desenho que não se escreve devolvem
-        /// null e ficam como estavam: quem não tem mata-mata de grupos não tem o que congelar.
-        /// </remarks>
-        private static void CongelarOCruzamentoPrevisto(Torneio torneio)
-        {
-            foreach (var categoria in torneio.Categorias)
-            {
-                if (categoria.CruzamentoDoMataMata != null) continue;
-                if (categoria.GruposTorneio.Count == 0) continue;
-                if (categoria.TodosContraTodos) continue;   // não tem mata-mata pra congelar
-
-                var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
-                var desenho = CruzamentoDoMataMata.Padrao(
-                    grupos.Select(g => g.Nome).ToList(),
-                    ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                    grupos.Select(g => g.Duplas.Count).ToList());
-
-                if (desenho != null) categoria.CruzamentoDoMataMata = desenho.Escrever();
-            }
         }
 
         // RECOLHE a chave publicada: `Fase de Grupos` → `Chaves em Aprovação`, com o sorteio
@@ -959,16 +886,7 @@ namespace Padelizou.Controllers
                 return ParaAsChaves(id);
             }
 
-            // As vagas que ESTA categoria tem, pelas colocações que classificam — é contra isso que
-            // o desenho é conferido. Vem dos grupos, não dos jogos: o mata-mata ainda não existe.
-            int passam = ClassificacaoDeGrupos.VagasPorGrupo(categoria);
-            var vagas = categoria.GruposTorneio
-                .OrderBy(g => g.Nome)
-                .SelectMany(g => Enumerable.Range(1, passam)
-                    .Select(posicao => new ChaveamentoMataMata.Classificado(
-                        DuplaId: 0, Grupo: g.Nome, Vitorias: 0, Saldo: 0, Posicao: posicao)))
-                .ToList();
-
+            var vagas = CruzamentoDoMataMata.VagasDe(categoria);
             if (CruzamentoDoMataMata.Conferir(desenho, vagas) is { } motivo)
             {
                 TempData["Erro"] = $"{categoria.Nome}: {motivo} O desenho não foi salvo.";
@@ -995,7 +913,7 @@ namespace Padelizou.Controllers
         // chaveamento previsto antes"* · *"mas é em todas as categorias"* · *"pessoal esta me
         // cobrando"*.
         //
-        // O `CongelarOCruzamentoPrevisto` do `AprovarChaves` fecha o buraco pro PRÓXIMO torneio.
+        // O congelamento do `AprovarChaves` fecha o buraco pro PRÓXIMO torneio.
         // Este botão é pro torneio que já foi aprovado antes dele existir: a chave já nasceu
         // embaralhada e as partidas estão no banco, com horário e quadra que o organizador
         // montou e que o jogador já leu.
@@ -1035,15 +953,9 @@ namespace Padelizou.Controllers
                 return ParaAsChaves(id);
             }
 
-            // O previsto: o desenho da categoria quando existe, senão o que a prévia mostra —
+            // O previsto: o desenho da categoria quando serve, senão o que a prévia mostra —
             // que é a MESMA chamada do bloco de chaveamento no Details.cshtml.
-            var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
-            var desenho = CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata)
-                       ?? CruzamentoDoMataMata.Padrao(
-                              grupos.Select(g => g.Nome).ToList(),
-                              ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                              grupos.Select(g => g.Duplas.Count).ToList());
-
+            var desenho = CruzamentoDoMataMata.Previsto(categoria);
             if (desenho == null)
             {
                 TempData["Erro"] = $"{categoria.Nome}: esta categoria não tem mata-mata de grupos pra refazer.";
@@ -1087,7 +999,7 @@ namespace Padelizou.Controllers
             }
 
             var avaliacao = RefazerComoPrevisto.Avaliar(
-                desenho, CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata) != null,
+                desenho, CruzamentoDoMataMata.Gravado(categoria) != null,
                 deGrupo, doMataMata, classificados);
 
             if (avaliacao.Recusa != null)
@@ -1235,7 +1147,7 @@ namespace Padelizou.Controllers
             //
             // Recalcular custa barato aqui e em lugar nenhum mais: neste status a chave ainda
             // não é pública, ninguém se organizou pra horário nenhum, e nada começou — então
-            // AberturaDoRecalculo devolve a `AberturaDaGrade` do torneio, a mesma origem do
+            // LevasDaGrade.AberturaDoRecalculo devolve a `AberturaDaGrade`, a mesma origem do
             // sorteio, em vez de `DateTime.Now`.
             // ⚠️ REFAZER OS HORÁRIOS VIROU ESCOLHA (10/09/2026). 🗣️ *"não obrigue a refazer os
             // horarios, questione se é para refazer os horarios ou apenas trocar as dupla sem mudar
@@ -1383,7 +1295,7 @@ namespace Padelizou.Controllers
             // que estava no ar um instante atrás.
             await _context.SaveChangesAsync();
             await SubirGruposSeFaltarHorarioAsync(torneio, await SedesAsync(torneio.Id));
-            await GravarAGradePrevistaAsync(torneio);
+            await Robo.GravarAGradePrevistaAsync(torneio.Id);
             await _context.SaveChangesAsync();
 
             var marcados = remarcar.Where(j => j.HorarioPrevisto != null).ToList();
@@ -1395,30 +1307,6 @@ namespace Padelizou.Controllers
                   "Os confrontos não mudaram.";
 
             return VoltarPara(voltarPara, id, filtros);
-        }
-
-        // De onde o recálculo parte.
-        //
-        // Torneio que ainda não começou: a abertura da grade, como no sorteio. Torneio EM
-        // ANDAMENTO: agora — é justamente porque o relógio andou mais que a grade que alguém
-        // apertou o botão. Nunca antes do fim de quem está em quadra: a quadra só vaga quando
-        // o jogo dela acaba.
-        private static DateTime AberturaDoRecalculo(Torneio torneio, IReadOnlyList<Partida> intocados)
-        {
-            if (intocados.Count == 0) return torneio.AberturaDaGrade;
-
-            var agora = DateTime.Now;
-            // Cada jogo em quadra libera pelo tempo da FASE dele (Services/DuracaoDaPartida): a
-            // final de 80 min segura a quadra mais que o jogo de grupo de 50.
-            var calendario = HorarioDoDia.Do(torneio);
-            var liberaQuadra = intocados
-                .Where(p => p.Status == "AoVivo")
-                .Select(p => calendario.DepoisDe(p.HorarioInicioReal ?? p.HorarioPrevisto ?? agora,
-                    DuracaoDaPartida.Minutos(torneio, p.Fase)))
-                .DefaultIfEmpty(calendario.DepoisDe(agora, torneio.TempoPrevistoPartidaMinutos))
-                .Max();
-
-            return agora > liberaQuadra ? agora : liberaQuadra;
         }
 
         // O RECÁLCULO DA GRADE, num lugar só: zera o horário e a quadra de tudo que ainda está
@@ -1484,7 +1372,7 @@ namespace Padelizou.Controllers
 
             EncaixarNasLevas(torneio, remarcar,
                 OcupantesPorDupla(torneio), await QuadrasEmUsoAsync(torneio.Id),
-                AberturaDoRecalculo(torneio, intocados), intocados,
+                LevasDaGrade.AberturaDoRecalculo(torneio, intocados), intocados,
                 await QuadrasPreferidasAsync(torneio.Id),
                 impedimentos ?? JanelasDeImpedimento.PorDupla(torneio),
                 ConcentracaoDeJogos.De(torneio),
@@ -2240,16 +2128,24 @@ namespace Padelizou.Controllers
             {
                 real = partidas.FirstOrDefault(p => p.Id == referencia.PartidaId);
 
-                // A quadra do jogo está tomada na hora nova? Vai pra livre desse horário, em vez de
-                // recusar (Services/HorarioNaMao.QuadraLivre — 🗣️ Rafael: "já bota na livre").
+                // A quadra do jogo está tomada na hora nova — por um jogo ou pela promessa a uma
+                // eliminatória que ainda não nasceu (25/12/2026)? Vai pra livre desse horário, em vez de
+                // recusar (Services/HorarioNaMao.QuadraLivre — 🗣️ Rafael: "já bota na livre"). A promessa a
+                // uma fase SEGUINTE da mesma categoria não segura a quadra: ela espera este jogo acabar e cai
+                // sozinha, com o aviso lá embaixo.
                 var quadrasDoTorneio = await _context.Quadras.Where(q => q.TorneioId == id).ToListAsync();
+                var jogosReaisAgora = ReservasDeHorario.JogosQueExistem(partidas);
+                var promessas = reservas.Where(r => r.CategoriaId != real?.CategoriaId
+                    || DesfazerDoJogo.OrdemDaFase(r.Fase) <= DesfazerDoJogo.OrdemDaFase(real.Fase)).ToList();
+                ReservaDeHorario? PrometidaA(string? quadra) =>
+                    ReservasDeHorario.QuemReservou(promessas, jogosReaisAgora, hora, quadra);
                 if (real != null && real.Status == "Agendada" && !string.IsNullOrWhiteSpace(real.NomeQuadra)
-                    && partidas.Any(p => p.Id != real.Id && p.Status != "Finalizada" && p.HorarioPrevisto == hora
-                        && string.Equals(p.NomeQuadra?.Trim(), real.NomeQuadra.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    && (PrometidaA(real.NomeQuadra) != null
+                        || partidas.Any(p => p.Id != real.Id && p.Status != "Finalizada" && p.HorarioPrevisto == hora
+                            && string.Equals(p.NomeQuadra?.Trim(), real.NomeQuadra.Trim(), StringComparison.OrdinalIgnoreCase))))
                 {
-                    var jogosReaisAgora = ReservasDeHorario.JogosQueExistem(partidas);
                     if (HorarioNaMao.QuadraLivre(real, hora, partidas, quadrasDoTorneio, torneio, sedes,
-                            q => ReservasDeHorario.QuemReservou(reservas, jogosReaisAgora, hora, q) != null) is { } livre)
+                            q => PrometidaA(q) != null) is { } livre)
                     {
                         quadraQueMudou = $"{real.NomeQuadra} → {livre.Nome}";
                         real.NomeQuadra = livre.Nome;
@@ -2259,6 +2155,11 @@ namespace Padelizou.Controllers
                 }
 
                 var motivo = HorarioNaMao.MotivoParaNaoDefinir(real, id, hora, partidas);
+                if (motivo == null && PrometidaA(real?.NomeQuadra) is { } promessa)
+                    motivo = $"A {promessa.NomeQuadra} está prometida pra "
+                        + ReservasDeHorario.Rotulo(promessa,
+                            partidas.FirstOrDefault(p => p.CategoriaId == promessa.CategoriaId)?.Categoria.Nome)
+                        + $" às {hora:dd/MM HH:mm} — mude a quadra antes, ou use a troca ⇄.";
                 if (real == null || motivo != null)
                 {
                     TempData["Erro"] = motivo ?? "Não encontrei o jogo.";

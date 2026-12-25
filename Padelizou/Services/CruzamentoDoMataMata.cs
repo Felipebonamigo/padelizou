@@ -132,6 +132,49 @@ public static class CruzamentoDoMataMata
     }
 
     /// <summary>
+    /// O cruzamento que esta categoria segue: o gravado, quando ele serve pros grupos de AGORA; senão o
+    /// padrão, que é o que a prévia mostra. <c>null</c> = nada previsto por colocação — todos contra todos,
+    /// folga pela campanha (Services/AberturaPelaCampanha) ou categoria sem grupo.
+    /// </summary>
+    /// <remarks>
+    /// 25/12/2026: a prévia já ignorava o desenho que não serve (grupos sorteados de novo em outro número) e
+    /// mostrava o padrão; quem congela e quem cria a chave só perguntavam "tem desenho?". A chave saía
+    /// diferente da prometida. A tela, o congelamento e o robô perguntam aqui.
+    /// </remarks>
+    public static Mapa? Previsto(Models.Categoria categoria)
+    {
+        if (categoria.TodosContraTodos || AberturaPelaCampanha.Ligada(categoria)) return null;
+
+        var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
+        return Gravado(categoria)
+            ?? Padrao(grupos.Select(g => g.Nome).ToList(), ClassificacaoDeGrupos.VagasPorGrupo(categoria),
+                grupos.Select(g => g.Duplas.Count).ToList());
+    }
+
+    /// <summary>O desenho gravado na categoria, quando ele serve pros grupos de agora.</summary>
+    public static Mapa? Gravado(Models.Categoria categoria) =>
+        Ler(categoria.CruzamentoDoMataMata) is { } desenho && Conferir(desenho, VagasDe(categoria)) == null
+            ? desenho : null;
+
+    /// <summary>
+    /// Grava o cruzamento previsto, pra que a chave de verdade não possa sair diferente do que foi prometido.
+    /// </summary>
+    public static void Congelar(Models.Categoria categoria)
+    {
+        if (Previsto(categoria) is { } desenho) categoria.CruzamentoDoMataMata = desenho.Escrever();
+    }
+
+    // As vagas que a categoria tem, pelas colocações que classificam — é contra elas que um desenho é
+    // conferido. Dos grupos, e não dos jogos: o mata-mata ainda não existe.
+    public static List<ChaveamentoMataMata.Classificado> VagasDe(Models.Categoria categoria) =>
+        categoria.GruposTorneio
+            .OrderBy(g => g.Nome)
+            .SelectMany(g => Enumerable.Range(1, ClassificacaoDeGrupos.VagasPorGrupo(categoria))
+                .Select(posicao => new ChaveamentoMataMata.Classificado(
+                    DuplaId: 0, Grupo: g.Nome, Vitorias: 0, Saldo: 0, Posicao: posicao)))
+            .ToList();
+
+    /// <summary>
     /// Aplica o desenho: devolve a primeira fase como o motor devolveria, mas com os cruzamentos
     /// que o organizador escolheu.
     /// </summary>

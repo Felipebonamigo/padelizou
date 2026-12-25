@@ -114,13 +114,17 @@ public class DeuProblemaParte2Tests
     }
 
     // 🕳️ Visto no app: quem desiste de manhã deixa W.O. nos horários da tarde, e "já tem jogo encerrado
-    // dali em diante" travava a chuva do dia inteiro. O W.O. não foi jogado: não ocupa horário.
-    [Fact]
-    public async Task Wo_de_jogo_futuro_nao_impede_de_empurrar_os_outros()
+    // dali em diante" travava a chuva do dia inteiro. O W.O. não foi jogado: não ocupa horário. Nem o
+    // jogo das 16h adiantado, que acabou às 9h30 (25/12/2026).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Jogo_da_tarde_resolvido_de_manha_nao_impede_de_empurrar_os_outros(bool porWo)
     {
         var (ctx, t, c, org, d) = Montar();
         var wo = Jogo(ctx, c, d[0], d[1], "Finalizada", Dia.AddHours(16));
-        wo.MotivoDoEncerramento = EncerramentoPorWo.Motivo;
+        if (porWo) wo.MotivoDoEncerramento = EncerramentoPorWo.Motivo;
+        else wo.HorarioFimReal = Dia.AddHours(9).AddMinutes(30);
         var falta = Jogo(ctx, c, d[2], d[3], "Agendada", Dia.AddHours(10));
         ctx.SaveChanges();
 

@@ -7571,7 +7571,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                            se o primeiro passar quem enfrenta" — e "cuidado para nao mexer nada no que
                            ja tem do ER hoje, isso é para os próximos torneios".
 
-                           ⚠️ O campo abre com o desenho QUE O MOTOR FARIA (CruzamentoDoMataMata.Padrao),
+                           ⚠️ O campo abre com o desenho QUE O MOTOR FARIA (CruzamentoDoMataMata.Previsto),
                            e não vazio: abrir a tela e salvar sem mexer produz a MESMA chave de antes.
                            Vazio, o sistema volta a montar sozinho — é o desfazer desta tela.
 
@@ -7581,13 +7581,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                              && ViewBag.PodeAprovarChaves == true
                              && categoria.GruposTorneio.Count > 0)
                         {
-                            var gruposDaCategoria = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Nome).ToList();
-                            var duplasPorGrupo = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Duplas.Count).ToList();
-                            var desenhoAtual = Padelizou.Services.CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata)
-                                            ?? Padelizou.Services.CruzamentoDoMataMata.Padrao(
-                                                   gruposDaCategoria,
-                                                   Padelizou.Services.ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                                                   duplasPorGrupo);
+                            var desenhoAtual = Padelizou.Services.CruzamentoDoMataMata.Previsto(categoria);
 
                             if (desenhoAtual != null)
                             {
@@ -7599,7 +7593,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                         <p class="small text-muted mb-2">
                                             Quem cruza com quem quando os grupos acabarem — e, por consequência, o
                                             caminho de cada um até a final.
-                                            @if (categoria.CruzamentoDoMataMata == null)
+                                            @if (Padelizou.Services.CruzamentoDoMataMata.Gravado(categoria) == null)
                                             {
                                                 <span>Hoje quem monta é o sistema; o que está aí embaixo é o que ele faria.</span>
                                             }
@@ -7675,13 +7669,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                              && categoria.GruposTorneio.Count > 0
                              && mostraORefazer)
                         {
-                            var gruposPrevisto = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Nome).ToList();
-                            var tamanhosPrevisto = categoria.GruposTorneio.OrderBy(g => g.Nome).Select(g => g.Duplas.Count).ToList();
-                            var previsto = Padelizou.Services.CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata)
-                                        ?? Padelizou.Services.CruzamentoDoMataMata.Padrao(
-                                               gruposPrevisto,
-                                               Padelizou.Services.ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                                               tamanhosPrevisto);
+                            var previsto = Padelizou.Services.CruzamentoDoMataMata.Previsto(categoria);
 
                             if (previsto != null)
                             {

@@ -272,8 +272,10 @@ public class DesfazerDoJogoTests
 
         // A dupla 2 não apareceu… e chegou atrasada.
         await TestInfra.NovoPartidasController(ctx, org.Id).RegistrarWo(jogo.Id, duplas[1].Id);
-        await TestInfra.NovoPartidasController(ctx, org.Id).ReabrirPartida(jogo.Id);
+        var mesa = TestInfra.NovoPartidasController(ctx, org.Id);
+        await mesa.ReabrirPartida(jogo.Id);
 
+        Assert.Contains("sem placar", mesa.TempData["Sucesso"] as string);
         var reaberto = await ctx.Partidas.SingleAsync(p => p.Id == jogo.Id);
         Assert.Equal((0, 0), (reaberto.GamesDupla1 ?? 0, reaberto.GamesDupla2 ?? 0));
         Assert.Equal((0, 0), (reaberto.SetsDupla1 ?? 0, reaberto.SetsDupla2 ?? 0));

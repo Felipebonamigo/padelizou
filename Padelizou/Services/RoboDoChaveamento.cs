@@ -90,8 +90,9 @@ public partial class RoboDoChaveamento
         // a própria prévia escrita como desenho, então "seguir o previsto" e "seguir o
         // desenho" viraram a mesma coisa — uma régua só.
         //
-        // ⚠️ QUEM DESENHOU À MÃO CONTINUA MANDANDO: o `Ler` vem primeiro e o `Padrao` só entra
-        // quando não há desenho nenhum. É o *"a menos que eu solicite alguma alteração"*.
+        // ⚠️ QUEM DESENHOU À MÃO CONTINUA MANDANDO: o gravado vem primeiro e o `Padrao` só entra
+        // quando não há desenho, ou quando ele não serve pros grupos de agora (`Previsto`). É o *"a
+        // menos que eu solicite alguma alteração"*.
         //
         // ⚠️ E ISSO LIGA O AVANÇO PARCIAL DOS GRUPOS pra toda categoria, não só pras
         // desenhadas — o jogo nasce assim que os DOIS grupos dele fecham, que é o pedido de
@@ -105,28 +106,22 @@ public partial class RoboDoChaveamento
             return;
         }
 
-        var desenho = CruzamentoDoMataMata.Ler(categoria.CruzamentoDoMataMata);
-
-        if (desenho == null)
+        if (CruzamentoDoMataMata.Previsto(categoria) is { } desenho)
         {
-            var grupos = categoria.GruposTorneio.OrderBy(g => g.Nome).ToList();
-            desenho = CruzamentoDoMataMata.Padrao(
-                grupos.Select(g => g.Nome).ToList(),
-                ClassificacaoDeGrupos.VagasPorGrupo(categoria),
-                grupos.Select(g => g.Duplas.Count).ToList());
-
-            // Gravado, e não só usado: é o que a tela mostra ao organizador e o que ele edita
-            // se quiser outra coisa. Um cruzamento que existe só dentro desta chamada seria
-            // invisível pra quem precisa conferi-lo.
-            if (desenho != null)
+            if (CruzamentoDoMataMata.Gravado(categoria) == null)
             {
-                categoria.CruzamentoDoMataMata = desenho.Escrever();
+                // Com jogo de mata-mata já criado, o cruzamento é o dele: trocar de desenho no meio poria a
+                // mesma dupla em dois jogos (25/12/2026).
+                if (await _context.Partidas.AnyAsync(p => p.CategoriaId == categoriaId
+                        && !(p.Fase == "Fase de Grupos" || p.Fase.StartsWith("Grupo ")))) return;
+
+                // Gravado, e não só usado: é o que a tela mostra ao organizador e o que ele edita
+                // se quiser outra coisa. Um cruzamento que existe só dentro desta chamada seria
+                // invisível pra quem precisa conferi-lo.
+                CruzamentoDoMataMata.Congelar(categoria);
                 await _context.SaveChangesAsync();
             }
-        }
 
-        if (desenho != null)
-        {
             await MontarAberturaDesenhadaAsync(categoria, torneioId, desenho, partidasDeGrupo);
             return;
         }
@@ -134,6 +129,28 @@ public partial class RoboDoChaveamento
         // Sobra pra quem não tem grupo de onde tirar vaga (categoria sem GruposTorneio): o
         // `Padrao` devolve null e quem decide é o motor de sempre.
         await MontarMataMataDosGruposSemDesenhoAsync(categoria, torneioId, partidasDeGrupo);
+    }
+
+    /// <summary>
+    /// Um grupo fechou: a abertura do mata-mata recebe quem classificou e, se algum jogo dela já tinha
+    /// acabado, a rodada seguinte recebe o vencedor.
+    /// </summary>
+    /// <remarks>
+    /// 25/12/2026: com grupo aberto a quartas que acaba não avança (a folga sai da classificação), e
+    /// depois ninguém voltava a perguntar — a semifinal que já tinha as duas duplas esperava a outra quartas.
+    /// Fora de <see cref="MontarMataMataDosGruposAsync"/> porque é ela que <see cref="AvancarFaseAsync"/> chama.
+    /// </remarks>
+    public async Task GrupoFechouAsync(int categoriaId, int? torneioId)
+    {
+        await MontarMataMataDosGruposAsync(categoriaId, torneioId);
+
+        var acabadas = await _context.Partidas
+            .Where(p => p.CategoriaId == categoriaId && p.Status == "Finalizada")
+            .Select(p => p.Fase)
+            .Distinct()
+            .ToListAsync();
+        var abertura = acabadas.Where(ChaveamentoMataMata.EhFaseDeMataMata).OrderBy(OrdemDasFases.Posto).FirstOrDefault();
+        if (abertura != null) await AvancarFaseAsync(categoriaId, torneioId, abertura);
     }
 
     // O caminho de SEMPRE: a fase de grupos inteira fecha e o motor semeia a primeira rodada
@@ -256,10 +273,10 @@ public partial class RoboDoChaveamento
             pontosDoDesempate, classificamPorGrupo);
         if (CruzamentoDoMataMata.Conferir(desenho, provisorios) != null)
         {
-            // Desenho que não serve NÃO adianta nada, mas também não pode atrapalhar: a
-            // categoria volta a ser exatamente o que era antes de alguém desenhar — espera a
-            // fase de grupos inteira e o motor semeia. (O `MontarPrimeiraFase` lá dentro faz a
-            // mesma conferência e cai na mesma decisão: uma régua só.)
+            // Só acontece com grupo menor que o número de classificados: a vaga do desenho não tem
+            // quem a ocupe. A categoria espera a fase de grupos inteira e o motor semeia quem
+            // existe. (O `MontarPrimeiraFase` lá dentro faz a mesma conferência e cai na mesma
+            // decisão: uma régua só.)
             if (partidasDeGrupo.Any(p => p.Status != "Finalizada")) return;
 
             await MontarMataMataDosGruposSemDesenhoAsync(categoria, torneioId, partidasDeGrupo);
@@ -957,6 +974,66 @@ public partial class RoboDoChaveamento
                 if (NomeDoVencedor(p) is string nome && numero.TryGetValue(p.Id, out var n))
                     vencedores[(p.Fase, n)] = nome;
             return vencedores;
+        }
+
+        /// <summary>
+        /// Grava a hora (e a quadra) de cada eliminatória que a PRÉVIA está prometendo, pra que o
+        /// jogo nasça no horário que o jogador leu — e não no que o encaixe daquele momento achar.
+        /// Quem chama grava no banco.
+        /// </summary>
+        /// <remarks>
+        /// ⚠️ REUSA O `ReservaDeHorario`, e isso é o degrau 2 da escada do CLAUDE.md: a tabela já
+        /// existe, é chaveada por `(categoria, fase, número)` — a MESMA numeração com que a prévia
+        /// cita o jogo — e já tem TRÊS consumidores obedecendo a ela: a prévia, o robô ao criar a
+        /// rodada, e o reencaixe quando outra categoria avança. Nada disso precisa de código novo.
+        ///
+        /// ⚠️ E O 3-EM-2 MORRE DE BRINDE: `ReservasDeHorario.AindaPorNascer` já injeta os slots
+        /// reservados no `intocados` do encaixe. Hoje ela não protege quase nada porque quase não
+        /// existem reservas; com o sorteio gravado, o robô passa a enxergar o que foi prometido às
+        /// OUTRAS categorias e para de marcar em cima — que é exatamente o que pôs três jogos num
+        /// horário de duas quadras no ER.
+        ///
+        /// ⚠️ NÃO SOBRESCREVE O QUE JÁ EXISTE: a PK composta faz re-gravar ser UPDATE, mas uma
+        /// reserva já gravada é escolha de alguém (o organizador mexeu na mão, ou uma aprovação
+        /// anterior já prometeu). A mão sempre ganha da promessa automática.
+        ///
+        /// `soDaCategoria`: refazer a chave de UMA categoria só promete os jogos dela
+        /// (Services/ChaveDaCategoria).
+        /// </remarks>
+        public async Task GravarAGradePrevistaAsync(int torneioId, int? soDaCategoria = null)
+        {
+            var jogos = await _context.Partidas.Where(p => p.TorneioId == torneioId).ToListAsync();
+            var projecao = await ProjetarProximasFasesAsync(torneioId, jogos);
+
+            // ⚠️ O BANCO **E** O QUE JÁ ESTÁ NO TRACKER. Só o banco deixa passar a reserva que
+            // foi `Add`-ada e ainda não salva nesta mesma unidade de trabalho — e aí o segundo
+            // `Add` estoura com "another instance with the same key value is already being
+            // tracked", que é exceção na cara de quem clicou em "aprovar".
+            var doBanco = await _context.ReservasDeHorario
+                .Where(r => r.Categoria.TorneioId == torneioId)
+                .Select(r => new { r.CategoriaId, r.Fase, r.Numero })
+                .ToListAsync();
+
+            var gravadas = doBanco.Select(r => (r.CategoriaId, r.Fase, r.Numero))
+                .Concat(_context.ReservasDeHorario.Local.Select(r => (r.CategoriaId, r.Fase, r.Numero)))
+                .ToHashSet();
+
+            foreach (var jogo in projecao.Jogos)
+            {
+                if (jogo.CategoriaId is not int categoriaId) continue;
+                if (soDaCategoria is int uma && categoriaId != uma) continue;
+                if (jogo.Horario is not DateTime quando) continue;
+                if (!gravadas.Add((categoriaId, jogo.Fase, jogo.Numero))) continue;
+
+                _context.ReservasDeHorario.Add(new ReservaDeHorario
+                {
+                    CategoriaId = categoriaId,
+                    Fase = jogo.Fase,
+                    Numero = jogo.Numero,
+                    Horario = quando,
+                    NomeQuadra = jogo.Quadra,
+                });
+            }
         }
 
         public async Task<Projecao> ProjetarProximasFasesAsync(

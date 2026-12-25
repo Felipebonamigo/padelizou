@@ -25,7 +25,7 @@ namespace Padelizou.Tests;
 // escrever.
 public class FinalizarEmDobroNaoDuplicaAFaseTests
 {
-    private static DbPadelContext ContextoSobre(string banco, IInterceptor? interceptor = null)
+    internal static DbPadelContext ContextoSobre(string banco, IInterceptor? interceptor = null)
     {
         var opcoes = new DbContextOptionsBuilder<DbPadelContext>().UseInMemoryDatabase(banco);
         if (interceptor != null) opcoes.AddInterceptors(interceptor);
@@ -65,7 +65,7 @@ public class FinalizarEmDobroNaoDuplicaAFaseTests
 
     // Segura UM SaveChanges do contexto — o primeiro que satisfizer a condição — até o teste
     // liberar. É o que permite parar uma requisição no meio, num ponto exato, sem relógio.
-    private sealed class SeguraOSalvar : SaveChangesInterceptor
+    internal sealed class SeguraOSalvar : SaveChangesInterceptor
     {
         private readonly Func<ChangeTracker, bool> _quando;
         private readonly TaskCompletionSource _chegou = new(TaskCreationOptions.RunContinuationsAsynchronously);

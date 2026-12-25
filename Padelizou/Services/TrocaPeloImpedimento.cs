@@ -8,15 +8,17 @@ namespace Padelizou.Services;
 // trocando com algum outro sem impedimento, mas trocando apenas os jogos dessa dupla com um
 // outro, sem trocar todos"*.
 //
-// Cada jogo da dupla que caiu dentro do impedimento troca HORÁRIO E QUADRA com outro jogo — a
-// mesma troca do botão "Trocar horários" da aba Jogos, só que escolhida aqui. Refazer a grade
-// inteira mexeria no horário de quem já se organizou; isto mexe em dois jogos por vez.
+// Cada jogo da dupla que caiu dentro do impedimento troca DE VAGA com outro jogo — a mesma troca do
+// botão "Trocar horários" da aba Jogos (Services/TrocaDeHorario: hora, quadra, clube e lugar na
+// linha), só que escolhida aqui. Refazer a grade inteira mexeria no horário de quem já se
+// organizou; isto mexe em dois jogos por vez.
 //
 // Um jogo serve de par quando:
 //   - ainda não começou (Agendada, com hora);
 //   - é da MESMA ETAPA: grupo com grupo (de qualquer categoria), ou mata-mata da mesma categoria
 //     e da mesma fase — trocar grupo com quartas poria as quartas antes do grupo que as decide;
 //   - tem a mesma duração (a vaga de um cabe o outro);
+//   - cada categoria pode jogar no clube da vaga nova;
 //   - ninguém dos dois jogos fica dentro de impedimento depois da troca;
 //   - ninguém dos dois jogos fica em duas quadras ao mesmo tempo depois da troca.
 // Entre os que servem, o mais perto do horário original — o jogo anda o mínimo.
@@ -29,7 +31,7 @@ public static class TrocaPeloImpedimento
 
     public static Resultado Resolver(IReadOnlyList<Partida> jogos, int duplaId,
         IReadOnlyDictionary<int, (DateTime Inicio, DateTime Fim)[]> janelas,
-        IReadOnlyDictionary<int, int[]> ocupantes, Func<Partida, TimeSpan> duracao)
+        IReadOnlyDictionary<int, int[]> ocupantes, Func<Partida, TimeSpan> duracao, SedesDoTorneio? sedes = null)
     {
         var trocas = new List<(Partida, Partida)>();
         var semTroca = new List<Partida>();
@@ -70,7 +72,8 @@ public static class TrocaPeloImpedimento
 
             var par = jogos
                 .Where(o => !ReferenceEquals(o, meu) && Mexivel(o) && MesmaEtapa(meu, o)
-                    && duracao(o) == duracao(meu))
+                    && duracao(o) == duracao(meu)
+                    && TrocaDeHorario.MotivoParaNaoTrocar(meu, o, meu.TorneioId ?? 0, sedes) == null)
                 .Where(o => !JogoImpedido(meu, o.HorarioPrevisto!.Value) && !JogoImpedido(o, antes))
                 .Where(o => Livres(meu, o.HorarioPrevisto!.Value, meu, o) && Livres(o, antes, meu, o))
                 .OrderBy(o => Math.Abs((o.HorarioPrevisto!.Value - antes).Ticks))
@@ -82,8 +85,7 @@ public static class TrocaPeloImpedimento
                 continue;
             }
 
-            (meu.HorarioPrevisto, par.HorarioPrevisto) = (par.HorarioPrevisto, meu.HorarioPrevisto);
-            (meu.NomeQuadra, par.NomeQuadra) = (par.NomeQuadra, meu.NomeQuadra);
+            TrocaDeHorario.Trocar(meu, par);
             trocas.Add((meu, par));
         }
 

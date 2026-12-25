@@ -412,7 +412,18 @@ public class CruzamentoDoMataMataTests
     {
         var fonte = File.ReadAllText(Path.Combine(PastaDoProjeto(), "Views", "Torneios", "Details.cshtml"));
 
-        Assert.Contains("CruzamentoDoMataMata.Padrao", fonte);
+        Assert.Contains("CruzamentoDoMataMata.Previsto(categoria)", fonte);
+
+        var categoria = new Categoria { Nome = "4ª Masculina", Codigo = "M4" };
+        foreach (var letra in new[] { "A", "B", "C" })
+            categoria.GruposTorneio.Add(new GrupoTorneio
+            {
+                Nome = "Grupo " + letra,
+                Duplas = new List<Dupla> { new(), new(), new() },
+            });
+        var doMotor = CruzamentoDoMataMata.Padrao(
+            new[] { "Grupo A", "Grupo B", "Grupo C" }, 2, new[] { 3, 3, 3 })!.Escrever();
+        Assert.Equal(doMotor, CruzamentoDoMataMata.Previsto(categoria)!.Escrever());
     }
 
     private static string PastaDoProjeto()

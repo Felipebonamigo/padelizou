@@ -157,7 +157,7 @@ public class EncerramentoDaPartida
         {
             if (FasesTorneio.EhFaseDeGrupos(partida.Fase))
             {
-                await _robo.MontarMataMataDosGruposAsync(partida.CategoriaId, torneioId);
+                await _robo.GrupoFechouAsync(partida.CategoriaId, torneioId);
             }
             else if (ChaveamentoMataMata.ProximaFase(partida.Fase) != null)
             {
@@ -409,13 +409,14 @@ public class EncerramentoDaPartida
 
         try
         {
-            var agendadas = await _context.Partidas
+            // As que estão em quadra vão junto: é por elas que se sabe que um W.O. não liberou quadra nenhuma.
+            var porJogar = await _context.Partidas
                 .Include(p => p.Dupla1)
                 .Include(p => p.Dupla2)
-                .Where(p => p.TorneioId == terminada.TorneioId && p.Status == "Agendada")
+                .Where(p => p.TorneioId == terminada.TorneioId && p.Status != "Finalizada")
                 .ToListAsync();
 
-            var proxima = AvisosDoDiaDeJogo.ProximaAposTerminar(terminada, agendadas, DateTime.Now);
+            var proxima = AvisosDoDiaDeJogo.ProximaAposTerminar(terminada, porJogar, DateTime.Now);
             if (proxima == null) return;
 
             // O clube da quadra, pro aviso não mandar quem está no clube A correr pra uma quadra

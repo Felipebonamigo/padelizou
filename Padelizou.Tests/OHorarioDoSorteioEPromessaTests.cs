@@ -110,7 +110,7 @@ public class OHorarioDoSorteioEPromessaTests
     // simples volta a ser possível"*.
     //
     // ✅ FOI HOJE. A aprovação da chave passou a GRAVAR a grade prevista como reserva
-    // (TorneiosController.Chaves.GravarAGradePrevistaAsync), e a promessa deixou de ser
+    // (RoboDoChaveamento.GravarAGradePrevistaAsync), e a promessa deixou de ser
     // recalculada: é lida de uma linha. Medido no mesmo cenário — 14:40 antes, 14:40 depois.
     //
     // O que ele garante agora é o que o Felipe pediu com todas as letras: *"o chaveamento fixo,

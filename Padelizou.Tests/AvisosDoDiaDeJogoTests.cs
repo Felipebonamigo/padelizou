@@ -48,6 +48,31 @@ public class AvisosDoDiaDeJogoTests
         Assert.Equal(certa.Id, escolhida!.Id);
     }
 
+    // W.O. LANÇADO ANTES DA HORA (25/12/2026): ninguém saiu da quadra, então ela não vagou. O aviso saía
+    // com outro jogo rolando nela — e, como só sai uma vez, a chamada de verdade não vinha depois.
+    [Fact]
+    public void W_O_nao_chama_o_proximo_enquanto_tem_jogo_na_quadra()
+    {
+        var faltaram = Jogo("Finalizada", "Quadra 1", Sabado.AddMinutes(50));
+        faltaram.MotivoDoEncerramento = EncerramentoPorWo.Motivo;
+        var emQuadra = Jogo("AoVivo", "Quadra 1", Sabado);
+        var seguinte = Jogo("Agendada", "Quadra 1", Sabado.AddMinutes(100));
+        var agora = Sabado.AddMinutes(45);
+
+        Assert.Null(AvisosDoDiaDeJogo.ProximaAposTerminar(faltaram, new[] { emQuadra, seguinte }, agora));
+        // Quadra vazia, ou jogo só na quadra do lado: aí ela está livre mesmo.
+        Assert.Equal(seguinte.Id, AvisosDoDiaDeJogo.ProximaAposTerminar(faltaram, new[] { seguinte }, agora)!.Id);
+        emQuadra.NomeQuadra = "Quadra 2";
+        Assert.Equal(seguinte.Id, AvisosDoDiaDeJogo.ProximaAposTerminar(faltaram, new[] { emQuadra, seguinte }, agora)!.Id);
+
+        // Sem nome de quadra (o "por ordem") não dá pra saber qual delas: vale se o jogo do W.O. já tinha
+        // ido pra quadra. Se foi, ele a deixou livre.
+        faltaram.NomeQuadra = emQuadra.NomeQuadra = seguinte.NomeQuadra = null;
+        Assert.Null(AvisosDoDiaDeJogo.ProximaAposTerminar(faltaram, new[] { emQuadra, seguinte }, agora));
+        faltaram.HorarioInicioReal = agora.AddMinutes(-10);
+        Assert.Equal(seguinte.Id, AvisosDoDiaDeJogo.ProximaAposTerminar(faltaram, new[] { emQuadra, seguinte }, agora)!.Id);
+    }
+
     [Fact]
     public void Entre_dois_da_mesma_quadra_avisa_o_mais_cedo()
     {

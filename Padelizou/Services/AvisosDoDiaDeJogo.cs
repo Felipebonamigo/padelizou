@@ -29,11 +29,21 @@ public static class AvisosDoDiaDeJogo
     //
     // O corte é depois da escolha de propósito: a lista vem ordenada por horário, então se a
     // primeira já está longe demais, todas as outras estão mais longe ainda.
-    public static Partida? ProximaAposTerminar(Partida terminada, IEnumerable<Partida> candidatas, DateTime agora) =>
-        ProximaNaQuadra(terminada, candidatas.Where(p => p.AvisoProximoEnviadoEm == null))
+    //
+    // ⚠️ W.O. DE JOGO QUE NEM FOI PRA QUADRA NÃO LIBERA A QUADRA (25/12/2026): com outro jogo rolando ali,
+    // o aviso chamava quatro pessoas pra uma quadra em uso — e gastava o "avisa uma vez só" delas.
+    public static Partida? ProximaAposTerminar(
+        Partida terminada, IReadOnlyCollection<Partida> porJogar, DateTime agora)
+    {
+        if (EncerramentoPorWo.Foi(terminada) && terminada.HorarioInicioReal == null
+            && porJogar.Any(p => p.Id != terminada.Id && p.Status == "AoVivo" && MesmoLugar(p, terminada)))
+            return null;
+
+        return ProximaNaQuadra(terminada, porJogar.Where(p => p.AvisoProximoEnviadoEm == null))
             is { HorarioPrevisto: { } previsto } proxima && previsto - agora <= AntecedenciaMaxima
                 ? proxima
                 : null;
+    }
 
     // A mesma regra SEM a trava de "avisa uma vez só" — porque a tela não é um aviso.
     //
