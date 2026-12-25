@@ -1,7 +1,7 @@
 @model AvisoJogo
 @{
     ViewData["Title"] = "Aviso Publicado - Padelizou";
-    int totalEmail = ViewBag.TotalEmail;
+    int totalAvisados = ViewBag.TotalAvisados;
     var jogadoresWhatsApp = (List<(string Nome, string Link)>)ViewBag.JogadoresWhatsApp;
 }
 
@@ -16,16 +16,16 @@
                     no dia <strong>@Model.DataHora.ToString("dd/MM/yyyy 'às' HH:mm")</strong>.
                 </p>
 
-                @if (totalEmail > 0)
+                @if (totalAvisados > 0)
                 {
                     <div class="alert alert-success">
-                        <i class="bi bi-envelope-check"></i> E-mail enviado para @totalEmail jogador(es) que combinam com esse jogo.
+                        <i class="bi bi-bell"></i> Aviso mandado pelo app pra @totalAvisados @(totalAvisados == 1 ? "jogador que combina" : "jogadores que combinam") com esse jogo.
                     </div>
                 }
                 else
                 {
                     <div class="alert alert-light border">
-                        Nenhum jogador com e-mail ativado combina com esse aviso ainda.
+                        Nenhum jogador combina com esse aviso ainda.
                     </div>
                 }
 

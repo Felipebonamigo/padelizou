@@ -688,7 +688,7 @@
                     } else {
                         var html = '<option value="">' + rotuloVazio[nome] + '</option>';
                         $.each(chaves, function (i, chave) {
-                            html += '<option value="' + chave + '">' + rotuloDe(nome, chave, possiveis) + '</option>';
+                            html += '<option value="' + chave + '">' + pdzTexto(rotuloDe(nome, chave, possiveis)) + '</option>';
                         });
                         dim.seletor.html(html).val(escolhida).prop('disabled', false);
                     }
@@ -710,12 +710,13 @@
 
                 if (fechou) {
                     var o = sobraram[0];
+                    var local = locaisPorId[atual.local];
                     $('#hidden-professor-id').val(o.professorId);
                     $('#hidden-local-id').val(o.localId);
                     $('#hidden-data-hora').val(o.valor);
                     $('#resumo-texto').html('Tudo certo: <strong>' + rotuloDoDia(atual.dia) + '</strong> às <strong>'
-                        + atual.hora + '</strong> com <strong>' + rotuloDe('professor', atual.professor, sobraram)
-                        + '</strong>, em <strong>' + (locaisPorId[atual.local] || {}).nome + '</strong>.');
+                        + atual.hora + '</strong> com <strong>' + pdzTexto(rotuloDe('professor', atual.professor, sobraram))
+                        + '</strong>, em <strong>' + pdzTexto(local && local.nome) + '</strong>.');
                     prepararLocal(atual.local);
                     $btn.prop('disabled', false);
                     return;

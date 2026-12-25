@@ -280,6 +280,11 @@ public class ClubeGestaoController : Controller
         return regra?.Preco ?? 0;
     }
 
+    // O clube que a pessoa administra e a quadra do formulário são duas informações: a segunda
+    // vem do navegador, e só vale se for daquele clube.
+    private Task<bool> QuadraEhDoClubeAsync(int quadraId, int clubeId) =>
+        _context.QuadrasClube.AnyAsync(q => q.Id == quadraId && q.ClubeId == clubeId);
+
     // ===================== BLOQUEIO DE HORÁRIO =====================
 
     [HttpPost]
@@ -287,6 +292,7 @@ public class ClubeGestaoController : Controller
         int duracaoMinutos, string motivo)
     {
         if (!await PodeGerenciarAsync(clubeId)) return Forbid();
+        if (!await QuadraEhDoClubeAsync(quadraId, clubeId)) return NotFound();
 
         bool jaOcupado = await _context.MarcacoesJogo.AnyAsync(m =>
             m.QuadraClubeId == quadraId && m.DataHora == dataHora && m.Status != "Cancelada");
@@ -349,8 +355,7 @@ public class ClubeGestaoController : Controller
             return Voltar();
         }
 
-        var quadra = await _context.QuadrasClube.FirstOrDefaultAsync(q => q.Id == quadraId && q.ClubeId == clubeId);
-        if (quadra == null) return NotFound();
+        if (!await QuadraEhDoClubeAsync(quadraId, clubeId)) return NotFound();
 
         // A razão de existir do balcão é impedir venda dupla — então aqui o conflito é
         // recusado com a mesma régua da reserva do site.
@@ -446,6 +451,7 @@ public class ClubeGestaoController : Controller
         DateTime primeiraData, int duracaoMinutos, int semanas)
     {
         if (!await PodeGerenciarAsync(clubeId)) return Forbid();
+        if (!await QuadraEhDoClubeAsync(quadraId, clubeId)) return NotFound();
 
         semanas = Math.Clamp(semanas, 1, 52);
         var mensalidadeId = Guid.NewGuid();

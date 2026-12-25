@@ -215,6 +215,92 @@ public class QuemMarcaOPlacarTests
         Assert.Equal("https://youtube.com/original", depois.LinkTransmissao);
     }
 
+    // A ação volta pra cá deixando recado ("o set ainda não terminou — confira o placar"), e a tela
+    // não tinha onde mostrar: a pessoa salvava, a página piscava e nada dizia por quê.
+    [Theory]
+    [InlineData("Erro")]
+    [InlineData("Sucesso")]
+    public void A_tela_do_placar_mostra_o_recado_da_acao(string recado) =>
+        Assert.Contains($"@TempData[\"{recado}\"]",
+            File.ReadAllText(Path.Combine(CadaUmNoSeuTests.Pasta("Views"), "Partidas", "ControlePlacar.cshtml")));
+
+    // ── Encerrou, a palavra é da organização (25/12/2026) ─────────────────────────────
+
+    [Theory]
+    [InlineData("Finalizada")]   // trocar o resultado
+    [InlineData("AoVivo")]       // reabrir pela porta do placar
+    [InlineData("Agendada")]     // e voltar pra agendado
+    public async Task Jogo_encerrado_nao_muda_pela_mao_de_quem_joga(string status)
+    {
+        // A regra do topo de Services/QuemMarcaOPlacar: reabrir é da organização, em qualquer
+        // modo. O botão de reabrir já obedecia; salvar o placar por cima dava no mesmo.
+        using var ctx = TestInfra.NovoContexto();
+        var (partida, emQuadra, _, _) = MontarCenario(ctx, QuemMarcaOPlacar.Inscritos);
+        partida.Status = "Finalizada";
+        (partida.GamesDupla1, partida.GamesDupla2, partida.VencedorId) = (3, 6, partida.Dupla2Id);
+        ctx.SaveChanges();
+
+        var controller = TestInfra.NovoPartidasController(ctx, emQuadra.Id);
+        await controller.ControlePlacar(partida.Id, status, 6, 0, null, null);
+
+        Assert.Equal(("Finalizada", 3, 6, partida.Dupla2Id),
+            (partida.Status, partida.GamesDupla1, partida.GamesDupla2, partida.VencedorId));
+        Assert.Contains("organização", (string?)controller.TempData["Erro"]);
+    }
+
+    [Fact]
+    public async Task Jogo_em_quadra_nao_volta_pra_agendado_pela_mao_de_quem_joga()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (partida, emQuadra, _, _) = MontarCenario(ctx, QuemMarcaOPlacar.JogadoresEmQuadra);
+
+        await TestInfra.NovoPartidasController(ctx, emQuadra.Id).ControlePlacar(partida.Id, "Agendada", 0, 0, null, null);
+
+        Assert.Equal("AoVivo", partida.Status);
+    }
+
+    [Fact]
+    public async Task Quem_joga_continua_marcando_e_encerrando_o_proprio_jogo()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (partida, emQuadra, _, _) = MontarCenario(ctx, QuemMarcaOPlacar.JogadoresEmQuadra);
+
+        await TestInfra.NovoPartidasController(ctx, emQuadra.Id).ControlePlacar(partida.Id, "Finalizada", 6, 3, null, null);
+
+        Assert.Equal(("Finalizada", partida.Dupla1Id), (partida.Status, partida.VencedorId));
+    }
+
+    [Fact]
+    public async Task A_organizacao_continua_corrigindo_jogo_encerrado()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (partida, _, _, _) = MontarCenario(ctx, QuemMarcaOPlacar.Inscritos);
+        partida.Status = "Finalizada";
+        (partida.GamesDupla1, partida.GamesDupla2, partida.VencedorId) = (3, 6, partida.Dupla2Id);
+        ctx.SaveChanges();
+        var organizador = ctx.TorneioOrganizadores.First(o => o.TorneioId == partida.TorneioId).JogadorId;
+
+        await TestInfra.NovoPartidasController(ctx, organizador).ControlePlacar(partida.Id, "Finalizada", 6, 3, null, null);
+
+        Assert.Equal((6, 3, partida.Dupla1Id), (partida.GamesDupla1, partida.GamesDupla2, partida.VencedorId));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Qualquer coisa")]
+    public async Task Situacao_que_nao_existe_nao_e_gravada(string status)
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (partida, _, _, _) = MontarCenario(ctx, QuemMarcaOPlacar.Organizacao);
+        var organizador = ctx.TorneioOrganizadores.First(o => o.TorneioId == partida.TorneioId).JogadorId;
+
+        var resposta = await TestInfra.NovoPartidasController(ctx, organizador)
+            .ControlePlacar(partida.Id, status, 6, 3, null, null);
+
+        Assert.IsType<BadRequestResult>(resposta);
+        Assert.Equal("AoVivo", partida.Status);
+    }
+
     // ── A régua pura (a mesma que as telas usam pra desenhar o lápis) ─────────────────
 
     [Fact]

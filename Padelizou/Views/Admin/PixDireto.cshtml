@@ -114,7 +114,7 @@
                     </div>
                     <div class="d-flex gap-2">
                         <form asp-action="ConfirmarPix" method="post"
-                              onsubmit="return confirm('O Pix de @p.Valor.ToString("C") apareceu no extrato? Confirmar dá baixa e libera na hora.');">
+                              data-confirmar="O Pix de @p.Valor.ToString("C") apareceu no extrato? Confirmar dá baixa e libera na hora." data-confirmar-ok="Caiu, dar baixa">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@p.Id" />
                             <button type="submit" class="btn btn-sm btn-padel rounded-pill px-3 fw-bold">
@@ -154,7 +154,7 @@
                     </div>
                     <div class="d-flex gap-2">
                         <form asp-action="ConfirmarPix" method="post"
-                              onsubmit="return confirm('O Pix de @p.Valor.ToString("C") apareceu no extrato? Confirmar dá baixa e libera na hora.');">
+                              data-confirmar="O Pix de @p.Valor.ToString("C") apareceu no extrato? Confirmar dá baixa e libera na hora." data-confirmar-ok="Caiu, dar baixa">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@p.Id" />
                             <button type="submit" class="btn btn-sm btn-outline-success rounded-pill px-3">

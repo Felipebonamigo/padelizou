@@ -1050,8 +1050,9 @@ namespace padelizou.Controllers
             // convite. Quem foi achado pelo CPF pode não ter celular cadastrado, e montar um
             // wa.me com número vazio abriria uma conversa com ninguém: parece que o recado
             // foi, e não foi. Sem número, a pessoa já está na lista de "Aguardando resposta"
-            // e recebe pelo app.
-            if (WhatsAppLinkHelper.NumeroValido(jogador.Celular))
+            // e recebe pelo app. Quem não deixa o contato à vista (Services/ContatoDoJogador)
+            // cai no mesmo caminho, e o recado não diz qual dos dois foi.
+            if (WhatsAppLinkHelper.NumeroValido(jogador.Celular) && ContatoDoJogador.PodeVerContato(jogador, userId))
             {
                 TempData["WhatsAppLink"] = WhatsAppLinkHelper.GerarLink(jogador.Celular, mensagem);
                 TempData["WhatsAppNome"] = jogador.Nome;
@@ -1059,7 +1060,7 @@ namespace padelizou.Controllers
             else
             {
                 TempData["Sucesso"] = $"{jogador.ComoChamar} entrou na lista de convidados e recebeu o aviso pelo app. "
-                                    + "Ele não tem WhatsApp cadastrado aqui, então o recado por lá fica com você.";
+                                    + "O WhatsApp dessa pessoa não está à vista aqui, então o recado por lá fica com você.";
             }
 
             return RedirectToAction("Convidar", new { grupoId = grupo.Id, data = sessao.DataHora.ToString("s") });

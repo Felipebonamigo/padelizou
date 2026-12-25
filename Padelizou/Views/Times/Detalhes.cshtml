@@ -216,7 +216,7 @@
                             @if (Model.PossoGerenciar)
                             {
                                 <form asp-action="RemoverAdministrador" method="post" class="ms-auto"
-                                      onsubmit="return confirm('Tirar @a.Jogador.ComoChamar da administração do time? Ele continua no time.');">
+                                      data-confirmar="Tirar @a.Jogador.ComoChamar da administração do time? A pessoa continua no time." data-confirmar-ok="Tirar da administração" data-confirmar-tom="perigo">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="timeId" value="@Model.Time.Id" />
                                     <input type="hidden" name="jogadorId" value="@a.Jogador.Id" />

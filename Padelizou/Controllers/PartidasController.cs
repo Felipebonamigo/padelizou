@@ -420,7 +420,7 @@ namespace Padelizou.Controllers
             // O que foi DIGITADO ganha do que a câmera da quadra sugeriu: TransmissaoDaQuadra é
             // um palpite bom, mas quem está no balcão olhando a tela sabe mais. Campo vazio não
             // apaga link nenhum — pra TIRAR a transmissão existe o Controle de Partida.
-            if (!string.IsNullOrWhiteSpace(linkTransmissao)) partida.LinkTransmissao = linkTransmissao.Trim();
+            partida.LinkTransmissao = TransmissaoDaQuadra.Endereco(linkTransmissao) ?? partida.LinkTransmissao;
 
             // Idempotente: dois toques no botão (celular, dedo grande, 3G lento) não podem
             // zerar o cronômetro de uma partida que já começou.
@@ -933,6 +933,19 @@ namespace Padelizou.Controllers
             bool ehDaMesa = await PodeControlarPlacarAsync(partida);
             if (!ehDaMesa && !await LiberadoPeloTorneioAsync(partida)) return Forbid();
 
+            // São as três da tela. Uma quarta deixaria o jogo fora de todas as listas.
+            if (status is not ("Agendada" or "AoVivo" or "Finalizada")) return BadRequest();
+
+            // Quem joga marca o jogo pra FRENTE: dá a largada, lança o placar e encerra. Voltar
+            // atrás é da organização — a regra já estava escrita em Services/QuemMarcaOPlacar.
+            if (!ehDaMesa && (partida.Status == "Finalizada" || (status == "Agendada" && partida.Status != "Agendada")))
+            {
+                TempData["Erro"] = partida.Status == "Finalizada"
+                    ? "Esse jogo já foi encerrado. Se o placar saiu errado, chame a organização do torneio."
+                    : "Esse jogo já está em quadra. Pra voltar pra lista, chame a organização do torneio.";
+                return VoltarDaLargada(partida, id, voltarPara, filtros);
+            }
+
             // Quem entra só pela liberação do torneio marca o JOGO: games, saque e status.
             // Quadra e transmissão são operação da mesa — os campos que vierem no POST são
             // ignorados (a tela nem os desenha, mas formulário montado à mão viria por aqui),
@@ -942,6 +955,17 @@ namespace Padelizou.Controllers
                 nomeQuadra = partida.NomeQuadra;
                 linkTransmissao = partida.LinkTransmissao;
                 aplicarLinkNaQuadra = false;
+            }
+
+            // Campo vazio TIRA a transmissão; texto que não é endereço não mexe nela — e o resto do
+            // salvar segue, porque o placar é o que a pessoa veio fazer aqui.
+            if (!string.IsNullOrWhiteSpace(linkTransmissao))
+            {
+                var endereco = TransmissaoDaQuadra.Endereco(linkTransmissao);
+                if (endereco == null && ehDaMesa)
+                    TempData["Erro"] = "O link da transmissão não foi trocado: ele precisa ser um endereço de página, "
+                                     + "como https://youtube.com/live/...";
+                linkTransmissao = endereco ?? partida.LinkTransmissao;
             }
 
             // Guardado ANTES de mexer no status: "acabou de terminar" é diferente de "está

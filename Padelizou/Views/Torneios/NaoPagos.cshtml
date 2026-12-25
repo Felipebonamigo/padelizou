@@ -92,7 +92,7 @@
             @* O botão destrutivo pergunta de novo, e a pergunta diz o número: "remover" sozinho
                não deixa claro que são várias pessoas de uma vez. *@
             <button type="submit" class="btn btn-outline-danger"
-                    onclick="return confirm('Remover @Model.Total @(Model.Total == 1 ? "inscrição" : "inscrições") e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")? Quem sair será avisado.');">
+                    data-confirmar="Remover @Model.Total @(Model.Total == 1 ? "inscrição" : "inscrições") e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")? Quem sair será avisado." data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                 <i class="bi bi-person-dash"></i>
                 Remover quem não pagou e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")
             </button>

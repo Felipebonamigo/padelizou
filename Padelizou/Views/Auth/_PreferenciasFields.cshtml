@@ -472,7 +472,7 @@
                     {
                         @* O cabeçalho vira botão da COLUNA: "só de noite" é um toque, não sete. *@
                         <th class="p-0">
-                            <button type="button" class="pdz-atalho-horario w-100" onclick="alternarPeriodoInteiro('@periodo')"
+                            <button type="button" class="pdz-atalho-horario w-100" onclick="alternarPeriodoInteiro(this.dataset.periodo)" data-periodo="@periodo"
                                     title="Marcar ou desmarcar @periodo na semana toda">@periodo</button>
                         </th>
                     }

@@ -1,6 +1,7 @@
 using Padelizou.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using padelizou.Models;
 using Padelizou.Models;
@@ -94,8 +95,12 @@ namespace padelizou.Controllers
         // pra rede a cada tecla é justamente o que não funciona na beira da quadra. Devolve
         // também quem já é aluno dele, marcado, pra ele não cadastrar a mesma pessoa duas
         // vezes por não ter reconhecido o nome completo.
+        //
+        // O TELEFONE segue a régua de Services/ContatoDoJogador (25/12/2026): vem pra quem já é aluno
+        // dele ou deixa o contato à vista. Sem número, o professor digita o que o aluno passou.
         [HttpGet]
         [AgendaDoProfessor]
+        [EnableRateLimiting(TravaDeEntrada.PoliticaConsultaLogada)]
         public async Task<IActionResult> BuscarAlunoNoSistema(string? termo)
         {
             var professorId = await ObterProfessorLogadoAsync();
@@ -107,14 +112,11 @@ namespace padelizou.Controllers
                 return Json(new { erro = "Digite pelo menos 3 letras do nome." });
             }
 
-            // Filtra o grosso no banco e afina sem acento em memória: o Postgres compararia
-            // "Jonatas" com "Jônatas" como diferentes, e é exatamente esse par que o
-            // professor digita errado.
-            var candidatos = await _context.Jogadores
-                .Where(j => j.Id != professorId && EF.Functions.ILike(j.Nome, $"%{procurado}%"))
+            // A mesma busca do resto do site (nome ou apelido, sem conta excluída).
+            var candidatos = await BuscaJogador.Filtrar(_context.Jogadores.AsNoTracking(), procurado)
+                .Where(j => j.Id != professorId)
                 .OrderBy(j => j.Nome)
                 .Take(30)
-                .Select(j => new { j.Id, j.Nome, j.Apelido, j.Celular })
                 .ToListAsync();
 
             var jaSaoMeus = (await MeusAlunosAsync(professorId.Value))
@@ -128,7 +130,9 @@ namespace padelizou.Controllers
                     alunoId = j.Id,
                     nome = j.Nome,
                     apelido = j.Apelido,
-                    celular = j.Celular,
+                    celular = jaSaoMeus.ContainsKey(j.Id) || ContatoDoJogador.PodeVerContato(j, professorId)
+                        ? j.Celular
+                        : null,
                     jaFezAulaComigo = jaSaoMeus.ContainsKey(j.Id),
                     recorrente = jaSaoMeus.TryGetValue(j.Id, out var total) && total > 1,
                 }),

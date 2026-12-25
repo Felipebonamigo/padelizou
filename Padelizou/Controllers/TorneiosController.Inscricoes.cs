@@ -1370,7 +1370,7 @@ namespace Padelizou.Controllers
             bool cobra = torneio.PrecoInscricao > 0;
             static string SimNao(bool pago) => pago ? "Sim" : "Não";
 
-            static string Campo(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("Categoria;Jogador 1;Fone 1;Pago 1;Jogador 2;Fone 2;Pago 2;Dupla paga;Impedimento;Impedimento alterado em");
             foreach (var dupla in duplas)

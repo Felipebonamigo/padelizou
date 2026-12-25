@@ -253,7 +253,10 @@ public class JogadoresController : Controller
         // site, então esconder o selo e seguir consultando gastaria a cota deles pra jogar a
         // resposta no lixo.
 
-        return View((jogador, historicoDuplas));
+        // Torneio oculto não aparece pra quem não está nele — nem pelo histórico de quem está.
+        return View((jogador, souEuMesmo
+            ? historicoDuplas
+            : historicoDuplas.Where(d => !d.Categoria.Torneio.Oculto).ToList()));
     }
 
     // Pra onde volta quem apertou o botão de seguir. São três telas com o mesmo botão e
@@ -664,7 +667,10 @@ public class JogadoresController : Controller
         var query = _context.Jogadores.AsQueryable();
 
         // Nome, apelido ou CPF — mesma regra do resto do sistema (Services/BuscaJogador).
-        query = BuscaJogador.Filtrar(query, vm.Termo);
+        // Por CPF, só com conta: sem ela o número não acha ninguém, e nome e apelido seguem livres.
+        query = vm.MeuId == null && BuscaJogador.PareceCpf(vm.Termo)
+            ? query.Where(j => false)
+            : BuscaJogador.Filtrar(query, vm.Termo);
 
         // ⚠️ PERFIL PRIVADO NÃO FILTRA NADA AQUI, e isso é decisão do Felipe (10/08/2026):
         // "todos os dados públicos aparecem mesmo para quem tem perfil privado — se foi

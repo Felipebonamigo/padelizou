@@ -157,7 +157,7 @@
                                                sair da tela. Reserva do site não tem × aqui: ela envolve
                                                a conta (e às vezes o dinheiro) do jogador. *@
                                             <form asp-action="CancelarBalcao" method="post" class="d-inline"
-                                                  onsubmit="return confirm('Cancelar a reserva de @slot.Titulo?');">
+                                                  data-confirmar="Cancelar a reserva de @slot.Titulo?" data-confirmar-ok="Cancelar a reserva" data-confirmar-tom="perigo">
                                                 <input type="hidden" name="marcacaoId" value="@slot.MarcacaoId" />
                                                 <button type="submit" class="btn btn-link btn-sm p-0 text-danger" title="Cancelar reserva">×</button>
                                             </form>

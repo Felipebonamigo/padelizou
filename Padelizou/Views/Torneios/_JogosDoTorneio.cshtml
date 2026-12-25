@@ -478,7 +478,8 @@
             @foreach (var jogo in aoVivoList)
             {
                 var youtubeId = ExtrairYoutubeId(jogo.LinkTransmissao);
-                var temTransmissao = !string.IsNullOrEmpty(jogo.LinkTransmissao);
+                var transmissao = Padelizou.Services.TransmissaoDaQuadra.Endereco(jogo.LinkTransmissao);
+                var temTransmissao = transmissao != null;
 
                 @* `data-partida-id` no CARD: é por ele que a atualização automática acha o
                    cartão correspondente pra trocar só o cabeçalho (placar, cronômetro,
@@ -521,7 +522,7 @@
                                 }
                                 @if (temTransmissao)
                                 {
-                                    <a href="@jogo.LinkTransmissao" target="_blank" rel="noopener" class="pdz-live-transmissao-btn">
+                                    <a href="@transmissao" target="_blank" rel="noopener" class="pdz-live-transmissao-btn">
                                         <i class="bi bi-play-circle-fill"></i> Assistir transmissão
                                     </a>
                                 }

@@ -8547,8 +8547,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
             if (!dados.encontrado) return;
 
             if (dados.jaInscritoComParceiro) {
-                texto.innerHTML = '<strong>' + dados.nome + '</strong> já está inscrito nesta categoria, '
-                    + 'em dupla com <strong>' + dados.parceiroAtual + '</strong>. '
+                texto.innerHTML = '<strong>' + pdzTexto(dados.nome) + '</strong> já está inscrito nesta categoria, '
+                    + 'em dupla com <strong>' + pdzTexto(dados.parceiroAtual) + '</strong>. '
                     + 'Ninguém joga duas vezes na mesma categoria — escolha outro parceiro.';
                 bloco.classList.add('d-none');
                 caixa.classList.remove('d-none');
@@ -8557,7 +8557,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
             }
 
             if (dados.jaInscritoSozinho) {
-                texto.innerHTML = '<strong>' + dados.nome + '</strong> já está inscrito nesta categoria, '
+                texto.innerHTML = '<strong>' + pdzTexto(dados.nome) + '</strong> já está inscrito nesta categoria, '
                     + 'sozinho, procurando parceiro. Quer juntar? A inscrição sozinha dele sai e fica '
                     + 'só a dupla — a vaga é a mesma, ninguém perde lugar.';
                 bloco.classList.remove('d-none');
@@ -8603,7 +8603,7 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                         pdzAvisarSeJaInscrito(alvo, dados);
                         if (dados.encontrado) {
                             status.innerHTML = '<span class="text-success fw-semibold">'
-                                + '<i class="bi bi-check-circle-fill"></i> ' + dados.nome + ' — já cadastrado</span>';
+                                + '<i class="bi bi-check-circle-fill"></i> ' + pdzTexto(dados.nome) + ' — já cadastrado</span>';
                             if (nome) nome.value = dados.nome;
 
                             // Celular, cidade e estado só voltam preenchidos quando o CPF é o
@@ -8848,8 +8848,8 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                 .filter(function (j) { return j && j.forcaDeclarada > 0 && forcaEscolhida > 0; })
                 .filter(function (j) { return j.forcaDeclarada > forcaEscolhida; })
                 .map(function (j) {
-                    return 'No cadastro, <strong>' + j.nome + '</strong> colocou que é '
-                        + j.categoriaDeclarada + '. Por que quer se inscrever na ' + escolhida + '?';
+                    return 'No cadastro, <strong>' + pdzTexto(j.nome) + '</strong> colocou que é '
+                        + pdzTexto(j.categoriaDeclarada) + '. Por que quer se inscrever na ' + pdzTexto(escolhida) + '?';
                 });
 
             aviso.innerHTML = frases.length
@@ -9007,9 +9007,9 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                             item.type = 'button';
                             item.className = 'list-group-item list-group-item-action d-flex align-items-center gap-2';
                             var foto = j.fotoPerfil || '/img/default-avatar.png';
-                            item.innerHTML = '<img src="' + foto + '" class="rounded-circle" '
+                            item.innerHTML = '<img src="' + pdzTexto(foto) + '" class="rounded-circle" '
                                 + 'style="width:28px;height:28px;object-fit:cover;" alt="">'
-                                + '<span>' + (j.exibicao || j.nome) + '</span>';
+                                + '<span>' + pdzTexto(j.exibicao || j.nome) + '</span>';
                             item.addEventListener('click', function () { escolher(j); });
                             lista.appendChild(item);
                         });

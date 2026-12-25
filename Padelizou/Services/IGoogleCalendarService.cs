@@ -4,7 +4,7 @@ namespace Padelizou.Services;
 
 public interface IGoogleCalendarService
 {
-    string GetAuthorizationUrl(int professorId);
+    string GetAuthorizationUrl(string marca);
     Task ExchangeCodeAsync(int professorId, string code);
     Task<bool> EstaConectadoAsync(int professorId);
 

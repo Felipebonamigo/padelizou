@@ -96,7 +96,7 @@
                     </div>
                 </div>
                 <form asp-action="RestaurarAulasCanceladasPeloBloqueio" method="post"
-                      onsubmit="return confirm('Restaurar @paraRestaurar aula(s) e avisar alunos e professores?');">
+                      data-confirmar="Restaurar @paraRestaurar aula(s) e avisar alunos e professores?" data-confirmar-ok="Restaurar">
                     <button type="submit" class="btn btn-danger rounded-pill">Restaurar todas</button>
                 </form>
             </div>

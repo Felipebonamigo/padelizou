@@ -51,7 +51,7 @@ public class PagamentosController : Controller
         // A fatura de OUTRA pessoa é dinheiro dela: pela casa, só o raiz (18/08/2026). Era o
         // crachá `IsAdmin`, que inclui o administrador nomeado. O dono da cobrança continua
         // entrando pelo próprio id, como sempre.
-        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(User);
+        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(ObterJogadorIdLogado()));
         var problema = PixDireto.ProblemaParaVer(pagamento, ObterJogadorIdLogado(), ehAdmin);
         if (problema != null) return NotFound();
 
@@ -77,7 +77,7 @@ public class PagamentosController : Controller
     {
         var pagamento = await _context.Pagamentos.FindAsync(id);
 
-        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(User);
+        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(ObterJogadorIdLogado()));
         if (PixDireto.ProblemaParaVer(pagamento, ObterJogadorIdLogado(), ehAdmin) != null) return NotFound();
 
         var dados = await ChavePixDoPadelizou.LerAsync(_context);
@@ -390,7 +390,7 @@ public class PagamentosController : Controller
                 ? nomesTorneio.GetValueOrDefault(p.TorneioId.Value, "Torneio")
                 : p.Tipo == "Aula" ? "Aula" : "Aluguel de quadra";
             var data = (p.ConfirmadoEm ?? p.CriadoEm).ToString("dd/MM/yyyy");
-            static string Campo(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             sb.AppendLine(string.Join(";",
                 data, p.Status, Campo(origem), Campo(p.Jogador?.Nome ?? "-"),
                 p.Valor.ToString("F2").Replace('.', ','),

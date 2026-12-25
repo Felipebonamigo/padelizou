@@ -10,6 +10,7 @@ using padelizou.Models;
 using Padelizou.Models;
 using Padelizou.Services;
 using Padelizou.ViewModels;
+using System.Net;
 using System.Security.Claims;
 
 namespace padelizou.Controllers
@@ -194,7 +195,7 @@ namespace padelizou.Controllers
                 try
                 {
                     await _email.EnviarAsync(jogador.Email!, jogador.Nome, "Recuperar senha - Padelizou",
-                        $@"<p>Olá {jogador.ComoChamar},</p>
+                        $@"<p>Olá {WebUtility.HtmlEncode(jogador.ComoChamar)},</p>
                            <p>Clique no link abaixo pra criar uma senha nova. Ele vale por 1 hora:</p>
                            <p><a href=""{link}"">Criar nova senha</a></p>
                            <p>Se não foi você que pediu, ignore este e-mail — sua senha continua a mesma.</p>");
@@ -707,6 +708,21 @@ namespace padelizou.Controllers
                 // a gravar. E recusar sozinho deixaria a pessoa presa: ela digita o nome do
                 // próprio clube, o banco diz não, e ela não tem como chegar no cadastro certo.
                 // Por isso: quem não tinha time ENTRA no que existe; quem já tinha, FUNDE.
+                //
+                // ⚠️ MENOS QUANDO O OUTRO É QUE DEIXARIA DE EXISTIR (25/12/2026). A fusão mantém o
+                // time com mais gente; se o meu é esse, quem perderia nome, escudo e cargo é o time
+                // dos outros — e isso quem decide é quem administra ele, não quem digitou o nome.
+                // O meu fica com o nome que tinha, e o escudo e as sedes seguem salvando.
+                if (homonimo != null && meuTime != null
+                    && await FusaoDeTimes.QualFicaAsync(_context, meuTime.Id, homonimo.Id) == meuTime.Id
+                    && !await AdministracaoTime.EhAdministradorAsync(_context, homonimo.Id, jogadorId))
+                {
+                    avisos.Add($"O time ficou como \"{meuTime.Nome}\": já existe outro chamado \"{homonimo.Nome}\". "
+                             + "Pra juntar os dois, fale com quem administra o outro ou com o Padelizou.");
+                    homonimo = null;
+                    nomePedido = "";
+                }
+
                 if (homonimo != null)
                 {
                     var destino = meuTime == null
