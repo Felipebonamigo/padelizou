@@ -114,8 +114,9 @@ public static class ClassificacaoDeGrupos
                 foreach (var jogo in jogos)
                 {
                     bool ehDupla1 = jogo.Dupla1Id == dupla.Id;
-                    gamesPro += ehDupla1 ? (jogo.GamesDupla1 ?? 0) : (jogo.GamesDupla2 ?? 0);
-                    gamesContra += ehDupla1 ? (jogo.GamesDupla2 ?? 0) : (jogo.GamesDupla1 ?? 0);
+                    var (games1, games2) = SetsDoJogo.GamesDoJogo(jogo);
+                    gamesPro += ehDupla1 ? games1 : games2;
+                    gamesContra += ehDupla1 ? games2 : games1;
 
                     // ⚠️ A vitória sai de Services/QuemVenceu, a MESMA função que grava o
                     // VencedorId ao finalizar. Aqui existia a conta em separado (`pro >

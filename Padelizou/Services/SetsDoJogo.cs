@@ -117,6 +117,18 @@ public static class SetsDoJogo
             ? $"o jogo é de {f.Sets} sets e ninguém venceu {SetsParaVencer(f)} ainda — use \"Fechar set\" quando o set terminar."
             : null;
 
+    // OS GAMES DO JOGO INTEIRO, somando os sets (26/12/2026, 🗣️ Felipe: "Pode fazer"). É o que entra no
+    // saldo do grupo: os contadores da partida guardam só o último set, e um 7-6 6-0 valia +6 em vez de
+    // +7. O super tie-break decide o jogo mas não é game, e fica fora. Jogo de um set, ou antigo sem o
+    // placar de cada set, vale o que está nos contadores.
+    public static (int Lado1, int Lado2) GamesDoJogo(Partida p)
+    {
+        var sets = TelaoDoTorneio.SetsFechados(p);
+        if (sets.Count == 0) return (p.GamesDupla1 ?? 0, p.GamesDupla2 ?? 0);
+        var deGames = sets.Where(s => !s.SuperTieBreak).ToList();
+        return (deGames.Sum(s => s.Games1), deGames.Sum(s => s.Games2));
+    }
+
     // Os sets FECHADOS, pra tela: "6-3 4-6 [10-8]". Só eles — o set em jogo está nos contadores do
     // card, e repeti-lo aqui deixava um número velho a cada toque (a linha não é reescrita pelo
     // salvamento). Null quando nenhum set fechou.

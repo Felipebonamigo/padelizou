@@ -1,6 +1,14 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
+> Última atualização: **26/12/2026** — 🎾 **SALDO DO GRUPO SOMA TODOS OS SETS E CADASTRO CURTO.** ⏳ **NÃO PUBLICADO** (branch `claude/new-session-xkvhnf`). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Pode fazer 2 e 3"*.
+> - **Saldo:** `SetsDoJogo.GamesDoJogo` soma os games de todos os sets; antes contava só o último. O super tie-break decide o jogo e não conta como game. Nenhum torneio de produção tinha grupo com vários sets (lido em 26/12): nenhuma tabela muda.
+> - **Uma régua nas telas:** a página do torneio parava no saldo, sem o confronto direto, e podia mostrar em 2º quem não passou. A de Classificação não dava vitória a quem ganhou no super tie-break. As duas agora usam `ClassificacaoDeGrupos.Ordenar`, que monta a chave.
+> - "O que cada um precisa pra passar" não aparece em grupo de vários sets: o placar de um set só não responde mais.
+> - **Cadastro:** apelido, CEP, foto, time e preferências ficam recolhidos em "Completar depois". No celular a tela caiu de 7.037 para 1.936 pixels de altura.
+>
+> 9.093 testes e 16 conferidores.
+
 > Última atualização: **25/12/2026** — 🔎 **REVISÃO GERAL, LOTE 4: velocidade e recados mudos (25/12/2026).** 🚀 **PUBLICADO em dev e prod** (#543, `build-1937-4db14f8`, 26/12). 🗣️ Felipe: *"todos problemas que encontrar, resolva-os"*.
 > - **A lista de jogos se atualiza pedindo só a lista** (`/Torneios/Jogos/{id}?parcial=Details`), e não a página inteira: 346 KB em vez de 1,17 MB (em produção, comprimido: 39 KB em vez de 118 KB), 66 respostas por segundo em vez de 20 (medido local, 2 núcleos). Sem jogo em quadra a volta é de 1 minuto. `sw.js` v43.
 > - **Teto de 40 conexões por site** (`ConexaoDoBanco`): o padrão era 100, e o Postgres de produção aceita 100 pra todos (lido em 26/12). No pico, o excedente virava página de erro. O que estiver escrito na conexão do servidor vence.

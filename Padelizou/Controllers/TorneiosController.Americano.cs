@@ -613,36 +613,9 @@ namespace Padelizou.Controllers
                          && (p.Fase == "Fase de Grupos" || p.Fase.StartsWith("Grupo ")))
                 .ToListAsync();
 
-            var listaClassificacao = new List<ClassificacaoGrupoViewModel>();
-
-            // 3. O Cálculo Matemático para cada dupla
-            foreach (var dupla in duplas)
-            {
-                var stats = new ClassificacaoGrupoViewModel { Dupla = dupla, Grupo = dupla.Grupo! };
-
-                // Pega só os jogos onde essa dupla jogou
-                var jogosDaDupla = partidas.Where(p => p.Dupla1Id == dupla.Id || p.Dupla2Id == dupla.Id).ToList();
-                stats.JogosJogados = jogosDaDupla.Count;
-
-                foreach (var jogo in jogosDaDupla)
-                {
-                    // Descobre se a dupla atual é a Dupla1 ou Dupla2 no registro da partida
-                    bool ehDupla1 = jogo.Dupla1Id == dupla.Id;
-
-                    int meusGames = ehDupla1 ? (jogo.GamesDupla1 ?? 0) : (jogo.GamesDupla2 ?? 0);
-                    int gamesAdversario = ehDupla1 ? (jogo.GamesDupla2 ?? 0) : (jogo.GamesDupla1 ?? 0);
-
-                    stats.GamesPro += meusGames;
-                    stats.GamesContra += gamesAdversario;
-
-                    if (meusGames > gamesAdversario) stats.Vitorias++;
-                    else if (gamesAdversario > meusGames) stats.Derrotas++;
-                }
-
-                listaClassificacao.Add(stats);
-            }
-
-            // 4. A ORDEM SAI DA RÉGUA ÚNICA (Services/ClassificacaoDeGrupos), não daqui.
+            // 3. A ORDEM E OS NÚMEROS SAEM DA RÉGUA ÚNICA (Services/ClassificacaoDeGrupos), não daqui.
+            // Os números também desde 26/12/2026: a conta própria dava vitória pelos games do último
+            // set, e jogo decidido no super tie-break (0 x 0) ficava sem vencedor nesta tela.
             //
             // ⚠️ Até 13/08/2026 esta tela ordenava por conta própria — vitórias e saldo, SEM o
             // terceiro critério. Era a cópia que sobrou da regra que o `ClassificacaoDeGrupos`
@@ -656,18 +629,22 @@ namespace Padelizou.Controllers
             var pontosDosGrupos = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
                 gruposDeDuplas, partidas, _estatisticas.ObterPontosPorJogadorAsync);
 
-            var porGrupo = listaClassificacao.ToDictionary(c => c.Dupla.Id);
             var classificacaoFinal = duplas
                 .GroupBy(d => d.Grupo!)
                 .OrderBy(g => g.Key)
                 .ToDictionary(
                     g => g.Key,
                     g => ClassificacaoDeGrupos.Ordenar(g.ToList(), partidas, pontosDosGrupos)
-                            .Select(linha => porGrupo[linha.Dupla.Id])
+                            .Select(linha => new ClassificacaoGrupoViewModel
+                            {
+                                Dupla = linha.Dupla, Grupo = g.Key, JogosJogados = linha.Jogos,
+                                Vitorias = linha.Vitorias, Derrotas = linha.Derrotas,
+                                GamesPro = linha.GamesPro, GamesContra = linha.GamesContra,
+                            })
                             .ToList()
                 );
 
-            // 5. "O que cada um precisa pra classificar" — só existe no grupo em que falta UM
+            // 4. "O que cada um precisa pra classificar" — só existe no grupo em que falta UM
             // jogo. As partidas aqui incluem as NÃO finalizadas de propósito: é a que falta
             // que o painel simula.
             var todasAsPartidas = await _context.Partidas
