@@ -21,10 +21,7 @@
                 <a asp-controller="JogoAula" asp-action="Index" class="btn btn-outline-secondary rounded-pill">Voltar</a>
             </div>
 
-            @if (TempData["Sucesso"] != null)
-            {
-                <div class="alert alert-success">@TempData["Sucesso"]</div>
-            }
+            <partial name="_Recados" />
 
             <div class="card shadow-sm border-0 mb-4">
                 <div class="card-body">

@@ -168,6 +168,8 @@ public class TravaDeEntradaTests
             "Cada POST dispara um e-mail; sem trava vira máquina de inundar caixa de entrada.",
         ["AuthController.RedefinirSenha"] =
             "Recebe token de recuperação; a trava encarece chutar tokens.",
+        ["AuthController.ReportarProblema"] =
+            "Aberto a visitante, e cada POST dispara um e-mail — igual à recuperação de senha.",
         ["AuthController.Cadastro"] =
             "Cria conta; sem trava um robô enche o banco de conta falsa. Janela própria e " +
             "mais larga (PoliticaCadastro): formulário longo erra legitimamente várias vezes.",

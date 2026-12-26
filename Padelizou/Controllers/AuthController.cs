@@ -63,6 +63,7 @@ namespace padelizou.Controllers
         [AllowAnonymous]
         [HttpPost]
         [ValidateAntiForgeryToken]
+        [EnableRateLimiting(TravaDeEntrada.PoliticaPorIp)]
         public async Task<IActionResult> ReportarProblema(string mensagem, string? tipo, string? contato)
         {
             if (string.IsNullOrWhiteSpace(mensagem))
