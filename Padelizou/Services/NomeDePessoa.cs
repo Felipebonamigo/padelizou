@@ -45,7 +45,7 @@ public static class NomeDePessoa
         // implicância do site, e a pessoa tenta enfiar o apelido no campo pra passar.
         if (Partes(limpo).Length < MinimoDePartes)
             return $"{comoSeChama} precisa do sobrenome também — é assim que os rankings e os " +
-                   $"torneios encontram a pessoa. Apelido tem campo próprio logo abaixo.";
+                   $"torneios encontram a pessoa. Apelido tem campo próprio.";
 
         return null;
     }

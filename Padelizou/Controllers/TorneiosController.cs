@@ -505,19 +505,16 @@ namespace Padelizou.Controllers
                         dupla.Derrotas = dupla.Jogos - dupla.Vitorias;
 
                         // Saldo de Games = (Games que eu fiz) - (Games que eu levei)
-                        int gamesFeitos =
-                            meusJogos.Where(p => p.Dupla1Id == dupla.Id).Sum(p => p.GamesDupla1 ?? 0) +
-                            meusJogos.Where(p => p.Dupla2Id == dupla.Id).Sum(p => p.GamesDupla2 ?? 0);
-
-                        int gamesLevados =
-                            meusJogos.Where(p => p.Dupla1Id == dupla.Id).Sum(p => p.GamesDupla2 ?? 0) +
-                            meusJogos.Where(p => p.Dupla2Id == dupla.Id).Sum(p => p.GamesDupla1 ?? 0);
-
-                        dupla.SaldoGames = gamesFeitos - gamesLevados;
+                        dupla.SaldoGames = meusJogos.Sum(p =>
+                        {
+                            var (games1, games2) = SetsDoJogo.GamesDoJogo(p);
+                            return p.Dupla1Id == dupla.Id ? games1 - games2 : games2 - games1;
+                        });
                     }
 
-                    // 3. O SEGREDO DO SUCESSO: Ordena as duplas e devolve para a lista!
-                    // Desempate 1: Maior número de vitórias. Desempate 2: Melhor Saldo de Games.
+                    // Ordem de partida: vitórias e saldo. Com jogo de grupo terminado, a ordem OFICIAL
+                    // (confronto direto, games a favor, ranking) entra mais abaixo, onde os jogos de
+                    // grupo já estão carregados.
                     grupo.Duplas = grupo.Duplas
                         .OrderByDescending(d => d.Vitorias)
                         .ThenByDescending(d => d.SaldoGames)
@@ -1271,6 +1268,19 @@ namespace Padelizou.Controllers
                         var doGrupoDuplas = grupo.Duplas.ToList();
                         var pontosDoGrupo = await ClassificacaoDeGrupos.PontosSePrecisarAsync(
                             doGrupoDuplas, doGrupo, _estatisticas.ObterPontosPorJogadorAsync);
+
+                        // A ORDEM DA TABELA SAI DA RÉGUA QUE MONTA A CHAVE (26/12/2026): parando no saldo,
+                        // o 2º desta página podia não ser o 2º que passou.
+                        var terminados = doGrupo.Where(p => p.Status == "Finalizada").ToList();
+                        if (terminados.Count > 0)
+                        {
+                            var pontosDaOrdem = terminados.Count == doGrupo.Count
+                                ? pontosDoGrupo
+                                : await ClassificacaoDeGrupos.PontosSePrecisarAsync(
+                                    doGrupoDuplas, terminados, _estatisticas.ObterPontosPorJogadorAsync);
+                            grupo.Duplas = ClassificacaoDeGrupos.Ordenar(doGrupoDuplas, terminados, pontosDaOrdem)
+                                .Select(l => l.Dupla).ToList();
+                        }
 
                         if (OQuePrecisaParaClassificar.Montar(
                                 doGrupoDuplas, doGrupo, passamDaCategoria, formatoDosGrupos,

@@ -35,22 +35,13 @@
                                    implicância e a pessoa enfia o apelido aqui pra passar. *@
                                 <small class="text-muted">
                                     Nome e sobrenome, como no documento — é assim que os rankings e os torneios
-                                    te encontram. Tem apelido? Ele tem campo próprio logo abaixo.
+                                    te encontram. Tem apelido? Ele fica em "Completar depois", no fim da página.
                                 </small>
                             </div>
                             <div class="col-md-5 mt-3 mt-md-0">
                                 <label class="form-label fw-bold text-muted small">CPF (Apenas números)</label>
                                 <input type="text" name="cpf" class="form-control bg-light" required
                                        data-mascara="cpf" inputmode="numeric" placeholder="000.000.000-00" value="@(ViewBag.FormCpf as string)" />
-                            </div>
-                        </div>
-
-                        <div class="row mb-3">
-                            <div class="col-12">
-                                <label class="form-label fw-bold text-muted small">Apelido <span class="fw-normal">(opcional)</span></label>
-                                <input type="text" name="apelido" class="form-control bg-light" maxlength="40"
-                                       placeholder="Como te chamam na quadra — ex: Zeca" value="@(ViewBag.FormApelido as string)" />
-                                <small class="text-muted">É assim que você aparece nas listas e no placar, e como as pessoas te acham.</small>
                             </div>
                         </div>
 
@@ -97,6 +88,47 @@
                             <input type="tel" name="celular" class="form-control bg-light"
                                    data-mascara="celular" inputmode="numeric" placeholder="(51) 99999-9999" value="@(ViewBag.FormCelular as string)" />
                             <small class="text-muted d-block mt-1">Usado pra te avisar de jogos e convites por WhatsApp. Deixe em branco se preferir não informar.</small>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold text-muted small">Senha</label>
+                            <div class="input-group">
+                                <input type="password" name="senha" class="form-control bg-light" required placeholder="••••••••" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="pdzAlternarSenha(this)" tabindex="-1" aria-label="Mostrar senha">
+                                    <i class="bi bi-eye"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- O Switch Inteligente de Professor -->
+                        <div class="mb-4 p-3 rounded" style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-navy-fixed);">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="isProfessor" value="true" id="switchProfessor" style="transform: scale(1.3); margin-right: 10px;" checked="@(ViewBag.FormIsProfessor as bool? == true)">
+                                <label class="form-check-label fw-bold" for="switchProfessor" style="color: var(--pdz-ink);">
+                                    Sou Professor de Padel
+                                </label>
+                            </div>
+                            <small class="text-muted d-block mt-2">Marque esta opção se você deseja receber agendamentos de aulas e gerenciar sua agenda no sistema.</small>
+                        </div>
+
+                        @* COMPLETAR DEPOIS (26/12/2026, 🗣️ Felipe: "Pode fazer"): o que não é preciso pra
+                           criar a conta fica recolhido. `<details>` nativo: fechado, os campos seguem no
+                           envio com o valor padrão. Nada aqui dentro pode ser `required` — o navegador
+                           recusaria o envio sem conseguir mostrar o campo. Volta aberto quando o
+                           cadastro é recusado e a pessoa já tinha escrito algo aqui. *@
+                        <details class="mb-4 p-3 rounded" id="completarDepois" style="border: 1px solid var(--pdz-border);" open="@(!string.IsNullOrWhiteSpace((ViewBag.FormApelido as string) + (ViewBag.FormCep as string)))">
+                            <summary class="fw-bold" style="color: var(--pdz-ink); min-height: 44px; display: list-item; padding: .5rem 0;">
+                                Completar depois
+                                <small class="d-block fw-normal text-muted">Apelido, cidade, foto, time e preferências de jogo. Preencha agora ou quando quiser, no seu perfil.</small>
+                            </summary>
+                            <div class="pt-3">
+                        <div class="row mb-3">
+                            <div class="col-12">
+                                <label class="form-label fw-bold text-muted small">Apelido <span class="fw-normal">(opcional)</span></label>
+                                <input type="text" name="apelido" class="form-control bg-light" maxlength="40"
+                                       placeholder="Como te chamam na quadra — ex: Zeca" value="@(ViewBag.FormApelido as string)" />
+                                <small class="text-muted">É assim que você aparece nas listas e no placar, e como as pessoas te acham.</small>
+                            </div>
                         </div>
 
                         @* CEP no cadastro é o que conserta a cidade na ORIGEM: até aqui esta
@@ -152,27 +184,6 @@
                                 </small>
                             </div>
                         </div>
-                        <div class="mb-4">
-                            <label class="form-label fw-bold text-muted small">Senha</label>
-                            <div class="input-group">
-                                <input type="password" name="senha" class="form-control bg-light" required placeholder="••••••••" />
-                                <button type="button" class="btn btn-outline-secondary" onclick="pdzAlternarSenha(this)" tabindex="-1" aria-label="Mostrar senha">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- O Switch Inteligente de Professor -->
-                        <div class="mb-4 p-3 rounded" style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-navy-fixed);">
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" name="isProfessor" value="true" id="switchProfessor" style="transform: scale(1.3); margin-right: 10px;" checked="@(ViewBag.FormIsProfessor as bool? == true)">
-                                <label class="form-check-label fw-bold" for="switchProfessor" style="color: var(--pdz-ink);">
-                                    Sou Professor de Padel
-                                </label>
-                            </div>
-                            <small class="text-muted d-block mt-2">Marque esta opção se você deseja receber agendamentos de aulas e gerenciar sua agenda no sistema.</small>
-                        </div>
-
                         <!-- Upload da Foto -->
                         <div class="mb-4 p-3 rounded" style="border: 2px dashed var(--pdz-border);">
                             <label class="form-label fw-bold text-muted mb-2" for="fotoDoCadastro">
@@ -216,6 +227,8 @@
                         </p>
 
                         <partial name="_PreferenciasFields" model="@(new Padelizou.ViewModels.PreferenciasViewModel())" />
+                            </div>
+                        </details>
 
                         @* ACEITE DOS TERMOS — colado no botão, que é onde a pessoa está olhando
                            na hora de decidir. Até 10/08/2026 o cadastro não dizia uma palavra

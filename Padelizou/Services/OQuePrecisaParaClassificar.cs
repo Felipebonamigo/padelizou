@@ -79,6 +79,10 @@ public static class OQuePrecisaParaClassificar
         FormatoDaPartida.Formato formato,
         IReadOnlyDictionary<int, int> pontosPorJogador)
     {
+        // Jogo de vários sets: o saldo soma todos os sets (SetsDoJogo.GamesDoJogo), e aí "passa com 6x3"
+        // não quer dizer nada. Painel nenhum é melhor que painel que promete errado.
+        if (SetsDoJogo.TemMaisDeUmSet(formato)) return null;
+
         // "Jogado" é ter ACABADO **e** ter vencedor pela régua única — as duas coisas, e cada
         // metade veio de um defeito de produção:
         //
@@ -394,9 +398,8 @@ public static class OQuePrecisaParaClassificar
     // resultado que não pode ser gravado encheria o painel de linha impossível.
     //
     // A lista é a das fichas do palpite (Services/PlacaresPossiveis), virada pros dois lados. A conta que
-    // morava aqui era outra e não conhecia o 7x5 (25/12/2026). Em jogo de vários sets o que conta na
-    // tabela são os games do set decisivo, e por isso o formato vai com um set só.
+    // morava aqui era outra e não conhecia o 7x5 (25/12/2026).
     private static IEnumerable<(int g1, int g2)> ResultadosPossiveis(FormatoDaPartida.Formato formato) =>
-        PlacaresPossiveis.Do(formato with { Sets = 1 })
+        PlacaresPossiveis.Do(formato)
             .SelectMany(p => new[] { (p.Vencedor, p.Perdedor), (p.Perdedor, p.Vencedor) });
 }
