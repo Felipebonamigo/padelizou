@@ -808,7 +808,8 @@ namespace Padelizou.Controllers
             // Só existe em torneio que cobra pelo site e que NÃO exige pagamento na inscrição
             // (nos que exigem, a inscrição já nasce paga). Antes disso, quem entrava nesse
             // arranjo não tinha como pagar pelo app em lugar nenhum.
-            if (jogadorLogadoId.HasValue && _pagamentos.PodeCobrar(torneio, recebedorTorneio))
+            // Torneio cancelado não cobra ninguém: devolvido o dinheiro, a faixa voltaria a pedir.
+            if (jogadorLogadoId.HasValue && torneio.CanceladoEm == null && _pagamentos.PodeCobrar(torneio, recebedorTorneio))
             {
                 // ⚠️ O `!d.Pago` SAIU DO FILTRO em 06/10/2026: desde que a inscrição pode ser
                 // paga em partes, "pago" não é mais sinônimo de "não deve nada". A inscrição
@@ -826,7 +827,11 @@ namespace Padelizou.Controllers
                 var jaPagoPorDupla = (await CobrancaDaDupla.ConfirmadosDe(_context, idsDasMinhas).ToListAsync())
                     .GroupBy(p => p.ReferenciaId!.Value)
                     .ToDictionary(g => g.Key, QuitacaoDaInscricao.JaPago);
-
+                // Onde a inscrição só vale paga, dinheiro devolvido é inscrição encerrada (a dupla só
+                // segue na chave até quem organiza decidir): não se cobra de novo.
+                var estornadas = torneio.PagamentoObrigatorioNaInscricao
+                    ? await CobrancaDaDupla.EstornadasDe(_context, idsDasMinhas).ToListAsync()
+                    : new List<int>();
 
                 // ⚠️ O VALOR É O GRAVADO NA INSCRIÇÃO, NUNCA RECALCULADO — é o mesmo número que
                 // o checkout vai cobrar (PagamentoInscricaoService.ValorJaCombinadoAsync). Até
@@ -841,7 +846,7 @@ namespace Padelizou.Controllers
                     var jaPago = jaPagoPorDupla.GetValueOrDefault(d.Id);
                     var falta = QuitacaoDaInscricao.Falta(devido, jaPago);
 
-                    if (falta <= 0m) continue;
+                    if (falta <= 0m || (jaPago <= 0m && estornadas.Contains(d.Id))) continue;
 
                     // Marcada na mão pelo organizador, sem dinheiro no gateway: a palavra dele
                     // vale, e cobrar de novo quem já acertou por fora seria o pior dos erros.
@@ -959,6 +964,7 @@ namespace Padelizou.Controllers
                 ViewBag.PagamentoDosJogadores = PagamentoPorJogador.Retrato(torneio, duplasDoTorneio,
                     await _context.PagamentosManuaisDeJogador.Where(m => idsDasDuplas.Contains(m.DuplaId)).ToListAsync(),
                     await CobrancaDaDupla.ConfirmadosDe(_context, idsDasDuplas).ToListAsync());
+                ViewBag.DuplasEstornadas = (await CobrancaDaDupla.EstornadasDe(_context, idsDasDuplas).ToListAsync()).ToHashSet();
             }
 
             // Pedido de equipe pra registrar os resultados: o mais recente manda na tela.

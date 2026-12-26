@@ -1134,6 +1134,7 @@ namespace padelizou.Controllers
             ViewBag.FormSexo = SexoDoJogador.Normalizar(sexo);
             ViewBag.FormCep = cep;
             ViewBag.FormEnderecoPublico = enderecoPublico;
+            ViewBag.FormNotificarWhatsApp = notificarWhatsApp;
 
             // A tela marca o rádio como `required`, mas POST montado à mão passa por cima —
             // e uma conta nova sem sexo já nasceria travada fora da Mista e da Casais, sem a

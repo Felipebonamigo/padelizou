@@ -250,21 +250,7 @@
                                 </a>
                                 @if (p.Status == "Confirmado")
                                 {
-                                    @* Campo em branco devolve TUDO (e desfaz a inscrição); com valor,
-                                       devolve só aquela parte e a inscrição continua de pé. *@
-                                    <form asp-action="Estornar" asp-route-id="@p.Id" method="post"
-                                          class="d-inline-flex align-items-center gap-1"
-                                          data-quem="@(p.Jogador?.Nome ?? "o jogador")"
-                                          data-total="@p.Valor.ToString("C")"
-                                          onsubmit="return confirmarDevolucao(this);">
-                                        @Html.AntiForgeryToken()
-                                        <input type="text" name="valor" inputmode="decimal" placeholder="Tudo"
-                                               class="form-control form-control-sm text-end" style="width: 5.5rem;"
-                                               aria-label="Quanto devolver — em branco devolve tudo">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
-                                            Estornar
-                                        </button>
-                                    </form>
+                                    <partial name="_Devolver" model="p" view-data='@(new ViewDataDictionary(ViewData) { ["Quem"] = p.Jogador?.Nome ?? "o jogador" })' />
                                 }
                                 else if (p.Status == "AguardandoEstorno")
                                 {
@@ -348,19 +334,7 @@
                                 @if (Model.EhAdmin && p.Status == "Confirmado"
                                     && p.MetodoPagamento != Padelizou.Services.PixDireto.Metodo)
                                 {
-                                    <form asp-action="Estornar" asp-route-id="@p.Id" method="post"
-                                          class="d-inline-flex align-items-center gap-1 ms-1"
-                                          data-quem="você"
-                                          data-total="@p.Valor.ToString("C")"
-                                          onsubmit="return confirmarDevolucao(this);">
-                                        @Html.AntiForgeryToken()
-                                        <input type="text" name="valor" inputmode="decimal" placeholder="Tudo"
-                                               class="form-control form-control-sm text-end" style="width: 5.5rem;"
-                                               aria-label="Quanto devolver — em branco devolve tudo">
-                                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">
-                                            Devolver
-                                        </button>
-                                    </form>
+                                    <partial name="_Devolver" model="p" view-data='@(new ViewDataDictionary(ViewData) { ["Quem"] = "você" })' />
                                 }
                                 @if (p.ValorEstornado > 0)
                                 {
@@ -378,20 +352,19 @@
 </div>
 
 <script>
-    // Devolver TUDO e devolver UMA PARTE têm consequências diferentes — tudo desfaz a
-    // inscrição, parte não —, então o aviso precisa dizer qual dos dois vai acontecer.
-    // O nome de quem recebe vem por data-attribute pra apóstrofo no nome não quebrar o script.
-    function confirmarDevolucao(form) {
-        var campo = form.querySelector('input[name="valor"]');
-        var digitado = (campo && campo.value || '').trim();
+    // Devolver TUDO e devolver UMA PARTE têm consequências diferentes, então o aviso diz qual
+    // dos dois vai acontecer. O nome vem por data-attribute pra apóstrofo não quebrar o script.
+    function confirmarDevolucao(form, botao) {
         var quem = form.dataset.quem;
 
-        if (!digitado) {
-            return confirm('Devolver TUDO (' + form.dataset.total + ') para ' + quem
-                + '?\n\nA inscrição também é desfeita.');
+        if (botao && botao.name === 'tudo') {
+            return confirm('Devolver TUDO (' + form.dataset.total + ') para ' + quem + '?'
+                + (form.dataset.desfaz === 'sim'
+                    ? '\n\nA inscrição também é desfeita. Se a chave já foi sorteada, a dupla fica nela como não paga até você decidir.'
+                    : ''));
         }
 
-        return confirm('Devolver R$ ' + digitado + ' para ' + quem
+        return confirm('Devolver R$ ' + form.querySelector('input[name="valor"]').value.trim() + ' para ' + quem
             + '?\n\nA inscrição continua de pé, valendo o que sobrar. O organizador devolve a '
             + 'parte dele junto.');
     }

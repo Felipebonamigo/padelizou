@@ -174,6 +174,49 @@ public class EstornoParcialTests
             Arg.Is<DevolucaoParcial>(d => d != null && d.Valor == 125m && d.ValorDoRepasse == 106.25m));
     }
 
+    // 🗣️ Felipe, 26/12/2026: "pode começar o estorno". Querendo devolver R$ 25, "2500" devolvia os
+    // R$ 250 inteiros e a inscrição sumia: maior que o disponível, em branco ou ilegível virava "tudo".
+    [Theory]
+    [InlineData(2500.0)]    // vírgula esquecida
+    [InlineData(250.0)]     // o valor cheio digitado: devolver tudo tem botão próprio
+    [InlineData(null)]      // em branco, ou texto que não vira número (o binder entrega nulo)
+    [InlineData(0.0)]
+    [InlineData(-25.0)]
+    [InlineData(25.005)]    // o gateway trabalha em centavos
+    public async Task Valor_que_nao_e_uma_parte_da_cobranca_e_recusado(double? digitado)
+    {
+        var (c, ctx, asaas, _) = Montar(logadoComoId: 2);
+
+        await c.Estornar(1, (decimal?)digitado);
+
+        Assert.False(string.IsNullOrWhiteSpace(c.TempData["Erro"] as string));
+        Assert.Equal(("Confirmado", 250m), (ctx.Pagamentos.Single().Status, ctx.Pagamentos.Single().Valor));
+        await asaas.DidNotReceiveWithAnyArgs().EstornarAsync(default!, default, default);
+    }
+
+    [Fact]
+    public async Task Devolver_tudo_ignora_o_que_estiver_no_campo()
+    {
+        var (c, ctx, asaas, _) = Montar(logadoComoId: 2);
+
+        await c.Estornar(1, 25m, tudo: true);
+
+        Assert.Equal("Estornado", ctx.Pagamentos.Single().Status);
+        await asaas.Received().EstornarAsync("pay_teste", true, null);
+    }
+
+    // As duas telas de devolução: o campo é obrigatório no botão que devolve parte, e só nele.
+    [Fact]
+    public void A_tela_separa_devolver_parte_de_devolver_tudo()
+    {
+        var botoes = CssDoSite.SemComentarioDeView(CssDoSite.View("Pagamentos", "_Devolver.cshtml"));
+        Assert.Matches(@"<input[^>]*name=""valor""[^>]*\srequired", botoes);
+        Assert.Matches(@"<button[^>]*name=""tudo""[^>]*value=""true""[^>]*formnovalidate", botoes);
+        var tela = CssDoSite.SemComentarioDeView(CssDoSite.View("Pagamentos", "Meus.cshtml"));
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(tela, @"<partial name=""_Devolver"""));
+        Assert.DoesNotMatch(@"<input[^>]*name=""valor""", tela);
+    }
+
     [Fact]
     public async Task Devolver_o_valor_cheio_cai_no_estorno_total()
     {
@@ -182,19 +225,7 @@ public class EstornoParcialTests
         // valor — com valor ele devolveria só um pedaço e a inscrição ficaria pendurada.
         var (c, ctx, asaas, _) = Montar(logadoComoId: 2);
 
-        await c.Estornar(1, 250m);
-
-        Assert.Equal("Estornado", ctx.Pagamentos.Single().Status);
-        await asaas.Received().EstornarAsync("pay_teste", true, null);
-    }
-
-    [Fact]
-    public async Task Sem_valor_continua_devolvendo_tudo()
-    {
-        // Compatibilidade com o botão de sempre: campo vazio = estorno total.
-        var (c, ctx, asaas, _) = Montar(logadoComoId: 2);
-
-        await c.Estornar(1, null);
+        await c.Estornar(1, null, tudo: true);
 
         Assert.Equal("Estornado", ctx.Pagamentos.Single().Status);
         await asaas.Received().EstornarAsync("pay_teste", true, null);

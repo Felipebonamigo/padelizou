@@ -8,7 +8,7 @@
 
 ## Resumo em três linhas
 
-1. O organizador estorna sozinho, na tela: **Pagamentos → Meus → botão de estornar** na linha da cobrança.
+1. O organizador estorna sozinho, na tela: **Pagamentos → Meus → "Devolver" (uma parte) ou "Devolver tudo"** na linha da cobrança.
 2. O sistema **devolve o dinheiro** (ou cancela a cobrança, se ainda não tinha sido paga).
 3. **Se o torneio é "só confirmo depois de pago", a inscrição some sozinha junto com o dinheiro.**
    Se é "garante a vaga, acerta depois", o estorno mexe só no dinheiro — a dupla continua
@@ -31,6 +31,9 @@ O botão faz uma coisa diferente em cada caso, e a diferença importa:
 | **Confirmado** (pago) | pede a devolução ao meio de pagamento | **Estornado** |
 | **Pendente** (não pago) | apaga a cobrança, então o link de pagamento morre | **Cancelado** |
 
+**Devolver uma parte e devolver tudo são dois botões** (26/12/2026). Valor em branco, ilegível, maior que o
+disponível ou igual ao total é recusado, com o motivo na tela. Antes, os três primeiros devolviam tudo.
+
 Só o **dono do torneio/aula** consegue estornar — a checagem é na gravação, não só na tela.
 
 ### 3. Tirar a inscrição — só em "garante a vaga, acerta depois"
@@ -41,6 +44,10 @@ No torneio **"só confirmo a inscrição depois de pago"**, a dupla só passa a 
 pagamento confirma — é assim que o webhook cria a inscrição (`EfetivarTorneioAsync`). Por
 simetria, quando o dinheiro volta (`PAYMENT_REFUNDED`), a inscrição **desfaz sozinha**
 (`PagamentoInscricaoService.DesfazerAsync`). Nada a fazer aqui.
+
+⚠️ **Depois do sorteio, não** (26/12/2026). O jogo aponta pra dupla, então ela **fica na chave como não
+paga**, com o selo "Estornada" na lista de quem organiza, que recebe um aviso e decide: W.O. em "Deu
+problema?", ou remover refazendo a chave da categoria.
 
 No torneio **"garante a vaga, acerta depois"**, a inscrição já existia ANTES de alguém pagar —
 o estorno não pode apagar o que não nasceu do pagamento. Aí sim, à mão:

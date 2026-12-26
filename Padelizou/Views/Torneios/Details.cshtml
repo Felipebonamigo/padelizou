@@ -6485,6 +6485,10 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                                 @* Com o selo de cada um ao lado do nome, o "Não pago" da dupla só repetia. *@
                                                 <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle flex-shrink-0">Não pago</span>
                                             }
+                                            if (!dupla.Pago && (ViewBag.DuplasEstornadas as HashSet<int>)?.Contains(dupla.Id) == true)
+                                            {
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle flex-shrink-0">Estornada</span>
+                                            }
                                         }
                                     </span>
 

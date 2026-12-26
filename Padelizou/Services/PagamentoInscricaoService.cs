@@ -1006,6 +1006,16 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             var afetados = new[] { dupla.Jogador1Id, dupla.Jogador2Id }
                 .Where(i => i != null).Select(i => i!.Value).ToList();
 
+            if (await TemLugarNaChaveAsync(dupla))
+            {
+                if (!dupla.Pago) return false;   // o Asaas repetiu o aviso
+                dupla.Pago = false;
+                dupla.PagoEm = null;
+                await _context.SaveChangesAsync();
+                await AvisarQueFicouNaChaveAsync(afetados, torneio, dupla.CategoriaId);
+                return true;
+            }
+
             _context.Duplas.Remove(dupla);
             await _context.SaveChangesAsync();
 
@@ -1020,6 +1030,19 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             bool eraConfirmada = !inscricao.EmListaDeEspera;
             var categoriaId = inscricao.CategoriaId;
 
+            // No Americano individual o jogo é da dupla da rodada, e o lugar é da pessoa.
+            if (eraConfirmada && await _context.Partidas.AnyAsync(p => p.CategoriaId == categoriaId
+                    && (p.Dupla1.Jogador1Id == inscricao.JogadorId || p.Dupla1.Jogador2Id == inscricao.JogadorId
+                     || p.Dupla2.Jogador1Id == inscricao.JogadorId || p.Dupla2.Jogador2Id == inscricao.JogadorId)))
+            {
+                if (!inscricao.Pago) return false;
+                inscricao.Pago = false;
+                inscricao.PagoEm = null;
+                await _context.SaveChangesAsync();
+                await AvisarQueFicouNaChaveAsync([inscricao.JogadorId], torneio, categoriaId);
+                return true;
+            }
+
             _context.InscricoesAmericanas.Remove(inscricao);
             await _context.SaveChangesAsync();
 
@@ -1029,6 +1052,60 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
 
         _logger.LogInformation("Pagamento {Id} estornado — inscrição desfeita.", pagamento.Id);
         return true;
+    }
+
+    // DEPOIS DO SORTEIO A DUPLA NÃO SE APAGA (26/12/2026). O jogo aponta pra ela e o banco recusa: o aviso
+    // do Asaas respondia erro em toda tentativa, e fila de aviso que só falha é pausada por ele, o que
+    // pararia de confirmar o pagamento de todo mundo. Mesmo sem jogo ainda (quem passa direto na
+    // chave), tirar a dupla furaria o quadro. Quem entrou depois do sorteio não tem lugar e sai.
+    private async Task<bool> TemLugarNaChaveAsync(Dupla dupla)
+    {
+        if (await _context.Partidas.AnyAsync(p => p.Dupla1Id == dupla.Id || p.Dupla2Id == dupla.Id)) return true;
+        if (dupla.EmListaDeEspera) return false;
+
+        bool chaveDireta = await _context.Categorias.AnyAsync(c => c.Id == dupla.CategoriaId && c.ChaveDireta);
+        return (dupla.Grupo != null || dupla.GrupoTorneioId != null || chaveDireta)
+            && await _context.Partidas.AnyAsync(p => p.CategoriaId == dupla.CategoriaId);
+    }
+
+    // Decisão do Felipe (26/12/2026): a dupla fica na chave e QUEM ORGANIZA decide. Por isso ele é
+    // avisado, e só quem vê o caixa (Services/AcessoAoDinheiroDoTorneio). Torneio cancelado não tem o
+    // que decidir.
+    private async Task AvisarQueFicouNaChaveAsync(IReadOnlyList<int> jogadorIds, Torneio? torneio, int categoriaId)
+    {
+        if (torneio == null) return;
+        bool cancelado = torneio.CanceladoEm != null;
+
+        var avisos = jogadorIds.Select(id => (Id: id, Titulo: "Pagamento devolvido",
+            Corpo: $"O pagamento de {torneio.Nome} foi devolvido."
+                 + (cancelado ? "" : " Seu nome continua na chave até quem organiza decidir. Fale com ele."),
+            Url: $"/Torneios/Details/{torneio.Id}")).ToList();
+
+        if (!cancelado)
+        {
+            var nomes = string.Join(" / ", (await _context.Jogadores.Where(j => jogadorIds.Contains(j.Id)).ToListAsync())
+                .OrderBy(j => jogadorIds.ToList().IndexOf(j.Id)).Select(j => NomeBonito.Curto(j.Nome)));
+            var categoria = await _context.Categorias.Where(c => c.Id == categoriaId).Select(c => c.Nome).FirstOrDefaultAsync();
+            var organizadores = await _context.TorneioOrganizadores.Where(o => o.TorneioId == torneio.Id)
+                .Select(o => new { o.JogadorId, o.NivelAcesso }).ToListAsync();
+            avisos.AddRange(organizadores
+                .Where(o => AcessoAoDinheiroDoTorneio.PodeVer(o.NivelAcesso, ehAdminDaPlataforma: false))
+                .Select(o => (Id: o.JogadorId, Titulo: "Estorno depois do sorteio",
+                    Corpo: $"{nomes} ({categoria}) recebeu o dinheiro de volta e continua na chave. Se não for jogar, dê W.O.",
+                    Url: $"/Torneios/DeuProblema/{torneio.Id}?o={DeuProblema.Desistiu}")));
+        }
+
+        foreach (var (id, titulo, corpo, url) in avisos)
+        {
+            try
+            {
+                await _push.EnviarParaJogadorAsync(id, titulo, corpo, url, AlcanceDoAviso.AppSemEmail);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao avisar o jogador {JogadorId} do estorno depois do sorteio.", id);
+            }
+        }
     }
 
     // Estorno do "pagar agora": a inscrição FICA, só deixa de estar paga. Quem garantiu a

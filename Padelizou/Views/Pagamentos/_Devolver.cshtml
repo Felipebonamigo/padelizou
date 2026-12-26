@@ -1,0 +1,17 @@
+@model Pagamento
+@* DEVOLVER PARTE E DEVOLVER TUDO SÃO DOIS BOTÕES (26/12/2026): num campo só, em branco ou com valor
+   errado virava "tudo". O campo é `required` e o "Devolver tudo" passa por cima com `formnovalidate`.
+   "Devolver" vem primeiro no HTML: é ele que o Enter aciona. *@
+<form asp-action="Estornar" asp-route-id="@Model.Id" method="post"
+      class="d-inline-flex align-items-center justify-content-end flex-wrap gap-1"
+      data-quem="@ViewData["Quem"]"
+      data-total="@Model.Valor.ToString("C")"
+      data-desfaz="@(Model.Tipo is "TorneioDupla" or "TorneioAmericano" ? "sim" : "nao")"
+      onsubmit="return confirmarDevolucao(this, event.submitter);">
+    @Html.AntiForgeryToken()
+    <input type="text" name="valor" inputmode="decimal" placeholder="R$" required autocomplete="off"
+           class="form-control form-control-sm text-end" style="width: 5.5rem;"
+           aria-label="Quanto devolver">
+    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3">Devolver</button>
+    <button type="submit" name="tudo" value="true" formnovalidate class="btn btn-sm btn-outline-danger rounded-pill px-3">Devolver tudo</button>
+</form>

@@ -26,6 +26,8 @@ public class DinheiroModelBinderTests
     [InlineData("1.234,56", 1234.56)]
     [InlineData("R$ 89,90", 89.90)]
     [InlineData(" 45,50 ", 45.50)]
+    [InlineData("25,00.", 25)]   // pontuação sobrando no fim virava 2500
+    [InlineData("25,", 25)]
     // Formato americano com milhar: o último separador manda.
     [InlineData("1,234.56", 1234.56)]
     public void Tambem_le_o_que_a_pessoa_digita(string texto, double esperado)
@@ -46,6 +48,8 @@ public class DinheiroModelBinderTests
     [InlineData("   ")]
     [InlineData("abc")]
     [InlineData("--")]
+    [InlineData(".")]
+    [InlineData("25,,00")]
     public void Vazio_e_lixo_nao_viram_numero(string? texto)
         => Assert.Null(DinheiroModelBinder.Ler(texto));
 
