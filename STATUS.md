@@ -1,8 +1,8 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **25/12/2026** — 🔎 **REVISÃO GERAL, LOTE 4: velocidade e recados mudos (25/12/2026).** ⏳ **NÃO PUBLICADO** (branch `claude/new-session-xkvhnf`). 🗣️ Felipe: *"todos problemas que encontrar, resolva-os"*.
-> - **A lista de jogos se atualiza pedindo só a lista** (`/Torneios/Jogos/{id}?parcial=Details`), e não a página inteira: 346 KB em vez de 1,17 MB, 66 respostas por segundo em vez de 20 (medido local, 2 núcleos). Sem jogo em quadra a volta é de 1 minuto. `sw.js` v43.
+> Última atualização: **25/12/2026** — 🔎 **REVISÃO GERAL, LOTE 4: velocidade e recados mudos (25/12/2026).** 🚀 **PUBLICADO em dev e prod** (#543, `build-1937-4db14f8`, 26/12). 🗣️ Felipe: *"todos problemas que encontrar, resolva-os"*.
+> - **A lista de jogos se atualiza pedindo só a lista** (`/Torneios/Jogos/{id}?parcial=Details`), e não a página inteira: 346 KB em vez de 1,17 MB (em produção, comprimido: 39 KB em vez de 118 KB), 66 respostas por segundo em vez de 20 (medido local, 2 núcleos). Sem jogo em quadra a volta é de 1 minuto. `sw.js` v43.
 > - **Teto de 40 conexões por site** (`ConexaoDoBanco`): o padrão era 100, e o Postgres de produção aceita 100 pra todos (lido em 26/12). No pico, o excedente virava página de erro. O que estiver escrito na conexão do servidor vence.
 > - Consultas repetidas ficam preparadas no banco; o perfil carrega só os jogos da pessoa (9 → 86 respostas por segundo); CSS e JS com `?v=` ficam guardados no aparelho.
 > - **13 telas recebiam recado e não mostravam**: `Shared/_Recados.cshtml`, e a trava `RecadoQueNinguemLeTests` acha a próxima.
