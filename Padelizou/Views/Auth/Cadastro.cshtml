@@ -87,7 +87,16 @@
                             <label class="form-label fw-bold text-muted small">Celular / WhatsApp</label>
                             <input type="tel" name="celular" class="form-control bg-light"
                                    data-mascara="celular" inputmode="numeric" placeholder="(51) 99999-9999" value="@(ViewBag.FormCelular as string)" />
-                            <small class="text-muted d-block mt-1">Usado pra te avisar de jogos e convites por WhatsApp. Deixe em branco se preferir não informar.</small>
+                            <small class="text-muted d-block mt-1">Deixe em branco se preferir não informar.</small>
+                            @* Aqui, e não em "Completar depois": lá pouca gente veria. Nasce DESLIGADO, como sempre:
+                               quem recebe mensagem que não pediu denuncia, e isso derruba o número da casa. *@
+                            <div class="form-check form-switch mt-2">
+                                <input class="form-check-input" type="checkbox" name="notificarWhatsApp" value="true" id="notifWhats" checked="@(ViewBag.FormNotificarWhatsApp as bool? == true)" />
+                                <label class="form-check-label" for="notifWhats">
+                                    Receber avisos por WhatsApp
+                                    <span class="text-muted small d-block">Só o essencial: seu jogo começando, chaves saindo, aula desmarcada.</span>
+                                </label>
+                            </div>
                         </div>
 
                         <div class="mb-4">
@@ -226,6 +235,7 @@
                             (ou usar os botões "qualquer") e mudar tudo depois em "Minhas Preferências".
                         </p>
 
+                        @{ ViewData["WhatsAppNaTela"] = true; }
                         <partial name="_PreferenciasFields" model="@(new Padelizou.ViewModels.PreferenciasViewModel())" />
                             </div>
                         </details>

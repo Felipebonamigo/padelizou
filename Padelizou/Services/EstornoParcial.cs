@@ -34,6 +34,9 @@ public static class EstornoParcial
         if (aDevolver <= 0)
             return "Informe quanto devolver.";
 
+        if (decimal.Round(aDevolver, 2) != aDevolver)
+            return "Informe o valor com até duas casas, como 25,00.";
+
         if (aDevolver > DisponivelParaEstorno(pagamento))
             return $"Esta cobrança tem {DisponivelParaEstorno(pagamento):C} disponíveis para devolver.";
 

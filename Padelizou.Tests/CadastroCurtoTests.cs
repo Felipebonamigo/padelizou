@@ -59,4 +59,18 @@ public class CadastroCurtoTests
     [Fact]
     public void Recusa_do_nome_nao_aponta_pro_lugar_antigo_do_apelido() =>
         Assert.DoesNotContain("logo abaixo", Padelizou.Services.NomeDePessoa.Problema("Zeca", "O nome"));
+
+    // 🗣️ Felipe, 26/12/2026: "trazer o WhatsApp pra baixo do celular". Continua desligado por padrão e
+    // aparece uma vez só: repetido em "Completar depois", o desmarcado de lá confundiria.
+    [Fact]
+    public void WhatsApp_fica_logo_abaixo_do_celular_e_desligado()
+    {
+        var (fora, _, _) = Partes();
+        int celular = fora.IndexOf("name=\"celular\""), zap = fora.IndexOf("name=\"notificarWhatsApp\""), senha = fora.IndexOf("name=\"senha\"");
+        Assert.True(celular > 0 && celular < zap && zap < senha);
+        Assert.Matches(@"<input[^>]*name=""notificarWhatsApp""[^>]*checked=""@\(ViewBag\.FormNotificarWhatsApp as bool\? == true\)""", fora);
+        Assert.Contains("ViewData[\"WhatsAppNaTela\"] = true", fora + Partes().Dentro);
+        Assert.Matches(@"(?s)WhatsAppNaTela.*name=""notificarWhatsApp""",
+            CssDoSite.SemComentarioDeView(CssDoSite.View("Auth", "_PreferenciasFields.cshtml")));
+    }
 }

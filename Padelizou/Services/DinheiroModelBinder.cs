@@ -73,7 +73,9 @@ public class DinheiroModelBinder : IModelBinder
         // Fora "R$", tira TODO tipo de espaço: teclado de celular manda espaço não-separável
         // e espaço fino no lugar do comum, e nenhum dos dois some com Trim().
         var semMoeda = texto.Replace("R$", "", StringComparison.OrdinalIgnoreCase);
-        var limpo = new string(semMoeda.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        var limpo = new string(semMoeda.Where(c => !char.IsWhiteSpace(c)).ToArray())
+            // Pontuação sobrando no fim não separa nada: "25,00." era lido como 2500.
+            .TrimEnd('.', ',');
 
         if (limpo.Length == 0) return null;
 

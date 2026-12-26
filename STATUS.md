@@ -1,6 +1,15 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
+> Última atualização: **26/12/2026** — 💸 **ESTORNO NÃO ADIVINHA MAIS, E DEPOIS DO SORTEIO A DUPLA FICA NA CHAVE.** ⏳ **NÃO PUBLICADO.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"pode começar o estorno e trazer o WhatsApp pra baixo do celular"*.
+> - **"Devolver" e "Devolver tudo" são dois botões.** Valor em branco, ilegível ou maior que o disponível é recusado com o motivo; antes virava devolução total. "25,00." era lido como 2500 (`DinheiroModelBinder`).
+> - **Estorno total depois do sorteio:** a dupla fica na chave como não paga, com o selo "Estornada", e quem organiza é avisado e decide (W.O. ou refazer a chave). Antes o banco recusava apagar a dupla e o aviso do Asaas dava 500 em toda tentativa (reproduzido no PostgreSQL local: 500 antes, 200 depois). Quem está na espera, ou entrou depois do sorteio sem jogo, continua saindo.
+> - Torneio cancelado não pede mais pagamento na página. Inscrição estornada em torneio que exige pagamento também não.
+> - **Cadastro:** "Receber avisos por WhatsApp" fica logo abaixo do celular, desligado por padrão.
+> - Faltam as partes 2 a 5 do desenho do dinheiro, uma por vez, cada uma com o OK do Felipe.
+>
+> 9.112 testes e 16 conferidores.
+
 > Última atualização: **26/12/2026** — 🎾 **SALDO DO GRUPO SOMA TODOS OS SETS E CADASTRO CURTO.** 🚀 **PUBLICADO em dev e prod** (#544, `build-1939-d47d046`, 26/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Pode fazer 2 e 3"*.
 > - **Saldo:** `SetsDoJogo.GamesDoJogo` soma os games de todos os sets; antes contava só o último. O super tie-break decide o jogo e não conta como game. Nenhum torneio de produção tinha grupo com vários sets (lido em 26/12): nenhuma tabela muda.
 > - **Uma régua nas telas:** a página do torneio parava no saldo, sem o confronto direto, e podia mostrar em 2º quem não passou. A de Classificação não dava vitória a quem ganhou no super tie-break. As duas agora usam `ClassificacaoDeGrupos.Ordenar`, que monta a chave.

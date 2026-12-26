@@ -416,11 +416,14 @@ public class PagamentosController : Controller
 
     // Estorna (ou cancela, se ainda não foi paga) uma cobrança dos meus torneios/aulas.
     //
-    // `valor` em branco devolve TUDO — e devolver tudo desfaz a inscrição junto. Com valor, o
-    // jogador recebe só aquela parte e a inscrição continua de pé (ver Services/EstornoParcial).
+    // Com `valor`, o jogador recebe só aquela parte e a inscrição continua de pé (ver
+    // Services/EstornoParcial). Devolver TUDO é outro botão (`tudo`), porque a consequência é outra.
+    //
+    // ⚠️ VALOR EM BRANCO, ILEGÍVEL OU MAIOR QUE O DISPONÍVEL É RECUSADO (26/12/2026). Até aqui os três
+    // viravam "tudo": quem queria devolver R$ 25 e digitava "2500" devolvia os R$ 250 inteiros.
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Estornar(int id, decimal? valor)
+    public async Task<IActionResult> Estornar(int id, decimal? valor, bool tudo = false)
     {
         var meuId = ObterJogadorIdLogado();
         var pagamento = await _context.Pagamentos.FindAsync(id);
@@ -454,19 +457,20 @@ public class PagamentosController : Controller
 
         bool jaFoiPaga = pagamento.Status is "Confirmado" or "AguardandoEstorno";
 
-        // Devolver exatamente o que resta é o estorno de sempre: cai no caminho total, que
-        // desfaz a inscrição. Só é "parcial" o que deixa dinheiro na cobrança.
-        //
         // ⚠️ "AguardandoEstorno" NUNCA é parcial, mesmo se alguém digitar um valor no campo: o
         // serviço que a cobrança pagava não pôde ser entregue nenhum pouco (a quadra já estava
-        // tomada), então não existe "sobra" nenhuma pra deixar de pé. Isso sai de graça daqui:
-        // EstornoParcial.DisponivelParaEstorno só devolve valor > 0 quando Status == "Confirmado",
-        // então EhTotal fecha em TRUE pra qualquer `pedido` quando o status é este.
-        bool parcial = valor is { } pedido && jaFoiPaga && !EstornoParcial.EhTotal(pagamento, pedido);
+        // tomada), então não existe "sobra" nenhuma pra deixar de pé. E a "Pendente" não tem o que
+        // devolver: cancelar é sempre a cobrança inteira.
+        bool parcial = pagamento.Status == "Confirmado" && !tudo;
 
         if (parcial)
         {
-            var problema = EstornoParcial.ProblemaParaEstornar(pagamento, valor!.Value);
+            var problema = valor is not { } pedido
+                ? "Não entendi o valor. Informe quanto devolver, como 25,00, ou use \"Devolver tudo\"."
+                : EstornoParcial.ProblemaParaEstornar(pagamento, pedido)
+                  ?? (EstornoParcial.EhTotal(pagamento, pedido)
+                      ? $"Para devolver os {pagamento.Valor:C} inteiros, use \"Devolver tudo\"."
+                      : null);
             if (problema != null)
             {
                 TempData["Erro"] = problema;

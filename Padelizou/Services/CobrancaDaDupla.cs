@@ -36,6 +36,13 @@ public static class CobrancaDaDupla
             && (p.Tipo == "TorneioDupla" || p.Tipo == "TorneioPagarDepois")
             && p.Status == "Confirmado");
 
+    // As inscrições cujo dinheiro voltou inteiro. É o que a lista de quem organiza mostra como
+    // "Estornada" enquanto a inscrição não for paga de novo.
+    public static IQueryable<int> EstornadasDe(DbPadelContext ctx, IReadOnlyCollection<int> duplaIds) =>
+        ctx.Pagamentos.Where(p => p.ReferenciaId != null && duplaIds.Contains(p.ReferenciaId.Value)
+            && (p.Tipo == "TorneioDupla" || p.Tipo == "TorneioPagarDepois")
+            && p.Status == "Estornado").Select(p => p.ReferenciaId!.Value).Distinct();
+
     // As cobranças do "pagar depois" que continuam ABERTAS neste torneio.
     //
     // ⚠️ ESTAS O `AtivaDe` NUNCA ACHA, e é de propósito: `ReferenciaId` só é gravado quando o
