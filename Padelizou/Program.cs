@@ -33,7 +33,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Banco PostgreSQL (self-hosted no VPS). Migrado do Azure SQL para não depender de cota grátis.
 builder.Services.AddDbContext<DbPadelContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(ConexaoDoBanco.Ajustada(
+        builder.Configuration.GetConnectionString("DefaultConnection"))));
 
 // Chaves de proteção de dados em disco. Sem isso o ASP.NET Core gera um chaveiro NOVO a cada
 // start, e todo cookie de autenticação emitido antes vira lixo: cada deploy — e cada restart
@@ -287,6 +288,7 @@ builder.Services.AddScoped<DesfazerOptInHerdado>();
 // Todo 500 vira registro em ErroDoSistema + aviso pros admins (com janela de silêncio).
 // O IExceptionHandler roda dentro do UseExceptionHandler, antes da página amiga.
 builder.Services.AddScoped<RegistroDeErros>();
+builder.Services.AddSingleton<ILoggerProvider, ErroDosServicosDeFundo>();
 builder.Services.AddExceptionHandler<CapturaDeErro>();
 // Quem pode abrir o bar e as contas do clube. Uma regra só pros dois módulos.
 builder.Services.AddScoped<ModuloDoBar>();
@@ -617,7 +619,7 @@ app.UseHttpsRedirection();
 // publish (manifest gerado em build) — uploads feitos em runtime (foto de perfil, etc.) não
 // entram nesse manifest e voltavam 404. UseStaticFiles cobre esse caso (serve wwwroot direto do
 // disco, sem manifest), então mantemos os dois.
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = arquivo => CacheDosArquivos.Aplicar(arquivo.Context) });
 // Antes do portão de propósito: com o portão religado, o robots.txt precisa continuar
 // legível pros buscadores em vez de virar redirect pra tela de senha.
 app.UseMiddleware<RobotsMiddleware>();

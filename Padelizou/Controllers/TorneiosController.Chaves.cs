@@ -69,13 +69,18 @@ namespace Padelizou.Controllers
                 }
             }
 
-            // Chave direta grande demais, pelo mesmo motivo: recusada antes de gravar (25/12/2026).
-            foreach (var direta in torneio.Categorias.Where(c => c.ChaveDireta && c.PapelDaChave == null && !c.DeTimes))
+            // Categoria grande demais, pelo mesmo motivo: recusada antes de gravar (25/12/2026).
+            foreach (var grande in torneio.Categorias.Where(c => c.PapelDaChave == null && !c.DeTimes))
             {
-                int duplas = direta.Duplas.Count(d => !ForaDoSorteio.FicaDeFora(d));
-                if (duplas >= 2 && ChaveamentoMataMata.ProblemaNaChaveDireta(duplas) is { } problemaChave)
+                int duplas = grande.Duplas.Count(d => !ForaDoSorteio.FicaDeFora(d));
+                if (duplas < 2) continue;
+
+                var problema = grande.ChaveDireta
+                    ? ChaveamentoMataMata.ProblemaNaChaveDireta(duplas)
+                    : ChaveamentoMataMata.ProblemaNosGrupos(duplas, grande.QuantidadeGrupos, grande.TodosContraTodos);
+                if (problema != null)
                 {
-                    TempData["Erro"] = $"{direta.Nome}: {problemaChave}";
+                    TempData["Erro"] = $"{grande.Nome}: {problema}";
                     return RedirectToAction("Details", new { id });
                 }
             }

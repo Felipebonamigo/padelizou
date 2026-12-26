@@ -89,10 +89,10 @@ Ordem combinada: 1 → 2 → 6 → 3 → 4, uma de cada vez, até o fim.
       servidor), com `conferir-mesa-offline.js`. Enquanto isso: marcar 7x6 na mão (o teto já
       permite) e contar os pontos no papel. M.
 
-- [ ] **Categoria com 49+ duplas quebra o mata-mata** (P): 17 grupos → 34 classificados → quadro de
+- [x] ✅ **Categoria com 49+ duplas quebra o mata-mata** (P): 17 grupos → 34 classificados → quadro de
       64; `ChaveamentoMataMata.NomeFase(64)` cai em "Final" (2 jogos, 30 byes, sem fase seguinte).
       Falta a trava que a chave direta tem (`ProblemaNaChaveDireta`, 32).
-- [ ] **`ObterPlacaresAoVivo`** (`TorneiosController.Placar.cs` ~607): nenhuma tela chama, não exige
+- [x] ✅ **`ObterPlacaresAoVivo`** (`TorneiosController.Placar.cs` ~607): nenhuma tela chama, não exige
       login e não respeita torneio oculto. Apagar (P).
 - [ ] **Lista de espera com `LimiteDuplasTotal`**: vaga aberta na categoria A não chama a fila da B
       (lido no código, não testado). A promoção da fila tem 2 cópias e a lotação, 3, que já divergem
@@ -114,11 +114,11 @@ Ordem combinada: 1 → 2 → 6 → 3 → 4, uma de cada vez, até o fim.
       do dev: só o portão de acesso antecipado + noindex; o bloco do dev no Caddy não tem
       `basic_auth`, e a senha de EXEMPLO do portão está no `padelizou.service` (repo público —
       conferir se a do dev é outra). → anonimizar na cópia + `basic_auth` no Caddy do dev (M).
-- [ ] 🟡 **Cota de e-mail esgotável por anônimo**: `AuthController.ReportarProblema` é POST sem login
+- [x] ✅ 🟡 **Cota de e-mail esgotável por anônimo**: `AuthController.ReportarProblema` é POST sem login
       e sem limite, e cada envio manda e-mail; o Resend grátis dá 100/dia, a mesma cota da
       recuperação de senha. `EsqueciSenha` não tem intervalo por conta. Login sem limite por IP (só a
       trava por conta). → limitar os dois (P).
-- [ ] 🟡 **Erros dos serviços de fundo** (23 `BackgroundService`: pagamento expirado, conciliação do
+- [x] ✅ **Erros dos serviços de fundo** (23 `BackgroundService`: pagamento expirado, conciliação do
       Pix, lembretes) só vão pro journald; não chegam ao `/Admin/Erros`. → mandar os `catch` pro
       `RegistroDeErros` (P/M).
 - [ ] 🟡 **Restauração não ensaiada desde 07–08/08/2026** (~98 migrations depois). → ensaio

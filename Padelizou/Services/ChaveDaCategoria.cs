@@ -125,6 +125,12 @@ public class ChaveDaCategoria
             return null;
         }
 
+        if (ChaveamentoMataMata.ProblemaNosGrupos(duplas.Count, categoria.QuantidadeGrupos, categoria.TodosContraTodos)
+            is { } problemaGrupos)
+        {
+            return $"{categoria.Nome}: {problemaGrupos}";
+        }
+
         // ORDENAÇÃO PELO RANKING (Define os Cabeças de Chave)
         //
         // ⚠️ O `ThenBy(Guid)` É O SORTEIO, e sem ele NÃO HAVIA SORTEIO NENHUM aqui

@@ -659,50 +659,5 @@ namespace Padelizou.Controllers
 
             return EntregaDeCard.Png(Response, png, $"placar-{partida.Id}.png");
         }
-
-        // ===================== FINANCEIRO DO TORNEIO =====================
-
-        // 3. API PARA O PÚBLICO LER O PLACAR AO VIVO (Atualiza a tela de quem tá assistindo)
-        [HttpGet]
-        public async Task<IActionResult> ObterPlacaresAoVivo(int torneioId)
-        {
-            // Títulos históricos por jogador nas categorias deste torneio (exceto este torneio).
-            var nomes = await _context.Categorias
-                .Where(c => c.TorneioId == torneioId)
-                .Select(c => c.Nome).Distinct().ToListAsync();
-            var hist = await _estatisticas.ObterTitulosPorCategoriaAsync(nomes, excluirTorneioId: torneioId);
-            // Aceita nulo (dupla ainda sem parceiro) devolvendo 0 — a transmissão não pode
-            // quebrar por causa de uma inscrição incompleta.
-            int Titulos(int? jogadorId) => jogadorId != null && hist.TryGetValue(jogadorId.Value, out var porCategoria)
-                ? porCategoria.Values.Sum(v => v.Titulos) : 0;
-
-            var partidas = await _context.Partidas
-                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador1)
-                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador2)
-                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador1)
-                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador2)
-                .Where(p => p.TorneioId == torneioId && p.SendoTransmitida == true)
-                .ToListAsync();
-
-            var resultado = partidas.Select(p => new {
-                id = p.Id,
-                jogador1IdD1 = p.Dupla1.Jogador1Id,
-                jogador1NomeD1 = p.Dupla1.Jogador1.Nome,
-                jogador2IdD1 = p.Dupla1.Jogador2Id,
-                jogador2NomeD1 = p.Dupla1.Jogador2 != null ? p.Dupla1.Jogador2.Nome : "A definir",
-                jogador1IdD2 = p.Dupla2.Jogador1Id,
-                jogador1NomeD2 = p.Dupla2.Jogador1.Nome,
-                jogador2IdD2 = p.Dupla2.Jogador2Id,
-                jogador2NomeD2 = p.Dupla2.Jogador2 != null ? p.Dupla2.Jogador2.Nome : "A definir",
-                setsD1 = p.SetsDupla1,
-                gamesD1 = p.GamesDupla1,
-                setsD2 = p.SetsDupla2,
-                gamesD2 = p.GamesDupla2,
-                titulosD1 = Titulos(p.Dupla1.Jogador1Id) + Titulos(p.Dupla1.Jogador2Id),
-                titulosD2 = Titulos(p.Dupla2.Jogador1Id) + Titulos(p.Dupla2.Jogador2Id)
-            }).ToList();
-
-            return Json(resultado);
-        }
     }
 }

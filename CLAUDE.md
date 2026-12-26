@@ -84,7 +84,7 @@ Antes de escrever, suba esta escada e **pare no primeiro degrau que resolve** �
 subindo "por garantia". Os degraus estão escritos com o que este projeto tem, não em genérico:
 
 1. **Isso precisa existir?** Se é especulativo, pule e diga em uma linha que pulou.
-2. **Já existe algo equivalente aqui?** São 35 controllers (em 75 arquivos — muitos são classes parciais) e ~7.260 testes — reimplementar o
+2. **Já existe algo equivalente aqui?** São 35 controllers (em 75 arquivos — muitos são classes parciais) e ~9.065 testes — reimplementar o
    que está a dois arquivos de distância é a forma mais comum de complexidade inútil. O card
    de marcadores reusou `_BuscaOrganizador` no modo genérico em vez de nascer de novo.
 3. **A BCL do .NET já faz?** LINQ, `decimal`, `TimeSpan`, `Uri`, `StringComparison`.
@@ -155,7 +155,7 @@ sem ter rodado o comando **naquele mesmo turno** e lido a saída. "Deveria funci
 
 ```bash
 dotnet build Padelizou.slnx -c Release --nologo
-dotnet test Padelizou.slnx -c Release --no-build --nologo   # ~1min20, ~7.260 testes
+dotnet test Padelizou.slnx -c Release --no-build --nologo   # ~1min20, ~9.065 testes
 for c in Padelizou.Tests/js/conferir-*.js; do node "$c" || break; done   # o JS que o dotnet test não vê
 ```
 
@@ -191,7 +191,7 @@ declare "funciona" sem rodar a suíte.
 - **Migration**: gerar sempre em worktree limpo; conferir com
   `dotnet ef migrations has-pending-model-changes` antes de commitar (o CI já roda isso).
 - **Todo defeito corrigido vira teste de regressão** — é assim que a suíte foi de ~1000 pra
-  ~7.260 testes, e é o que faz o STATUS.md confiável: se algo quebrou antes, tem teste hoje.
+  ~9.065 testes, e é o que faz o STATUS.md confiável: se algo quebrou antes, tem teste hoje.
 
 ## Publicar
 

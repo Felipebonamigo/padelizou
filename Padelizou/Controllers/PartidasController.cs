@@ -289,11 +289,6 @@ namespace Padelizou.Controllers
             return Json(quem);
         }
 
-        public IActionResult Index()
-        {
-            return View();
-        }
-
         // GET: Partidas/ControlePlacar/5
         [Authorize]
         public async Task<IActionResult> ControlePlacar(int id)
