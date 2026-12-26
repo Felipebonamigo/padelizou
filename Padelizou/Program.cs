@@ -288,6 +288,7 @@ builder.Services.AddScoped<DesfazerOptInHerdado>();
 // Todo 500 vira registro em ErroDoSistema + aviso pros admins (com janela de silêncio).
 // O IExceptionHandler roda dentro do UseExceptionHandler, antes da página amiga.
 builder.Services.AddScoped<RegistroDeErros>();
+builder.Services.AddSingleton<ILoggerProvider, ErroDosServicosDeFundo>();
 builder.Services.AddExceptionHandler<CapturaDeErro>();
 // Quem pode abrir o bar e as contas do clube. Uma regra só pros dois módulos.
 builder.Services.AddScoped<ModuloDoBar>();

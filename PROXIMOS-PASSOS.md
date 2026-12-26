@@ -118,7 +118,7 @@ Ordem combinada: 1 → 2 → 6 → 3 → 4, uma de cada vez, até o fim.
       e sem limite, e cada envio manda e-mail; o Resend grátis dá 100/dia, a mesma cota da
       recuperação de senha. `EsqueciSenha` não tem intervalo por conta. Login sem limite por IP (só a
       trava por conta). → limitar os dois (P).
-- [ ] 🟡 **Erros dos serviços de fundo** (23 `BackgroundService`: pagamento expirado, conciliação do
+- [x] ✅ **Erros dos serviços de fundo** (23 `BackgroundService`: pagamento expirado, conciliação do
       Pix, lembretes) só vão pro journald; não chegam ao `/Admin/Erros`. → mandar os `catch` pro
       `RegistroDeErros` (P/M).
 - [ ] 🟡 **Restauração não ensaiada desde 07–08/08/2026** (~98 migrations depois). → ensaio
