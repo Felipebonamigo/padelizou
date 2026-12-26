@@ -1040,6 +1040,7 @@ public class EstatisticasService : IEstatisticasService
         var registros = await _context.Duplas
             .Include(d => d.Categoria)
             .Where(d => d.NomeTime == null   // campanha de time não é colocação de jogador
+                     && d.UltimaFase == "Campeao"
                      && nomes.Contains(d.Categoria.Nome)
                      // ⚠️ SÓ TORNEIO DE CHAVE (Felipe, 31/08/2026): o rodízio não tem final nem
                      // semi, então não tem título de chave pra este selo carregar — o campeão
@@ -1276,7 +1277,7 @@ public class EstatisticasService : IEstatisticasService
         var oponente = await _context.Jogadores.FindAsync(oponenteId);
         var vm = new HeadToHeadVM { Eu = eu!, Oponente = oponente! };
 
-        var partidas = await CarregarPartidasFinalizadasAsync(incluirTorneio: true);
+        var partidas = await CarregarPartidasFinalizadasAsync(incluirTorneio: true, jogadorId: jogadorId);
 
         foreach (var p in partidas)
         {
@@ -1350,7 +1351,7 @@ public class EstatisticasService : IEstatisticasService
         var duplasPorCategoria = await ContarDuplasPorCategoriaAsync(participacoes.Select(p => p.CategoriaId));
 
         int vitorias = 0, derrotas = 0;
-        var partidas = (await CarregarPartidasFinalizadasAsync(incluirTorneio: true))
+        var partidas = (await CarregarPartidasFinalizadasAsync(incluirTorneio: true, jogadorId: jogadorId))
             // Mesma régua das vitórias do ranking: sem isto, o card de vitórias do perfil
             // contava rodízio e o do ranking não — dois números pra mesma pergunta.
             .Where(p => CategoriaContaNoRanking(p.Categoria));
@@ -1777,8 +1778,8 @@ public class EstatisticasService : IEstatisticasService
     // CarregarJogosSemanaisAsync (logo abaixo) já usa: candidatos primeiro, LocalizarDuplas
     // continua sendo quem decide de verdade (ele também exclui dupla-TIME, que este filtro
     // não sabe distinguir — por isso é um PRÉ-filtro, nunca mais estrito que o C# de baixo).
-    // Nulo preserva o comportamento antigo pros outros chamadores (ObterHeadToHeadAsync e o
-    // replay do Padelímetro, que precisam da história toda).
+    // Nulo preserva o comportamento antigo pro replay do Padelímetro, que precisa da
+    // história toda.
     private async Task<List<Partida>> CarregarPartidasFinalizadasAsync(bool incluirTorneio = false, int? jogadorId = null)
     {
         var query = _context.Partidas

@@ -414,7 +414,8 @@
 </ul>
 
 <!-- Conteúdo das Sub-Abas -->
-<div class="tab-content" id="jogosTabsContent">
+<div class="tab-content" id="jogosTabsContent"
+     data-atualiza="@Url.Action("Jogos", "Torneios", new { id = Model.TorneioId, parcial = Model.TargetAction })">
 
     <!-- SUB-ABA: AO VIVO -->
     <div class="tab-pane fade @(defaultAoVivo ? "show active" : "")" id="aovivo" role="tabpanel">

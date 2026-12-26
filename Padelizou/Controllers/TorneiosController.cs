@@ -365,6 +365,8 @@ namespace Padelizou.Controllers
                 .Include(t => t.Categorias)
                     .ThenInclude(c => c.GruposTorneio)
                         .ThenInclude(g => g.Duplas)
+                // Numa consulta só, cada dupla vinha repetida uma vez por linha dos grupos.
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(t => t.Id == id);
 
             if (torneio == null) return NotFound();
@@ -1393,7 +1395,7 @@ namespace Padelizou.Controllers
             return View(torneio);
         }
         public async Task<IActionResult> Jogos(int id, int? timeFiltroId, int[]? categoriaFiltroIds, bool soMeusJogos = false,
-            int? clubeFiltroId = null, string? quadraFiltro = null, string? faseFiltro = null)
+            int? clubeFiltroId = null, string? quadraFiltro = null, string? faseFiltro = null, string? parcial = null)
         {
             var torneio = await _context.Torneios.FindAsync(id);
             if (torneio == null) return NotFound();
@@ -1408,6 +1410,7 @@ namespace Padelizou.Controllers
             if (torneio.Status == AprovacaoDeChaves.Pendente
                 && !await EhOrganizadorAsync(id, ObterJogadorIdLogado() ?? 0))
             {
+                if (parcial != null) return NoContent();
                 TempData["Erro"] = "As chaves deste torneio ainda não foram aprovadas.";
                 return RedirectToAction("Details", new { id });
             }
@@ -1415,6 +1418,10 @@ namespace Padelizou.Controllers
             await CarregarViewBagJogosAsync(id, timeFiltroId, categoriaFiltroIds, soMeusJogos,
                 new FiltroDeJogos(clubeFiltroId, quadraFiltro, faseFiltro));
             ViewBag.Torneio = torneio;
+
+            // A atualização de 20 em 20 segundos (js/jogos-ao-vivo-atualiza.js) pede só a lista, dizendo
+            // em qual tela está: a página inteira passa de 1 MB.
+            if (parcial is "Details" or "Jogos") return PartialView("_JogosDoTorneio", (parcial, id));
 
             return View();
         }
