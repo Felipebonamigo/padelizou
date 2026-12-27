@@ -6422,13 +6422,16 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                            marcar pago). À direita só sobra o que é da DUPLA. *@
                                         @{
                                             var brl = new System.Globalization.CultureInfo("pt-BR");
+                                            // Quem já acertou não deve; se só um deve, ele deve tudo o que falta
+                                            // (Services/ContaDaDupla).
+                                            var conta = (ViewBag.ContasDasDuplas as Dictionary<int, Padelizou.Services.ContaDaDupla>)?.GetValueOrDefault(dupla.Id);
                                             var acoesPorJogador = Model.PrecoInscricao > 0 && situacao != null && !dupla.Pago;
                                             var jogadoresDaLinha = new List<(Jogador J, bool Pago, decimal Parte, string Chave)>
                                             {
-                                                (dupla.Jogador1, situacao?.Jogador1Pago ?? false, situacao?.Parte1 ?? 0m, dupla.Id + "-1"),
+                                                (dupla.Jogador1, situacao?.Jogador1Pago ?? false, conta?.Falta1 ?? 0m, dupla.Id + "-1"),
                                             };
                                             if (dupla.Jogador2 != null)
-                                                jogadoresDaLinha.Add((dupla.Jogador2, situacao?.Jogador2Pago ?? false, situacao?.Parte2 ?? 0m, dupla.Id + "-2"));
+                                                jogadoresDaLinha.Add((dupla.Jogador2, situacao?.Jogador2Pago ?? false, conta?.Falta2 ?? 0m, dupla.Id + "-2"));
                                         }
                                         <span class="pdz-inscrito-nome d-inline-flex align-items-center gap-2 flex-wrap">
                                             @for (int k = 0; k < jogadoresDaLinha.Count; k++)
@@ -6484,6 +6487,10 @@ else if (ViewBag.TemEnqueteDoTorneio == true)
                                             {
                                                 @* Com o selo de cada um ao lado do nome, o "Não pago" da dupla só repetia. *@
                                                 <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle flex-shrink-0">Não pago</span>
+                                            }
+                                            if (!dupla.Pago && conta is { Parcial: true })
+                                            {
+                                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle flex-shrink-0">Falta @conta.Falta.ToString("C", brl)</span>
                                             }
                                             if (!dupla.Pago && (ViewBag.DuplasEstornadas as HashSet<int>)?.Contains(dupla.Id) == true)
                                             {

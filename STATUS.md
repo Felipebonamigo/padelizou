@@ -1,7 +1,18 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **26/12/2026** — 💸 **ESTORNO NÃO ADIVINHA MAIS, E DEPOIS DO SORTEIO A DUPLA FICA NA CHAVE.** ⏳ **NÃO PUBLICADO.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"pode começar o estorno e trazer o WhatsApp pra baixo do celular"*.
+> Última atualização: **26/12/2026** — 🧮 **UMA CONTA SÓ POR INSCRIÇÃO, COM "FALTA R$ 125".** ⏳ **NÃO PUBLICADO.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 2 e mostrar 'falta R$ 125'"*.
+> - **`Services/ContaDaDupla`** soma o que entrou pelo app com as marcas de quem organiza e diz quanto falta, da dupla e de cada um. Faixa do jogador, cobrança, lembrete, "Quem não pagou", financeiro e lista de inscrições leem dela. `Dupla.Pago` virou o resultado da conta.
+> - Antes: João acertado por fora e Pedro pago pelo app davam "não paga"; metade pelo app e "a dupla pagou" seguiam cobrando metade.
+> - **Dois sozinhos viram dupla e só um pagou: falta a parte do outro** (muda a regra de 19/08, que quitava a dupla inteira). Vale também pra inscrição marcada à mão. Quem pagou fica com o preço que combinou.
+> - **"Quem não pagou"** mostra quem pagou metade e quanto será devolvido. Quem pagou uma parte depois de a tela abrir não sai.
+> - Dupla paga inteira pelo app não se desmarca na mão (é estorno). Devolver R$ 25 de um só desconta R$ 25 da inscrição; antes ela passava a valer o que sobrou naquele pagamento.
+> - O lembrete vai só pra quem deve, com a parte de cada um. Quem ajuda não vê quantia no financeiro.
+> - Conferido no PostgreSQL local e no navegador. Faltam as partes 3 a 5 do desenho do dinheiro.
+>
+> 9.131 testes e 16 conferidores.
+
+> Última atualização: **26/12/2026** — 💸 **ESTORNO NÃO ADIVINHA MAIS, E DEPOIS DO SORTEIO A DUPLA FICA NA CHAVE.** 🚀 **PUBLICADO em dev e prod** (#545, `build-1941-42044c9`, 26/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"pode começar o estorno e trazer o WhatsApp pra baixo do celular"*.
 > - **"Devolver" e "Devolver tudo" são dois botões.** Valor em branco, ilegível ou maior que o disponível é recusado com o motivo; antes virava devolução total. "25,00." era lido como 2500 (`DinheiroModelBinder`).
 > - **Estorno total depois do sorteio:** a dupla fica na chave como não paga, com o selo "Estornada", e quem organiza é avisado e decide (W.O. ou refazer a chave). Antes o banco recusava apagar a dupla e o aviso do Asaas dava 500 em toda tentativa (reproduzido no PostgreSQL local: 500 antes, 200 depois). Quem está na espera, ou entrou depois do sorteio sem jogo, continua saindo.
 > - Torneio cancelado não pede mais pagamento na página. Inscrição estornada em torneio que exige pagamento também não.

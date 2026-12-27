@@ -105,22 +105,22 @@ public class LembreteInscricaoNaoPagaBackgroundService : BackgroundService
                     .ToListAsync(stoppingToken)
                 : new List<Dupla>();
 
+            var contas = await ContaDaDupla.DeAsync(context, torneio, duplas);
+
             foreach (var dupla in duplas)
             {
+                var conta = contas[dupla.Id];
+                if (conta.Falta <= 0m) continue;
+
                 var marco = LembreteDeInscricaoNaoPaga.MarcoDevido(prazo, agora, dupla.UltimoLembreteDePagamento);
                 if (marco == null) continue;
 
-                var valor = dupla.ValorInscricao ?? torneio.PrecoInscricao;
-
-                // Os DOIS integrantes: a dívida é da inscrição, e quem paga costuma ser quem
-                // lembrou primeiro. Avisar só quem inscreveu deixaria o parceiro descobrindo a
-                // pendência no dia do torneio.
-                var pessoas = dupla.Jogador2Id is int segundo
-                    ? new[] { dupla.Jogador1Id, segundo }
-                    : new[] { dupla.Jogador1Id };
-
-                foreach (var jogadorId in pessoas)
-                    await EnfileirarAsync(push, jogadorId, torneio, valor, prazo, agora);
+                // Os DOIS integrantes, cada um com a SUA parte: a cobrança é individual, e quem já
+                // acertou não recebe "sua inscrição não está paga" (Services/ContaDaDupla).
+                if (conta.Falta1 > 0m)
+                    await EnfileirarAsync(push, dupla.Jogador1Id, torneio, conta.Falta1, prazo, agora);
+                if (dupla.Jogador2Id is int segundo && conta.Falta2 > 0m)
+                    await EnfileirarAsync(push, segundo, torneio, conta.Falta2, prazo, agora);
 
                 dupla.UltimoLembreteDePagamento = marco;
                 lembradas++;

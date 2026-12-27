@@ -14,11 +14,18 @@ public class NaoPagosVM
     public int Total => Duplas.Count + Americanas.Count;
     public decimal ValorTotal => Duplas.Sum(l => l.Valor) + Americanas.Sum(l => l.Valor);
 
+    public decimal ADevolver => Duplas.Sum(l => l.JaEntrou);
+
     public class Linha
     {
         public int Id { get; set; }
         public string Nome { get; set; } = "";
         public string Categoria { get; set; } = "";
+        // O que ainda FALTA, e não o total: é o que o organizador vai cobrar.
         public decimal Valor { get; set; }
+
+        // Quem pagou só uma parte. Remover esta linha é ficar com dinheiro a devolver.
+        public decimal JaEntrou { get; set; }
+        public string? QuemPagou { get; set; }
     }
 }

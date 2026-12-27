@@ -114,7 +114,7 @@ public interface IPagamentoInscricaoService
 
     // Devolvemos só PARTE do dinheiro: a inscrição fica, mas passa a valer menos. Sincroniza
     // o ValorInscricao dela com o valor que sobrou no Pagamento (ver Services/EstornoParcial).
-    Task<bool> AjustarValorDaInscricaoAsync(Pagamento pagamento);
+    Task<bool> AjustarValorDaInscricaoAsync(Pagamento pagamento, decimal devolvido);
 
     // A taxa dos 5% do torneio "por fora": quem paga é o ORGANIZADOR, e o valor inteiro fica
     // com o Padelizou (sem split). Devolve a URL da fatura, ou null se o gateway falhou.
@@ -1121,8 +1121,15 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             var dupla = await _context.Duplas.FindAsync(duplaId);
             if (dupla == null) return false;
 
-            dupla.Pago = false;
-            dupla.PagoEm = null;
+            // O que sobrou ainda cobre? Pago duas vezes (por fora e pelo app), devolver a do app não
+            // faz a dupla dever.
+            var torneio = await _context.Torneios.FindAsync(dados.TorneioId);
+            if (torneio == null || !dupla.Pago
+                || !(await ContaDaDupla.DeAsync(_context, torneio, dupla, valeAPalavra: false, ignorar: pagamento.Id)).Quitada)
+            {
+                dupla.Pago = false;
+                dupla.PagoEm = null;
+            }
         }
         else if (dados.InscricaoAmericanaId is int inscricaoId)
         {
@@ -1138,8 +1145,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         }
 
         await _context.SaveChangesAsync();
-        _logger.LogInformation("Pagamento {Id} estornado — inscrição segue de pé, marcada como "
-            + "não paga.", pagamento.Id);
+        _logger.LogInformation("Pagamento {Id} estornado — inscrição segue de pé, com a conta refeita.", pagamento.Id);
         return true;
     }
 
@@ -1150,9 +1156,14 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
     //
     // Espelha a bifurcação do DesfazerAsync de propósito: cada formato grava numa tabela, e
     // escolher a errada aqui reescreveria o valor da inscrição de OUTRA pessoa.
-    public async Task<bool> AjustarValorDaInscricaoAsync(Pagamento pagamento)
+    public async Task<bool> AjustarValorDaInscricaoAsync(Pagamento pagamento, decimal devolvido)
     {
         if (pagamento.ReferenciaId == null) return false;
+
+        // ⚠️ DESCONTA O DEVOLVIDO, e não "passa a valer o que sobrou neste pagamento": com cada um pagando
+        // a sua metade, devolver R$ 25 de um faria a inscrição da dupla valer R$ 100. Sem valor gravado
+        // (inscrição antiga), o pagamento é o único número que existe.
+        decimal MenosODevolvido(decimal? valor) => valor is decimal v ? Math.Max(0m, v - devolvido) : pagamento.Valor;
 
         // Aula, quadra, taxa e mensalidade não têm "valor da inscrição" pra corrigir: o
         // Pagamento já é o registro do quanto valeram.
@@ -1168,13 +1179,13 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             {
                 var dupla = await _context.Duplas.FindAsync(duplaJaExistente);
                 if (dupla == null) return false;
-                dupla.ValorInscricao = pagamento.Valor;
+                dupla.ValorInscricao = MenosODevolvido(dupla.ValorInscricao);
             }
             else if (dadosDoPagamento.InscricaoAmericanaId is int inscricaoJaExistente)
             {
                 var inscricao = await _context.InscricoesAmericanas.FindAsync(inscricaoJaExistente);
                 if (inscricao == null) return false;
-                inscricao.ValorInscricao = pagamento.Valor;
+                inscricao.ValorInscricao = MenosODevolvido(inscricao.ValorInscricao);
             }
             else
             {
@@ -1190,13 +1201,13 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             {
                 var dupla = await _context.Duplas.FindAsync(pagamento.ReferenciaId.Value);
                 if (dupla == null) return false;
-                dupla.ValorInscricao = pagamento.Valor;
+                dupla.ValorInscricao = MenosODevolvido(dupla.ValorInscricao);
             }
             else
             {
                 var inscricao = await _context.InscricoesAmericanas.FindAsync(pagamento.ReferenciaId.Value);
                 if (inscricao == null) return false;
-                inscricao.ValorInscricao = pagamento.Valor;
+                inscricao.ValorInscricao = MenosODevolvido(inscricao.ValorInscricao);
             }
         }
 
@@ -1348,25 +1359,22 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             // a minha parte" isso tiraria o parceiro da lista de cobrança pra sempre, que é o
             // defeito do relato do Lucas entrando pela porta da frente.
             //
-            // O pagamento ATUAL ainda não tem `ReferenciaId` (ele é gravado logo abaixo), então
-            // entra na conta à parte — e a consulta exclui o próprio id pra ser idempotente:
-            // webhook repetido não pode somar duas vezes.
+            // O pagamento ATUAL ainda não está gravado com o vínculo, então entra na conta à parte
+            // (`chegando`), que também o tira da consulta: webhook repetido não soma duas vezes. A
+            // marca do parceiro que acertou por fora entra junto (Services/ContaDaDupla).
             //
             // ⚠️ NUNCA DESMARCA aqui, só marca: inscrição que o organizador acertou por fora e
             // marcou na mão não pode ser desquitada por uma metade que entrou depois.
-            var outrosDaDupla = await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id)
-                .Where(p => p.Id != pagamento.Id)
-                .SumAsync(p => p.Valor);
+            pagamento.ReferenciaId = dupla.Id;
+            var torneio = pagamento.TorneioId is int torneioDaDupla ? await _context.Torneios.FindAsync(torneioDaDupla) : null;
 
             // Inscrição antiga, sem valor gravado: a régua de sempre — confirmou, quitou.
-            if (dupla.ValorInscricao is not decimal devidoDaDupla
-                || QuitacaoDaInscricao.Quitada(devidoDaDupla, outrosDaDupla + pagamento.Valor))
+            if (torneio == null || dupla.ValorInscricao == null
+                || (await ContaDaDupla.DeAsync(_context, torneio, dupla, chegando: pagamento)).Quitada)
             {
                 dupla.Pago = true;
                 dupla.PagoEm = DateTime.Now;
             }
-
-            pagamento.ReferenciaId = dupla.Id;
         }
         else if (dados.InscricaoAmericanaId is int inscricaoId)
         {
@@ -1426,8 +1434,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                 if (dupla != null)
                 {
                     categoria = dupla.Categoria.Nome;
-                    var jaPago = await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id).SumAsync(p => p.Valor);
-                    falta = QuitacaoDaInscricao.Falta(PrecoDaInscricao.DaDupla(torneio, dupla), jaPago);
+                    falta = (await ContaDaDupla.DeAsync(_context, torneio, dupla)).Falta;
                 }
             }
 

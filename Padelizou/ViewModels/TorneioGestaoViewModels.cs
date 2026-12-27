@@ -33,8 +33,8 @@ public class FinanceiroTorneioVM
 
     public bool CobraPorFora => !Torneio.CobraPeloSite && Torneio.PrecoInscricao > 0;
 
-    public decimal RecebidoPorFora => CobrancaPorFora.Where(c => c.Pago).Sum(c => c.Valor);
-    public decimal AReceberPorFora => CobrancaPorFora.Where(c => !c.Pago).Sum(c => c.Valor);
+    public decimal RecebidoPorFora => CobrancaPorFora.Sum(c => c.Entrou);
+    public decimal AReceberPorFora => CobrancaPorFora.Sum(c => c.Falta);
 
     // A taxa de 5% do "por fora". Zero quando já foi paga ou negociada — aí não há o que
     // descontar do que o organizador recebeu.
@@ -139,6 +139,9 @@ public class CobrancaPorForaVM
     public decimal JaPago { get; set; }
 
     public bool Pago { get; set; }
+
+    public decimal Entrou => JaPago > 0m ? Math.Min(JaPago, Valor) : Pago ? Valor : 0m;
+    public decimal Falta => Valor - Entrou;
     public DateTime? PagoEm { get; set; }
     public bool EmListaDeEspera { get; set; }
 }

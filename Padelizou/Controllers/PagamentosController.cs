@@ -499,7 +499,7 @@ public class PagamentosController : Controller
             EstornoParcial.Aplicar(pagamento, devolvido);
             await _context.SaveChangesAsync();
 
-            await _inscricoes.AjustarValorDaInscricaoAsync(pagamento);
+            await _inscricoes.AjustarValorDaInscricaoAsync(pagamento, devolvido);
 
             _logger.LogInformation("Pagamento {Id}: devolvidos {Valor} ao jogador; sobrou {Sobra} "
                 + "(repasse {Repasse} / comissão {Comissao}).",
@@ -727,7 +727,7 @@ public class PagamentosController : Controller
         EstornoParcial.Aplicar(pagamento, falta);
         await _context.SaveChangesAsync();
 
-        await _inscricoes.AjustarValorDaInscricaoAsync(pagamento);
+        await _inscricoes.AjustarValorDaInscricaoAsync(pagamento, falta);
 
         _logger.LogInformation("Pagamento {Id}: devolução parcial de {Falta} registrada pelo webhook "
             + "(total devolvido {Total}).", pagamento.Id, falta, totalDevolvido);

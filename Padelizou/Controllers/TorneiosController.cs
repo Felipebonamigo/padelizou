@@ -824,9 +824,7 @@ namespace Padelizou.Controllers
                     .ToListAsync();
 
                 var idsDasMinhas = minhasDuplas.Select(d => d.Id).ToList();
-                var jaPagoPorDupla = (await CobrancaDaDupla.ConfirmadosDe(_context, idsDasMinhas).ToListAsync())
-                    .GroupBy(p => p.ReferenciaId!.Value)
-                    .ToDictionary(g => g.Key, QuitacaoDaInscricao.JaPago);
+                var contas = await ContaDaDupla.DeAsync(_context, torneio, minhasDuplas);
                 // Onde a inscrição só vale paga, dinheiro devolvido é inscrição encerrada (a dupla só
                 // segue na chave até quem organiza decidir): não se cobra de novo.
                 var estornadas = torneio.PagamentoObrigatorioNaInscricao
@@ -842,15 +840,11 @@ namespace Padelizou.Controllers
                 var naoPagas = new List<InscricaoNaoPagaVM>();
                 foreach (var d in minhasDuplas.OrderBy(d => d.Categoria.Nome))
                 {
-                    var devido = PrecoDaInscricao.DaDupla(torneio, d);
-                    var jaPago = jaPagoPorDupla.GetValueOrDefault(d.Id);
-                    var falta = QuitacaoDaInscricao.Falta(devido, jaPago);
+                    // O que entrou pelo app e o que quem organiza marcou, somados (Services/ContaDaDupla).
+                    var conta = contas[d.Id];
+                    var (devido, jaPago, falta) = (conta.Devido, conta.Entrou, conta.Falta);
 
                     if (falta <= 0m || (jaPago <= 0m && estornadas.Contains(d.Id))) continue;
-
-                    // Marcada na mão pelo organizador, sem dinheiro no gateway: a palavra dele
-                    // vale, e cobrar de novo quem já acertou por fora seria o pior dos erros.
-                    if (d.Pago && jaPago <= 0m) continue;
 
                     // ⚠️ "Eu repito no torneio?" é perguntado IGNORANDO esta inscrição — senão
                     // ela me colocaria "já no torneio" por causa de mim mesmo, e a minha parte
@@ -961,9 +955,9 @@ namespace Padelizou.Controllers
             {
                 var duplasDoTorneio = torneio.Categorias.SelectMany(c => c.Duplas).Where(d => !d.EhTime).ToList();
                 var idsDasDuplas = duplasDoTorneio.Select(d => d.Id).ToList();
-                ViewBag.PagamentoDosJogadores = PagamentoPorJogador.Retrato(torneio, duplasDoTorneio,
-                    await _context.PagamentosManuaisDeJogador.Where(m => idsDasDuplas.Contains(m.DuplaId)).ToListAsync(),
-                    await CobrancaDaDupla.ConfirmadosDe(_context, idsDasDuplas).ToListAsync());
+                var contasDoTorneio = await ContaDaDupla.DeAsync(_context, torneio, duplasDoTorneio);
+                ViewBag.ContasDasDuplas = contasDoTorneio;
+                ViewBag.PagamentoDosJogadores = contasDoTorneio.ToDictionary(c => c.Key, c => c.Value.Jogadores);
                 ViewBag.DuplasEstornadas = (await CobrancaDaDupla.EstornadasDe(_context, idsDasDuplas).ToListAsync()).ToHashSet();
             }
 
@@ -1109,20 +1103,23 @@ namespace Padelizou.Controllers
                 // torneio, que já é o pior dia do organizador.
                 if (CancelamentoDoTorneio.EstaCancelado(torneio.Status))
                 {
-                    ViewBag.PagosParaDevolver = await _context.Duplas
-                        .Where(d => d.Categoria.TorneioId == id && d.Pago && d.NomeTime == null)
+                    // Metade paga também se devolve: vale o que entrou, e não o "Pago" da dupla.
+                    var duplasDoCancelado = await _context.Duplas
+                        .Include(d => d.Categoria).Include(d => d.Jogador1).Include(d => d.Jogador2)
+                        .Where(d => d.Categoria.TorneioId == id && d.NomeTime == null)
+                        .ToListAsync();
+                    var contasDoCancelado = await ContaDaDupla.DeAsync(_context, torneio, duplasDoCancelado);
+                    ViewBag.PagosParaDevolver = duplasDoCancelado
+                        .Where(d => contasDoCancelado[d.Id].Entrou > 0m)
                         .Select(d => new DevolucaoPendenteVM
                         {
-                            Quem = d.Jogador2Id == null
-                                ? d.Jogador1.Nome
-                                : d.Jogador1.Nome + " e " + d.Jogador2!.Nome,
+                            Quem = d.Jogador2 == null ? d.Jogador1.Nome : d.Jogador1.Nome + " e " + d.Jogador2.Nome,
                             Categoria = d.Categoria.Nome,
                             Contato = d.Jogador1.Celular,
-                            // Dupla paga pelos DOIS: o preço do torneio é por pessoa.
-                            Valor = PrecoDaInscricao.DaDupla(torneio, d),
+                            Valor = contasDoCancelado[d.Id].Entrou,
                             PagoEm = d.PagoEm,
                         })
-                        .ToListAsync();
+                        .ToList();
 
                     var americanosPagos = await _context.InscricoesAmericanas
                         .Where(i => i.Categoria.TorneioId == id && i.Pago)

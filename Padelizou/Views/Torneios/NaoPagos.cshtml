@@ -28,8 +28,8 @@
 <div class="alert alert-warning border-0 shadow-sm">
     <p class="fw-bold mb-1">
         <i class="bi bi-hourglass-split"></i>
-        @Model.Total @(Model.Total == 1 ? "inscrição está" : "inscrições estão") sem pagamento
-        — @Model.ValorTotal.ToString("C") no total.
+        @Model.Total @(Model.Total == 1 ? "inscrição está" : "inscrições estão") devendo
+        @Model.ValorTotal.ToString("C") no total.
     </p>
     @* O recado que evita a decisão apressada: muita inscrição de clube se acerta em dinheiro na
        quadra ou por Pix direto, e o site não tem como saber disso. *@
@@ -53,9 +53,14 @@
                         <div>
                             <div class="fw-semibold">@linha.Nome</div>
                             <div class="small text-muted">@CategoriaNaTela.Curto(linha.Categoria)</div>
+                            @if (linha.JaEntrou > 0)
+                            {
+                                <div class="small text-warning-emphasis"><i class="bi bi-cash-coin"></i> @linha.QuemPagou</div>
+                                <input type="hidden" name="comDinheiroIds" value="@linha.Id" />
+                            }
                         </div>
                         <div class="text-end">
-                            <span class="fw-bold">@linha.Valor.ToString("C")</span>
+                            <span class="fw-bold text-nowrap">@(linha.JaEntrou > 0 ? "falta " : "")@linha.Valor.ToString("C")</span>
                         </div>
                     </div>
                     <input type="hidden" name="duplaIds" value="@linha.Id" />
@@ -86,13 +91,22 @@
         </div>
     }
 
+    @if (Model.ADevolver > 0)
+    {
+        <p class="small mb-2">
+            <i class="bi bi-exclamation-triangle text-warning"></i>
+            @Model.ADevolver.ToString("C") já entraram nestas inscrições. Se você remover, a devolução é com você:
+            o que veio pelo app, em <a asp-controller="Pagamentos" asp-action="Meus">Pagamentos</a>; o resto, por fora.
+        </p>
+    }
+
     <div class="d-grid gap-2">
         @if (podeRemover)
         {
             @* O botão destrutivo pergunta de novo, e a pergunta diz o número: "remover" sozinho
                não deixa claro que são várias pessoas de uma vez. *@
             <button type="submit" class="btn btn-outline-danger"
-                    data-confirmar="Remover @Model.Total @(Model.Total == 1 ? "inscrição" : "inscrições") e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")? Quem sair será avisado." data-confirmar-ok="Remover" data-confirmar-tom="perigo">
+                    data-confirmar="Remover @Model.Total @(Model.Total == 1 ? "inscrição" : "inscrições") e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")? Quem sair será avisado.@(Model.ADevolver > 0 ? $" {Model.ADevolver:C} já entraram, e devolver é com você." : "")" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                 <i class="bi bi-person-dash"></i>
                 Remover quem não pagou e liberar @(Model.Total == 1 ? "a vaga" : "as vagas")
             </button>

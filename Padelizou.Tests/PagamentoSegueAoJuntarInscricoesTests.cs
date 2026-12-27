@@ -96,63 +96,56 @@ public class PagamentoSegueAoJuntarInscricoesTests
         return (ctx, torneio, doDono, doCandidato, dono, candidato);
     }
 
-    // ═══════════════════ A REGRA PURA ═══════════════════
+    // ═══════════════════ A REGRA ═══════════════════
+    //
+    // Até 26/12/2026 uma das duas paga fazia a dupla INTEIRA virar paga. Felipe mudou: "mostrar 'falta
+    // R$ 125'". O que cada um pagou segue valendo pela parte dele (Services/ContaDaDupla).
 
-    [Fact]
-    public void A_inscricao_que_fica_herda_o_pago_da_que_sai()
+    private static async Task<(Dupla Dupla, ContaDaDupla Conta)> JuntarAsync(bool donoPagou, bool candidatoPagou)
     {
-        var fica = new Dupla { Pago = false };
-        var sai = new Dupla { Pago = true, PagoEm = new DateTime(2026, 8, 12, 15, 30, 0) };
-
-        JuntarInscricoes.LevarOPagamento(fica, new[] { sai });
-
-        Assert.True(fica.Pago);
-        // A data é a do dinheiro que entrou — não a de hoje. Carimbar "agora" diria que o
-        // pagamento aconteceu no momento em que as inscrições foram juntadas.
-        Assert.Equal(new DateTime(2026, 8, 12, 15, 30, 0), fica.PagoEm);
+        var (ctx, torneio, doDono, _, dono, candidato) = Cenario(candidatoPagou, donoPagou);
+        await Controller(ctx, dono.Id).AceitarChamado(doDono.Id, candidato.Id);
+        var dupla = (await ctx.Duplas.FindAsync(doDono.Id))!;
+        Assert.Equal(candidato.Id, dupla.Jogador2Id);
+        return (dupla, await ContaDaDupla.DeAsync(ctx, torneio, dupla));
     }
 
-    // ⚠️ NUNCA REBAIXA: inscrição paga não volta a dever porque a outra não estava paga.
-    [Fact]
-    public void Quem_ja_estava_pago_nao_deixa_de_estar()
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Com_um_so_pago_falta_a_parte_do_outro(bool donoPagou, bool candidatoPagou)
     {
-        var pagoEm = new DateTime(2026, 8, 10, 9, 0, 0);
-        var fica = new Dupla { Pago = true, PagoEm = pagoEm };
+        var (dupla, conta) = await JuntarAsync(donoPagou, candidatoPagou);
 
-        JuntarInscricoes.LevarOPagamento(fica, new[] { new Dupla { Pago = false } });
-
-        Assert.True(fica.Pago);
-        Assert.Equal(pagoEm, fica.PagoEm);
+        Assert.False(dupla.Pago);
+        Assert.Null(dupla.PagoEm);
+        Assert.Equal((100m, 100m), (conta.Entrou, conta.Falta));
+        // E a cobrança vai pra pessoa certa.
+        Assert.Equal(donoPagou ? (0m, 100m) : (100m, 0m), (conta.Falta1, conta.Falta2));
     }
 
     [Fact]
-    public void Sem_ninguem_pago_nada_vira_pago()
+    public async Task Sem_ninguem_pago_nada_vira_pago()
     {
-        var fica = new Dupla { Pago = false };
-
-        JuntarInscricoes.LevarOPagamento(fica, new[] { new Dupla { Pago = false } });
-
-        Assert.False(fica.Pago);
-        Assert.Null(fica.PagoEm);
+        var (dupla, conta) = await JuntarAsync(donoPagou: false, candidatoPagou: false);
+        Assert.False(dupla.Pago);
+        Assert.Equal((0m, 200m), (conta.Entrou, conta.Falta));
     }
 
-    // Entre duas pagas, vale a data do dinheiro que entrou PRIMEIRO.
+    // Os dois já pagos: a dupla nasce quitada, com a data do dinheiro que COMPLETOU a conta, e não a de hoje.
     [Fact]
-    public void Entre_duas_pagas_fica_a_data_mais_antiga()
+    public async Task Com_os_dois_pagos_a_dupla_esta_quitada()
     {
-        var fica = new Dupla { Pago = false };
-        var antiga = new Dupla { Pago = true, PagoEm = new DateTime(2026, 8, 1, 8, 0, 0) };
-        var recente = new Dupla { Pago = true, PagoEm = new DateTime(2026, 8, 15, 8, 0, 0) };
-
-        JuntarInscricoes.LevarOPagamento(fica, new[] { recente, antiga });
-
-        Assert.Equal(new DateTime(2026, 8, 1, 8, 0, 0), fica.PagoEm);
+        var (dupla, conta) = await JuntarAsync(donoPagou: true, candidatoPagou: true);
+        Assert.True(dupla.Pago);
+        Assert.Equal(new DateTime(2026, 8, 12, 15, 30, 0), dupla.PagoEm);
+        Assert.Equal(0m, conta.Falta);
     }
 
     // ═══════════════════ O ACEITE DO MURAL ═══════════════════
 
     [Fact]
-    public async Task Aceitar_quem_ja_tinha_pago_mantem_a_dupla_como_paga()
+    public async Task Aceitar_quem_ja_tinha_pago_diz_quanto_falta()
     {
         var (ctx, _t, doDono, doCandidato, dono, candidato) = Cenario();
         using var _ = ctx;
@@ -162,14 +155,15 @@ public class PagamentoSegueAoJuntarInscricoesTests
 
         var dupla = await ctx.Duplas.FindAsync(doDono.Id);
         Assert.Equal(candidato.Id, dupla!.Jogador2Id);
-        Assert.True(dupla.Pago, "a inscrição que ele já tinha pago virou dupla não paga");
-        Assert.Equal(new DateTime(2026, 8, 12, 15, 30, 0), dupla.PagoEm);
+        Assert.False(dupla.Pago);
+        // O que ele pagou não se perdeu com a linha: está na marca dele.
+        Assert.Equal(candidato.Id, (await ctx.PagamentosManuaisDeJogador.SingleAsync()).JogadorId);
 
-        // A inscrição sozinha dele saiu mesmo — o pago veio da que foi absorvida.
+        // A inscrição sozinha dele saiu mesmo.
         Assert.Null(await ctx.Duplas.FindAsync(doCandidato.Id));
 
-        // E quem aceitou fica sabendo: o organizador não vai cobrar de novo.
-        Assert.Contains("paga", (string)controller.TempData["Sucesso"]!);
+        // E quem aceitou fica sabendo o que ainda falta.
+        Assert.Contains($"falta {100m:C}", (string)controller.TempData["Sucesso"]!);
     }
 
     // Ninguém pagou: nada de "pago" nascendo do nada.
@@ -184,9 +178,9 @@ public class PagamentoSegueAoJuntarInscricoesTests
         Assert.False((await ctx.Duplas.FindAsync(doDono.Id))!.Pago);
     }
 
-    // A inscrição de quem aceita já estava paga e a do outro não: continua paga.
+    // A inscrição de quem aceita já estava paga e a do outro não: a parte de quem pagou continua paga.
     [Fact]
-    public async Task Aceitar_nao_rebaixa_a_inscricao_que_ja_estava_paga()
+    public async Task Aceitar_nao_apaga_o_que_o_dono_ja_pagou()
     {
         var (ctx, _t, doDono, _dc, dono, candidato) = Cenario(candidatoPagou: false, donoPagou: true);
         using var _ = ctx;
@@ -194,8 +188,8 @@ public class PagamentoSegueAoJuntarInscricoesTests
         await Controller(ctx, dono.Id).AceitarChamado(doDono.Id, candidato.Id);
 
         var dupla = await ctx.Duplas.FindAsync(doDono.Id);
-        Assert.True(dupla!.Pago);
-        Assert.Equal(new DateTime(2026, 8, 10, 9, 0, 0), dupla.PagoEm);
+        Assert.False(dupla!.Pago);
+        Assert.Equal(dono.Id, (await ctx.PagamentosManuaisDeJogador.SingleAsync()).JogadorId);
     }
 
     // ⚠️ A COBRANÇA DE "PAGAR DEPOIS" PASSA A APONTAR PRA INSCRIÇÃO QUE FICOU. Sem isto, o
@@ -254,7 +248,7 @@ public class PagamentoSegueAoJuntarInscricoesTests
     // ═══════════════════ TROCAR PARCEIRO ═══════════════════
 
     [Fact]
-    public async Task Trocar_parceiro_juntando_a_inscricao_paga_dele_mantem_a_dupla_paga()
+    public async Task Trocar_parceiro_juntando_a_inscricao_paga_dele_guarda_a_parte_dele()
     {
         var (ctx, _t, doDono, doCandidato, dono, candidato) = Cenario();
         using var _ = ctx;
@@ -264,17 +258,18 @@ public class PagamentoSegueAoJuntarInscricoesTests
 
         var dupla = await ctx.Duplas.FindAsync(doDono.Id);
         Assert.Equal(candidato.Id, dupla!.Jogador2Id);
-        Assert.True(dupla.Pago);
+        Assert.False(dupla.Pago);
+        Assert.Equal(candidato.Id, (await ctx.PagamentosManuaisDeJogador.SingleAsync()).JogadorId);
         Assert.Null(await ctx.Duplas.FindAsync(doCandidato.Id));
     }
 
     // ═══════════════════ INSCRIÇÃO NOVA ═══════════════════
 
     // Alguém inscreve a dupla e junta a inscrição sozinha JÁ PAGA do parceiro: a inscrição
-    // nova nasce paga. Sem isso, o caminho mais comum de juntar (a tela de inscrição) seria
+    // nova nasce com a parte dele paga. Sem isso, o caminho mais comum de juntar (a tela de inscrição) seria
     // justamente o que apaga o pagamento.
     [Fact]
-    public async Task Inscricao_nova_que_junta_uma_inscricao_paga_nasce_paga()
+    public async Task Inscricao_nova_que_junta_uma_inscricao_paga_cobra_so_o_que_falta()
     {
         var (ctx, torneio, doDono, doCandidato, dono, candidato) = Cenario();
         using var _ = ctx;
@@ -282,26 +277,32 @@ public class PagamentoSegueAoJuntarInscricoesTests
         // O dono desiste da própria linha: aqui quem inscreve a dupla é ele, do zero, e a
         // única inscrição a juntar é a sozinha (paga) do parceiro.
         ctx.Duplas.Remove(doDono);
+        torneio.PagamentoObrigatorioNaInscricao = false;
+        torneio.FormaPagamento = FormaDePagamentoDoTorneio.TodasAsFormas;
         await ctx.SaveChangesAsync();
 
         var categoriaId = doCandidato.CategoriaId;
         var pagamentos = Substitute.For<IPagamentoInscricaoService>();
+        pagamentos.PodeCobrar(Arg.Any<Torneio>(), Arg.Any<Jogador?>()).Returns(true);
+        pagamentos.IniciarCobrancaDeInscricaoAsync(default!, default!, default!, default, default, default!)
+            .ReturnsForAnyArgs("https://checkout.exemplo/1");
 
         await Controller(ctx, dono.Id, pagamentos).Create(
             torneio.Id, categoriaId,
             dono.Nome, dono.Cpf, null, null, null,
             candidato.Nome, candidato.Cpf, null, null, null,
             false, false, false, false,
-            juntarComInscricaoSolo: true);
+            juntarComInscricaoSolo: true, quandoPagar: QuandoPagarInscricao.Agora);
 
         var dupla = await ctx.Duplas.SingleAsync();
         Assert.Equal(dono.Id, dupla.Jogador1Id);
         Assert.Equal(candidato.Id, dupla.Jogador2Id);
-        Assert.True(dupla.Pago, "a inscrição sozinha dele estava paga e a dupla nasceu devendo");
+        Assert.False(dupla.Pago);
+        Assert.Equal(candidato.Id, (await ctx.PagamentosManuaisDeJogador.SingleAsync()).JogadorId);
 
-        // E não abre checkout pra cobrar de novo o que já entrou.
-        await pagamentos.DidNotReceive().IniciarCobrancaDeInscricaoAsync(
+        // E o checkout não cobra de novo o que já entrou: 100, e não 200.
+        await pagamentos.Received(1).IniciarCobrancaDeInscricaoAsync(
             Arg.Any<Torneio>(), Arg.Any<Jogador>(), Arg.Any<Jogador>(), Arg.Any<bool>(),
-            Arg.Any<int>(), Arg.Any<DadosPagamentoDeInscricao>(), Arg.Any<string?>());
+            Arg.Any<int>(), Arg.Any<DadosPagamentoDeInscricao>(), Arg.Any<string?>(), 100m);
     }
 }

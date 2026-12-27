@@ -108,7 +108,8 @@ namespace Padelizou.Controllers
             var euMesmo = await _context.Jogadores.FindAsync(meuId);
             var quemInscreveuId = pergunta!.InscritoPorId;
             bool eraConfirmada = !dupla.EmListaDeEspera;
-            bool eraPaga = dupla.Pago;
+            // Sobrando parceiro, a inscrição e o dinheiro continuam: vale o que sempre valeu.
+            bool eraPaga = dupla.Pago || (dupla.Jogador2Id == null && await TemDinheiroAsync(dupla));
             int categoriaId = dupla.CategoriaId;
 
             // ⚠️ `SoEu` SEMPRE: recusar é dizer "eu não vou", nunca "nós não vamos". Quem
