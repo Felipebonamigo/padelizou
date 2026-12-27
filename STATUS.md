@@ -1,7 +1,7 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **26/12/2026** — 🧮 **UMA CONTA SÓ POR INSCRIÇÃO, COM "FALTA R$ 125".** ⏳ **NÃO PUBLICADO.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 2 e mostrar 'falta R$ 125'"*.
+> Última atualização: **26/12/2026** — 🧮 **UMA CONTA SÓ POR INSCRIÇÃO, COM "FALTA R$ 125".** 🚀 **PUBLICADO em dev e prod** (#546, `build-1943-73d1916`, 26/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 2 e mostrar 'falta R$ 125'"*.
 > - **`Services/ContaDaDupla`** soma o que entrou pelo app com as marcas de quem organiza e diz quanto falta, da dupla e de cada um. Faixa do jogador, cobrança, lembrete, "Quem não pagou", financeiro e lista de inscrições leem dela. `Dupla.Pago` virou o resultado da conta.
 > - Antes: João acertado por fora e Pedro pago pelo app davam "não paga"; metade pelo app e "a dupla pagou" seguiam cobrando metade.
 > - **Dois sozinhos viram dupla e só um pagou: falta a parte do outro** (muda a regra de 19/08, que quitava a dupla inteira). Vale também pra inscrição marcada à mão. Quem pagou fica com o preço que combinou.
