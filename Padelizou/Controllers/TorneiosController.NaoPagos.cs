@@ -65,7 +65,8 @@ namespace Padelizou.Controllers
         [HttpPost]
         [Authorize]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> RemoverNaoPagos(int id, int[] duplaIds, int[] americanaIds)
+        public async Task<IActionResult> RemoverNaoPagos(int id, int[] duplaIds, int[] americanaIds,
+            int[]? comDinheiroIds = null)
         {
             var torneio = await _context.Torneios.FindAsync(id);
             if (torneio == null) return NotFound();
@@ -89,7 +90,16 @@ namespace Padelizou.Controllers
             var duplas = await _context.Duplas
                 .Where(d => duplaIds.Contains(d.Id) && d.Categoria.TorneioId == id
                          && !d.Pago && !d.EmListaDeEspera && d.NomeTime == null)
+                .Include(d => d.Jogador1).Include(d => d.Jogador2)
                 .ToListAsync();
+
+            // Quem pagou só uma parte sai apenas se a tela mostrou isso: Pix cai em segundos, e remover
+            // calado deixaria dinheiro a devolver que ninguém viu.
+            var contas = await ContaDaDupla.DeAsync(_context, torneio, duplas);
+            var pagaramAgora = duplas
+                .Where(d => contas[d.Id].Falta <= 0m || (contas[d.Id].TemDinheiro && comDinheiroIds?.Contains(d.Id) != true))
+                .ToList();
+            duplas = duplas.Except(pagaramAgora).ToList();
 
             foreach (var dupla in duplas)
                 // ⚠️ O motivo é `NaoPagou` mesmo sendo o organizador quem clica: no histórico
@@ -124,15 +134,19 @@ namespace Padelizou.Controllers
 
             int total = duplas.Count + americanas.Count;
 
-            // A pergunta foi respondida; a caixinha não precisa voltar a perguntar neste torneio.
-            torneio.PerguntaDeNaoPagosEm ??= DateTime.Now;
+            // A pergunta foi respondida; a caixinha não precisa voltar a perguntar neste torneio. Se
+            // sobrou quem pagou só uma parte, ela não foi.
+            if (pagaramAgora.All(d => contas[d.Id].Falta <= 0m)) torneio.PerguntaDeNaoPagosEm ??= DateTime.Now;
             await _context.SaveChangesAsync();
 
             TempData["Sucesso"] = total == 0
-                ? "Nenhuma inscrição foi removida — nesse meio-tempo os pagamentos foram acertados."
+                ? pagaramAgora.Count > 0 ? "Nenhuma inscrição foi removida." : "Nenhuma inscrição foi removida — nesse meio-tempo os pagamentos foram acertados."
                 : total == 1
                     ? "1 inscrição removida e a vaga liberada."
                     : $"{total} inscrições removidas e as vagas liberadas.";
+            if (pagaramAgora.Count > 0)
+                TempData["Sucesso"] += " Entrou pagamento nesse meio-tempo e não saíram: "
+                    + $"{string.Join(", ", pagaramAgora.Select(d => d.NomeDeExibicao))}. Confira de novo.";
 
             return RedirectToAction("Details", new { id });
         }
@@ -156,15 +170,23 @@ namespace Padelizou.Controllers
                 .OrderBy(i => i.Categoria.Nome).ThenBy(i => i.Id)
                 .ToListAsync();
 
+            var contas = await ContaDaDupla.DeAsync(_context, torneio, duplas);
+            string QuemPagou(Dupla d) => string.Join("; ", contas[d.Id].Entradas.Select(e =>
+                (e.JogadorId == d.Jogador1Id ? d.Jogador1.ComoChamar
+                    : e.JogadorId == d.Jogador2Id ? d.Jogador2!.ComoChamar : "quem saiu da dupla")
+                + $" pagou {e.Valor:C} " + (e.PeloApp ? "pelo app" : "por fora")));
+
             return new NaoPagosVM
             {
                 Torneio = torneio,
-                Duplas = duplas.Select(d => new NaoPagosVM.Linha
+                Duplas = duplas.Where(d => contas[d.Id].Falta > 0m).Select(d => new NaoPagosVM.Linha
                 {
                     Id = d.Id,
                     Nome = d.NomeDeExibicao,
                     Categoria = d.Categoria.Nome,
-                    Valor = PrecoDaInscricao.DaDupla(torneio, d),
+                    Valor = contas[d.Id].Falta,
+                    JaEntrou = contas[d.Id].Entrou,
+                    QuemPagou = QuemPagou(d),
                 }).ToList(),
                 Americanas = americanas.Select(i => new NaoPagosVM.Linha
                 {

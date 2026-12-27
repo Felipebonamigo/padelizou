@@ -137,11 +137,7 @@ namespace Padelizou.Controllers
 
                 // Quanto já entrou em cada inscrição: é o que separa "pago" de "pagou metade"
                 // desde que a inscrição pode ser quitada em partes (Services/QuitacaoDaInscricao).
-                var jaPagoPorDupla = (await CobrancaDaDupla
-                        .ConfirmadosDe(_context, duplasDoTorneio.Select(d => d.Id).ToList())
-                        .ToListAsync())
-                    .GroupBy(p => p.ReferenciaId!.Value)
-                    .ToDictionary(g => g.Key, QuitacaoDaInscricao.JaPago);
+                var contas = await ContaDaDupla.DeAsync(_context, torneio, duplasDoTorneio);
 
                 vm.CobrancaPorFora = duplasDoTorneio
                     .Select(d => new CobrancaPorForaVM
@@ -152,12 +148,13 @@ namespace Padelizou.Controllers
                             ? $"{d.Jogador1.Nome} / {d.Jogador2.Nome}"
                             : $"{d.Jogador1.Nome} (sem parceiro)",
                         Categoria = d.Categoria.Nome,
-                        Celular = d.Jogador1.Celular,
-                        PrimeiroNome = d.Jogador1.ComoChamar.Split(' ')[0],
+                        // Quem responde é o primeiro, a não ser que só o parceiro ainda deva.
+                        Celular = QuemDeve(d, contas[d.Id]).Celular,
+                        PrimeiroNome = QuemDeve(d, contas[d.Id]).ComoChamar.Split(' ')[0],
                         // A dupla paga por DUAS pessoas; a inscrição sem parceiro também
                         // ocupa uma vaga de dupla, mas quem está lá é uma pessoa só.
                         Valor = PrecoDaInscricao.DaDupla(torneio, d),
-                        JaPago = jaPagoPorDupla.GetValueOrDefault(d.Id),
+                        JaPago = contas[d.Id].Entrou,
                         Pago = d.Pago,
                         PagoEm = d.PagoEm,
                         EmListaDeEspera = d.EmListaDeEspera,
@@ -204,8 +201,6 @@ namespace Padelizou.Controllers
                 //
                 // A dupla paga por DUAS pessoas; a inscrição sem parceiro ocupa uma vaga de
                 // dupla mas quem está lá é uma pessoa só. Mesma regra da caderneta.
-                decimal ValorDaDupla(Dupla d) => PrecoDaInscricao.DaDupla(torneio, d);
-
                 foreach (var linha in vm.PorCategoria)
                 {
                     var duplasDaCategoria = duplasDoTorneio
@@ -213,9 +208,9 @@ namespace Padelizou.Controllers
                     var americanosDaCategoria = americanosDoTorneio
                         .Where(i => i.CategoriaId == linha.CategoriaId && !i.EmListaDeEspera).ToList();
 
-                    linha.Arrecadado = duplasDaCategoria.Where(d => d.Pago).Sum(ValorDaDupla)
+                    linha.Arrecadado = duplasDaCategoria.Sum(d => contas[d.Id].Entrou)
                                      + americanosDaCategoria.Where(i => i.Pago).Sum(i => PrecoDaInscricao.DaInscricaoAmericana(torneio, i));
-                    linha.AReceber = duplasDaCategoria.Where(d => !d.Pago).Sum(ValorDaDupla)
+                    linha.AReceber = duplasDaCategoria.Sum(d => contas[d.Id].Falta)
                                    + americanosDaCategoria.Where(i => !i.Pago).Sum(i => PrecoDaInscricao.DaInscricaoAmericana(torneio, i));
                     // Estorno não existe aqui: quem devolve é o organizador, por fora.
                     linha.Estornado = 0m;
@@ -224,6 +219,9 @@ namespace Padelizou.Controllers
 
             return View(vm);
         }
+
+        private static Jogador QuemDeve(Dupla d, ContaDaDupla conta) =>
+            d.Jogador2 != null && conta.Falta1 <= 0m && conta.Falta2 > 0m ? d.Jogador2 : d.Jogador1;
 
         // ===================== RELATÓRIO PÓS-TORNEIO =====================
 

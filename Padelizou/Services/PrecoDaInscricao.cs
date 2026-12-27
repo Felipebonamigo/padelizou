@@ -63,11 +63,11 @@ public static class PrecoDaInscricao
     // barateou depois continua valendo o que foi cobrado dela. Corrigir pra menos aqui seria
     // reescrever história de dinheiro.
     public static decimal AoEntrarOParceiro(Torneio torneio, decimal valorAtual,
-        bool segundoJaEstaNoTorneio, int impedimentos = 0)
+        bool segundoJaEstaNoTorneio, int impedimentos = 0, decimal? combinadoDoSegundo = null)
     {
         var teto = Math.Max(valorAtual, Total(torneio, new[] { false, false }, impedimentos));
 
-        return Math.Min(valorAtual + PorPessoa(torneio, segundoJaEstaNoTorneio), teto);
+        return Math.Min(valorAtual + (combinadoDoSegundo ?? PorPessoa(torneio, segundoJaEstaNoTorneio)), teto);
     }
 
     // ── O QUE OS SOMATÓRIOS DEVEM LER ──────────────────────────────────────────────────

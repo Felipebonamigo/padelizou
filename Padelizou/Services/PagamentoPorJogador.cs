@@ -23,12 +23,6 @@ public static class PagamentoPorJogador
         || confirmadosDaDupla.Any(p => p.JogadorId == jogadorId && p.Status == "Confirmado"
                                        && p.ReferenciaId == dupla.Id);
 
-    // Todos os jogadores ATUAIS da inscrição pagos? (sem parceiro: só o que existe)
-    public static bool TodosPagaram(Dupla dupla, IEnumerable<PagamentoManualDoJogador> manuais,
-        IEnumerable<Pagamento> confirmadosDaDupla) =>
-        Pagou(dupla, dupla.Jogador1Id, manuais, confirmadosDaDupla)
-        && (dupla.Jogador2Id is not int j2 || Pagou(dupla, j2, manuais, confirmadosDaDupla));
-
     // QUANTO É A PARTE DE CADA UM — o valor de inscrição que o ORGANIZADOR pôs no torneio, por
     // pessoa (com o preço de segunda inscrição pra quem já está em outra categoria, como na
     // inscrição). O que sobra até o total gravado da inscrição (taxa de impedimento, que é da
