@@ -31,7 +31,25 @@ public class PagamentoExpiradoBackgroundService : BackgroundService
         while (!stoppingToken.IsCancellationRequested && await timer.WaitForNextTickAsync(stoppingToken))
         {
             await ExpirarPendentesAsync(stoppingToken);
+            await CancelarSemMotivoAsync();
             await LembrarPendentesAsync(stoppingToken);
+        }
+    }
+
+    // As portas que mudam a inscrição já cancelam na hora; esta volta pega as que sobraram (preço do
+    // torneio alterado, parceiro que entrou, Asaas fora do ar) — ver Services/FaturaAberta.
+    private async Task CancelarSemMotivoAsync()
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var canceladas = await scope.ServiceProvider.GetRequiredService<IPagamentoInscricaoService>()
+                .CancelarFaturasSemMotivoAsync();
+            if (canceladas > 0) _logger.LogInformation("{Total} fatura(s) sem motivo cancelada(s) no Asaas.", canceladas);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Falha ao conferir as faturas abertas.");
         }
     }
 
@@ -73,6 +91,10 @@ public class PagamentoExpiradoBackgroundService : BackgroundService
             .ToList();
 
         if (paraLembrar.Count == 0) return 0;
+
+        // Quem já não deve não é lembrado, mesmo se o Asaas ainda não deixou cancelar.
+        var semMotivo = (await FaturaAberta.SemMotivoAsync(context)).Select(p => p.Id).ToHashSet();
+        paraLembrar.RemoveAll(p => semMotivo.Contains(p.Id));
 
         foreach (var pagamento in paraLembrar)
         {

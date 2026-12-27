@@ -90,6 +90,17 @@ nenhuma tela pra cancelá-lo depois.
 
 ---
 
+### Entrou dinheiro a mais
+
+Desde 27/12/2026, quem vê o caixa recebe o aviso "Entrou dinheiro a mais", com o nome de quem pagou e o
+valor a devolver: a inscrição já estava paga, faltava menos do que entrou, ou ela saiu do torneio.
+
+- **Sobrou o pagamento inteiro:** "Devolver tudo" nele. A inscrição continua paga pelo outro.
+- **Sobrou uma parte:** "Devolver" com o valor do aviso. O preço da inscrição não muda.
+
+O sistema cancela no Asaas a fatura aberta que perdeu o motivo (`Services/FaturaAberta`), então isto só
+acontece se a pessoa pagar antes de o cancelamento chegar lá.
+
 ## O que esperar do dinheiro
 
 - **Pix:** a devolução costuma cair em minutos, direto na conta de quem pagou.

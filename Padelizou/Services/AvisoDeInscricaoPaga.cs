@@ -8,6 +8,17 @@ namespace Padelizou.Services;
 public static class TextoDaInscricaoPaga
 {
     public const string Titulo = "Caiu o dinheiro 💰";
+    public const string TituloAMais = "Entrou dinheiro a mais";
+
+    // "João Silva pagou R$ 250,00, mais do que faltava. Valor a devolver: R$ 125,00. Na categoria 4ª Masculina."
+    public static string CorpoAMais(string quem, decimal valorPago, decimal aMais, string categoria)
+    {
+        var frase = aMais < valorPago
+            ? $"{quem} pagou {valorPago:C}, mais do que faltava. Valor a devolver: {aMais:C}."
+            : $"{quem} pagou {valorPago:C} de uma inscrição que já estava paga ou saiu do torneio. Valor a devolver: {aMais:C}.";
+
+        return string.IsNullOrWhiteSpace(categoria) ? frase : $"{frase} Na categoria {categoria}.";
+    }
 
     // "Bruna Vargas pagou R$ 250,00. Na categoria 4ª Masculina."
     // "Lucas Almeida pagou R$ 125,00, falta R$ 125,00. Na categoria 4ª Masculina."
@@ -55,7 +66,7 @@ public class AvisoDeInscricaoPaga
     }
 
     public async Task NotificarAsync(int torneioId, int quemPagouId, string nomeDeQuemPagou,
-        decimal valorPago, decimal falta, string categoria, string? url)
+        decimal valorPago, decimal falta, string categoria, string? url, decimal aMais = 0m)
     {
         // ⚠️ SÓ QUEM VÊ O CAIXA. O ajudante faz tudo no torneio menos abrir o dinheiro
         // (Services/AcessoAoDinheiroDoTorneio) — dizer a ele quanto entrou seria furar essa
@@ -65,7 +76,9 @@ public class AvisoDeInscricaoPaga
             .Select(o => new { o.JogadorId, o.NivelAcesso })
             .ToListAsync();
 
-        var corpo = TextoDaInscricaoPaga.Corpo(nomeDeQuemPagou, valorPago, falta, categoria);
+        var (titulo, corpo) = aMais > 0m
+            ? (TextoDaInscricaoPaga.TituloAMais, TextoDaInscricaoPaga.CorpoAMais(nomeDeQuemPagou, valorPago, aMais, categoria))
+            : (TextoDaInscricaoPaga.Titulo, TextoDaInscricaoPaga.Corpo(nomeDeQuemPagou, valorPago, falta, categoria));
 
         foreach (var quem in destinatarios)
         {
@@ -73,8 +86,9 @@ public class AvisoDeInscricaoPaga
             // e o admin do sistema não deve receber o caixa de todo mundo no celular.
             if (!AcessoAoDinheiroDoTorneio.PodeVer(quem.NivelAcesso, ehAdminDaPlataforma: false)) continue;
 
-            await _push.EnviarParaJogadorAsync(quem.JogadorId, TextoDaInscricaoPaga.Titulo, corpo, url,
-                AlcanceDoAviso.AppSemEmail);
+            await _push.EnviarParaJogadorAsync(quem.JogadorId, titulo, corpo, url,
+                // Dinheiro a devolver pede ação e o e-mail do Asaas não conta: esse vai por e-mail também.
+                aMais > 0m ? AlcanceDoAviso.SoApp : AlcanceDoAviso.AppSemEmail);
         }
     }
 }

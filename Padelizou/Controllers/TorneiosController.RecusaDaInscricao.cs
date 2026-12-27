@@ -198,6 +198,7 @@ namespace Padelizou.Controllers
         private async Task<int?> TirarDaInscricaoAsync(Dupla dupla, EscolhaDeQuemSai escolha, int quemSaiId)
         {
             var quemFica = DesistenciaDeInscricao.QuemFica(dupla, quemSaiId);
+            var torneioId = dupla.Categoria.TorneioId;
 
             if (DesistenciaDeInscricao.Efeito(dupla, escolha) == EfeitoDaDesistencia.SoSaiQuemDesistiu)
             {
@@ -228,6 +229,7 @@ namespace Padelizou.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
             return quemFica;
         }
     }

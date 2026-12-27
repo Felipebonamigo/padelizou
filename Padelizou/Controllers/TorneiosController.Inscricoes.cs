@@ -414,6 +414,8 @@ namespace Padelizou.Controllers
             }
 
             var canceladas = await _pagamentos.CancelarCobrancasAbertasDaInscricaoAsync(torneioId, dupla.Id, null, jogadorId);
+            // E a do parceiro, se ela cobrava também a parte que acabou de ser acertada.
+            canceladas += await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             TempData["Sucesso"] = $"{nome} marcado como pago."
                 + (dupla.Pago ? " A dupla está quitada." : "")
@@ -708,6 +710,7 @@ namespace Padelizou.Controllers
 
             _context.Duplas.Remove(dupla);
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneio.Id);
 
             // Quem foi tirado precisa saber ANTES do dia do jogo. Sem isso a pessoa aparecia
             // no clube e descobria na hora que não estava mais no torneio.
@@ -840,6 +843,8 @@ namespace Padelizou.Controllers
             var diferenca = AlteracaoDeImpedimento.QuantoMudaOValor(dupla, torneio!, turno);
             AlteracaoDeImpedimento.Aplicar(dupla, torneio!, turno, meuId, DateTime.Now);
             await _context.SaveChangesAsync();
+            // O valor mudou junto: a fatura aberta com o preço de antes morre (Services/FaturaAberta).
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             // O parceiro não clicou em nada e o horário dele mudou junto — o impedimento é da
             // INSCRIÇÃO, não de quem marcou. Sem este aviso ele descobre no dia do jogo.
@@ -950,6 +955,7 @@ namespace Padelizou.Controllers
             {
                 await _context.SaveChangesAsync();
             }
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             // Diferente do jogador (que avisa só o PARCEIRO, porque ele mesmo já sabe): aqui
             // foi o organizador quem mexeu por fora, então os DOIS da dupla precisam saber.
@@ -1480,6 +1486,7 @@ namespace Padelizou.Controllers
 
             _context.InscricoesAmericanas.Remove(inscricao);
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             if (eraConfirmada) await PromoverDaListaDeEsperaAsync(categoriaId, torneio!);
 

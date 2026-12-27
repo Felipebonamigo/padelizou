@@ -122,6 +122,7 @@ namespace Padelizou.Controllers
 
                 _context.InscricoesAmericanas.RemoveRange(americanas);
                 await _context.SaveChangesAsync();
+                await _pagamentos.CancelarFaturasSemMotivoAsync(id);
                 await AvisarAsync(avisados, "Você saiu do torneio", motivo, id, alcance: AlcanceDoAviso.AppSemEmail);
 
                 // ⚠️ Achado de 21/08/2026: até então esta varredura em lote nunca chamava a
