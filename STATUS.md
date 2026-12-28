@@ -1,7 +1,7 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **28/12/2026** — ⏰ **PAGAMENTO QUE CHEGA TARDE NÃO INSCREVE, E A VAGA DO TORNEIO CHAMA TODAS AS FILAS.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 4 com o botão"*.
+> Última atualização: **28/12/2026** — ⏰ **PAGAMENTO QUE CHEGA TARDE NÃO INSCREVE, E A VAGA DO TORNEIO CHAMA TODAS AS FILAS.** 🚀 **PUBLICADO em dev e prod** (#548, `build-1947-77f2d9d`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 4 com o botão"*.
 > - **`Services/PagamentoAtrasado`**: no torneio que cobra na inscrição, antes de inscrever o sistema confere se o torneio está aberto, se a chave da categoria não saiu e se ninguém da dupla já está nela. Se não cabe, ninguém é inscrito, o pagamento fica "Precisa devolver", e quem pagou e quem recebe são avisados com o motivo. Antes a pessoa lia "Inscrição confirmada!" e não estava na chave; com duas faturas, entrava duas vezes.
 > - **Quem devolve é quem recebeu, no botão.** As devoluções aparecem no alto de Pagamentos, em qualquer período, e o Financeiro do torneio mostra a soma. No celular o botão ficava fora da tela, no fim da tabela.
 > - Quem organiza continua inscrevendo com as inscrições fechadas, até o sorteio. Lotado continua indo pra lista de espera. Quem ainda não pagou não vê mais o Pix de uma inscrição que não cabe.
