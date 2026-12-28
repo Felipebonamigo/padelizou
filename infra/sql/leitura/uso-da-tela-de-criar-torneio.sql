@@ -1,7 +1,8 @@
 -- Quantos torneios fogem do padrão em cada opção da tela de criar. Só contagem, sem nome de ninguém.
 -- É o estado de HOJE: o que o organizador mudou depois de criar entra junto.
 with t as (
-  select t.*, (select count(*) from "TorneioOrganizador" o where o."TorneioId" = t."Id") as orgs,
+  select t."ContagemDeGames", t."DataFim", t."DataInicio", t."FormaPagamento", t."Formato", t."FormatoUnico", t."GamesFaseGrupos", t."HoraFimDoDia", t."HoraInicioDiasSeguintes", t."HoraInicioDoDia", t."ImagemCapa", t."LimiteDuplasTotal", t."Oculto", t."PagamentoObrigatorioNaInscricao", t."PalpitometroEm", t."PermiteImpedimentos", t."PermiteMultiplasCategorias", t."PrazoPagamento", t."PrecoSegundaInscricao", t."PrevisaoChaveamento", t."PrevisaoEncerramentoInscricoes", t."QuemMarcaPlacar", t."RecadoAosInscritos", t."Restrito", t."SemHorarioPrevisto", t."SetsFaseGrupos", t."SetsSoDaFinal", t."TaxaPorImpedimento", t."TempoFinalMinutos", t."TempoMataMataMinutos", t."TempoPrevistoPartidaMinutos", t."TempoSemifinalMinutos", t."TimeExclusivoId", t."UsaCheckIn", t."UsaVotacaoDeMvp", t."ValidarPeloRankingRs",
+         (select count(*) from "TorneioOrganizador" o where o."TorneioId" = t."Id") as orgs,
          (select count(distinct q."ClubeId") from "Quadra" q where q."TorneioId" = t."Id") as clubes,
          (select count(*) from "Categoria" c where c."TorneioId" = t."Id" and c."LimiteDuplas" is not null) as com_vagas,
          (select count(*) from "Categoria" c where c."TorneioId" = t."Id" and c."DeTimes") as de_times
@@ -23,9 +24,7 @@ from t cross join lateral (values
   ('previsao fim das inscricoes', t."PrevisaoEncerramentoInscricoes" is not null),
   ('previsao das chaves', t."PrevisaoChaveamento" is not null),
   ('recado', t."RecadoAosInscritos" is not null),
-  ('grupo do whatsapp', t."LinkGrupoWhatsApp" is not null),
   ('recebe por fora', t."FormaPagamento" = 'Externo'),
-  ('chave pix', t."ChavePixOrganizador" is not null),
   ('pagar depois', not t."PagamentoObrigatorioNaInscricao"),
   ('prazo pra pagar', t."PrazoPagamento" is not null),
   ('mais de um clube', t.clubes > 1),
@@ -35,7 +34,7 @@ from t cross join lateral (values
   ('placar por jogador', t."QuemMarcaPlacar" <> 'Organizacao'),
   ('impedimentos', t."PermiteImpedimentos"),
   ('taxa por impedimento', t."TaxaPorImpedimento" > 0),
-  ('restrito com chave', t."Restrito"),
+  ('restrito', t."Restrito"),
   ('so de um time', t."TimeExclusivoId" is not null),
   ('oculto', t."Oculto"),
   ('uma categoria so por pessoa', not t."PermiteMultiplasCategorias"),
