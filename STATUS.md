@@ -1,12 +1,12 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **27/12/2026** — 🧾 **FATURA QUE PERDEU O MOTIVO É CANCELADA, E DINHEIRO A MAIS AVISA.** ⏳ **NÃO PUBLICADO.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Ok"* (parte 3 do desenho do dinheiro).
+> Última atualização: **27/12/2026** — 🧾 **FATURA QUE PERDEU O MOTIVO É CANCELADA, E DINHEIRO A MAIS AVISA.** 🚀 **PUBLICADO em dev e prod** (#547, `build-1945-0f9405d`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Ok"* (parte 3 do desenho do dinheiro).
 > - **Cada jogador tem a própria fatura.** O parceiro caía na do outro e lia "acesso negado". Quem troca "minha parte" por "a dupla" fica só com a nova.
 > - **`Services/FaturaAberta`** é a regra única: a fatura vale enquanto a inscrição existe, a pessoa está nela e o valor é o que falta ou a parte dela. O sistema pergunta na confirmação do pagamento, nas saídas, na marca de pago, na troca de impedimento e a cada 15 minutos, e apaga no Asaas a que não vale. Link velho não mostra mais Pix, e quem não deve não recebe "pague pra garantir a vaga".
 > - **Entrou a mais?** Quem vê o caixa recebe "Entrou dinheiro a mais", com o nome e o valor a devolver. Pagar por inscrição que já saiu ficava só no log. A devolução continua sendo botão (ESTORNO.md).
 > - Devolver só a sobra não barateia mais a inscrição, e no Americano devolver a cobrança repetida não desmarca quem pagou certo.
-> - ⚠️ Na primeira volta depois de publicar, o sistema cancela no Asaas as faturas sem motivo dos últimos 30 dias.
+> - Produção não tinha nenhuma fatura aberta ao publicar (`infra/sql/leitura/faturas-abertas.sql`): a primeira conferência não cancela nada.
 > - Conferido no PostgreSQL local e no navegador, com um Asaas de mentira. Faltam as partes 4 e 5.
 >
 > 9.161 testes e 16 conferidores.
