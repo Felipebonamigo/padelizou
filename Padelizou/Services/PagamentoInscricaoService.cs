@@ -112,6 +112,10 @@ public interface IPagamentoInscricaoService
     Task<int> CancelarCobrancasAbertasDaInscricaoAsync(int torneioId, int? duplaId, int? inscricaoAmericanaId,
         int? somenteDoJogadorId = null);
 
+    // Apaga no Asaas as faturas de "pagar depois" que perderam o motivo (Services/FaturaAberta).
+    // Nulo = todas as abertas, que é a conferência do PagamentoExpiradoBackgroundService.
+    Task<int> CancelarFaturasSemMotivoAsync(int? torneioId = null, int? pagamentoId = null);
+
     // Devolvemos só PARTE do dinheiro: a inscrição fica, mas passa a valer menos. Sincroniza
     // o ValorInscricao dela com o valor que sobrou no Pagamento (ver Services/EstornoParcial).
     Task<bool> AjustarValorDaInscricaoAsync(Pagamento pagamento, decimal devolvido);
@@ -295,10 +299,12 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         var valorDesteCheckout = valorAPagar
             ?? await ValorJaCombinadoAsync(torneio, inscricaoDeDupla, impedimentos, dados);
 
-        if (await CobrancaPendenteDaInscricaoAsync(dados, valorDesteCheckout) is { } jaAberta)
+        if (await CobrancaPendenteDaInscricaoAsync(dados, valorDesteCheckout, pagador.Id) is { } jaAberta)
             return jaAberta;
 
-        return await CriarCobrancaAsync(
+        var anteriores = await MinhasAbertasAsync(dados, pagador.Id);
+
+        var link = await CriarCobrancaAsync(
             recebedor, pagador,
             // ⚠️ O valor NÃO se recalcula aqui: quem já está inscrito tem o preço gravado na
             // própria inscrição, e é ele que se cobra (ou a parte dele que o servidor calculou).
@@ -313,7 +319,19 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             // O link de pagamento é justamente o que a pessoa volta pra usar depois: matá-lo
             // em 60 minutos transformaria "pago depois" em "não pagou".
             expiraEm: PrazoParaPagar.Ate(torneio));
+
+        // Mudou de ideia (ia pagar a dupla, vai pagar só a parte dele): a de antes morre, e só depois de a
+        // nova existir.
+        if (link != null) await ApagarNoAsaasAsync(anteriores);
+        return link;
     }
+
+    private async Task<List<Pagamento>> MinhasAbertasAsync(DadosPagamentoDeInscricao dados, int pagadorId) =>
+        (await _context.Pagamentos
+            .Where(p => p.Tipo == FaturaAberta.Tipo && p.TorneioId == dados.TorneioId && p.JogadorId == pagadorId
+                     && (p.Status == "Pendente" || p.Status == "Expirado"))
+            .ToListAsync())
+        .Where(p => EhDaInscricao(p, dados.DuplaId, dados.InscricaoAmericanaId)).ToList();
 
     // Já existe cobrança aberta pra EXATAMENTE esta inscrição (que ainda não nasceu)?
     //
@@ -359,14 +377,18 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
     // mesmo torneio, e casar por jogador devolveria a fatura da OUTRA — ela pagaria a
     // categoria errada e as duas ficariam erradas.
     //
+    // ⚠️ E É A DE QUEM ESTÁ PAGANDO (27/12/2026): sem o jogador na busca, o parceiro que tocava em "pagar"
+    // caía na fatura do outro e lia "acesso negado".
+    //
     // Por isso o filtro fino é feito em memória, sobre o JSON: são pouquíssimas linhas (as
     // pendentes daquela pessoa naquele torneio), e o `DadosInscricao` não é consultável em SQL.
     private async Task<string?> CobrancaPendenteDaInscricaoAsync(
-        DadosPagamentoDeInscricao dados, decimal valor)
+        DadosPagamentoDeInscricao dados, decimal valor, int pagadorId)
     {
         var candidatas = await _context.Pagamentos
             .Where(p => p.Tipo == "TorneioPagarDepois"
                      && p.TorneioId == dados.TorneioId
+                     && p.JogadorId == pagadorId
                      && p.Status == "Pendente"
                      && p.InvoiceUrl != null)
             .ToListAsync();
@@ -909,22 +931,24 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                         && (p.Status == "Pendente" || p.Status == "Expirado" || p.Status == "Cancelado"))
             .ToListAsync();
 
+        // Marcou UM jogador como pago (Services/PagamentoPorJogador): só a fatura dele morre — a do
+        // parceiro segue sendo o jeito dele pagar.
+        return await ApagarNoAsaasAsync(candidatas.Where(p => EhDaInscricao(p, duplaId, inscricaoAmericanaId)
+            && (somenteDoJogadorId == null || p.JogadorId == somenteDoJogadorId)));
+    }
+
+    private async Task<int> ApagarNoAsaasAsync(IEnumerable<Pagamento> faturas)
+    {
         int canceladas = 0;
-        foreach (var pagamento in candidatas)
+        foreach (var pagamento in faturas.Where(p => !string.IsNullOrWhiteSpace(p.AsaasPaymentId)))
         {
-            if (!EhDaInscricao(pagamento, duplaId, inscricaoAmericanaId)) continue;
-
-            // Marcou UM jogador como pago (Services/PagamentoPorJogador): só a fatura dele
-            // morre — a do parceiro segue sendo o jeito dele pagar.
-            if (somenteDoJogadorId is int soDele && pagamento.JogadorId != soDele) continue;
-
             // `jaFoiPaga: false` = DELETE da fatura. Recusado (ex.: a pessoa pagou naquele
             // instante), o status fica como estava: "Cancelado" mentiria sobre uma cobrança que
             // pode ter virado dinheiro — e o webhook dela ainda vai chegar.
             if (!await _asaas.EstornarAsync(pagamento.AsaasPaymentId!, jaFoiPaga: false))
             {
-                _logger.LogWarning("Não deu pra cancelar no Asaas a cobrança {Id} ({AsaasId}) da inscrição "
-                    + "marcada como paga pelo organizador.", pagamento.Id, pagamento.AsaasPaymentId);
+                _logger.LogWarning("Não deu pra cancelar no Asaas a cobrança {Id} ({AsaasId}).",
+                    pagamento.Id, pagamento.AsaasPaymentId);
                 continue;
             }
 
@@ -935,6 +959,15 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         if (canceladas > 0) await _context.SaveChangesAsync();
         return canceladas;
     }
+
+    public Task<int> CancelarFaturasSemMotivoAsync(int? torneioId = null, int? pagamentoId = null) =>
+        CancelarFaturasSemMotivoAsync(torneioId, pagamentoId, DateTime.Now);
+
+    private async Task<int> CancelarFaturasSemMotivoAsync(int? torneioId, int? pagamentoId, DateTime agora) =>
+        // atalho: na conferência geral, só o que venceu há menos de 30 dias. Uma que o Asaas sempre recusa
+        // seria pedida de novo pra sempre; guardar a recusa pediria coluna nova.
+        await ApagarNoAsaasAsync(await FaturaAberta.SemMotivoAsync(_context, torneioId, pagamentoId,
+            torneioId == null && pagamentoId == null ? agora.AddDays(-30) : null));
 
     // O alvo mora no JSON (`DadosPagamentoDeInscricao`); o `ReferenciaId` só serve quando não
     // há JSON — o número dele sozinho não diz se é de dupla ou de inscrição do americano.
@@ -1136,8 +1169,22 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             var inscricao = await _context.InscricoesAmericanas.FindAsync(inscricaoId);
             if (inscricao == null) return false;
 
-            inscricao.Pago = false;
-            inscricao.PagoEm = null;
+            // Paga duas vezes, devolver uma não a faz dever: ou a outra cobrança continua valendo, ou ela
+            // já estava paga antes desta (recebido por fora).
+            var outraVale = (await _context.Pagamentos
+                    .Where(p => p.Tipo == FaturaAberta.Tipo && p.Status == "Confirmado" && p.Id != pagamento.Id
+                        && p.ReferenciaId == inscricaoId)
+                    .ToListAsync())
+                .Any(p => EhDaInscricao(p, null, inscricaoId));
+            if (outraVale)
+            {
+                inscricao.PagoEm = DateTime.Now;
+            }
+            else if (!(inscricao.PagoEm < pagamento.ConfirmadoEm))
+            {
+                inscricao.Pago = false;
+                inscricao.PagoEm = null;
+            }
         }
         else
         {
@@ -1179,6 +1226,16 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             {
                 var dupla = await _context.Duplas.FindAsync(duplaJaExistente);
                 if (dupla == null) return false;
+
+                // Devolver o que entrou A MAIS não barateia a inscrição: só desconta o que passar da sobra.
+                // O pagamento já chega aqui com o devolvido abatido, por isso ele volta na conta.
+                if (dupla.ValorInscricao is decimal combinado
+                    && await _context.Torneios.FindAsync(dadosDoPagamento.TorneioId) is { } torneio)
+                {
+                    var conta = await ContaDaDupla.DeAsync(_context, torneio, dupla);
+                    var sobra = Math.Max(0m, conta.Entradas.Sum(e => e.Valor) + devolvido - combinado);
+                    devolvido -= Math.Min(sobra, devolvido);
+                }
                 dupla.ValorInscricao = MenosODevolvido(dupla.ValorInscricao);
             }
             else if (dadosDoPagamento.InscricaoAmericanaId is int inscricaoJaExistente)
@@ -1341,6 +1398,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         var dados = Desserializar<DadosPagamentoDeInscricao>(pagamento);
         if (dados == null) return;
 
+        decimal aMais = 0m;
         if (dados.DuplaId is int duplaId)
         {
             var dupla = await _context.Duplas.FindAsync(duplaId);
@@ -1351,6 +1409,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
                 // volta alguém que desistiu seria pior.
                 _logger.LogError("Pagamento {Id} confirmado, mas a dupla {DuplaId} não existe mais — "
                     + "devolver à mão (ver ESTORNO.md).", pagamento.Id, duplaId);
+                await AvisarQueEntrouSemInscricaoAsync(pagamento, duplaId);
                 return;
             }
 
@@ -1365,8 +1424,15 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             //
             // ⚠️ NUNCA DESMARCA aqui, só marca: inscrição que o organizador acertou por fora e
             // marcou na mão não pode ser desquitada por uma metade que entrou depois.
-            pagamento.ReferenciaId = dupla.Id;
             var torneio = pagamento.TorneioId is int torneioDaDupla ? await _context.Torneios.FindAsync(torneioDaDupla) : null;
+
+            // Quanto faltava ANTES deste: o que passar disso é dinheiro a devolver. Inscrição antiga, sem
+            // valor gravado, só tem essa resposta se já estava paga.
+            if (torneio != null && (dupla.ValorInscricao != null || dupla.Pago))
+                aMais = Math.Max(0m, pagamento.Valor
+                    - (await ContaDaDupla.DeAsync(_context, torneio, dupla, ignorar: pagamento.Id)).Falta);
+
+            pagamento.ReferenciaId = dupla.Id;
 
             // Inscrição antiga, sem valor gravado: a régua de sempre — confirmou, quitou.
             if (torneio == null || dupla.ValorInscricao == null
@@ -1383,11 +1449,14 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             {
                 _logger.LogError("Pagamento {Id} confirmado, mas a inscrição {InscricaoId} não existe "
                     + "mais — devolver à mão (ver ESTORNO.md).", pagamento.Id, inscricaoId);
+                await AvisarQueEntrouSemInscricaoAsync(pagamento, inscricaoId);
                 return;
             }
 
+            // Já estava paga: a data de antes fica, e é ela que diz, na devolução, que este não foi o que pagou.
+            if (inscricao.Pago) aMais = pagamento.Valor;
+            else inscricao.PagoEm = DateTime.Now;
             inscricao.Pago = true;
-            inscricao.PagoEm = DateTime.Now;
             pagamento.ReferenciaId = inscricao.Id;
         }
         else
@@ -1400,7 +1469,24 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         await _context.SaveChangesAsync();
         _logger.LogInformation("Pagamento {Id} confirmado — inscrição marcada como paga.", pagamento.Id);
 
-        await AvisarQueODinheiroCaiuAsync(pagamento);
+        // O que este pagamento cobriu, a fatura aberta do parceiro não cobra mais. O dinheiro já está
+        // gravado: falha aqui não pode devolver erro pro Asaas, e a conferência de 15 min tenta de novo.
+        try { await CancelarFaturasSemMotivoAsync(pagamento.TorneioId); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao cancelar as faturas que o pagamento {Id} cobriu.", pagamento.Id);
+        }
+
+        await AvisarQueODinheiroCaiuAsync(pagamento, aMais);
+    }
+
+    // Pagou uma inscrição que não existe mais. O número gravado é o que faz o Asaas, que repete o aviso,
+    // não virar dois avisos aqui.
+    private async Task AvisarQueEntrouSemInscricaoAsync(Pagamento pagamento, int inscricaoQueSaiu)
+    {
+        pagamento.ReferenciaId = inscricaoQueSaiu;
+        await _context.SaveChangesAsync();
+        await AvisarQueODinheiroCaiuAsync(pagamento, pagamento.Valor);
     }
 
     // CAIU O DINHEIRO: avisa quem recebe o caixa do torneio (Services/AvisoDeInscricaoPaga).
@@ -1408,7 +1494,8 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
     // ⚠️ NUNCA DERRUBA O PAGAMENTO. O dinheiro já entrou e a inscrição já está paga quando
     // isto roda — uma falha de push aqui não pode desfazer nada nem devolver erro pro webhook,
     // que faria o Asaas reenviar o evento. Mesmo contrato do resto dos avisos daqui.
-    private async Task AvisarQueODinheiroCaiuAsync(Pagamento pagamento)
+    // `aMais`: quanto deste pagamento passou do que era devido e precisa voltar pra quem pagou.
+    private async Task AvisarQueODinheiroCaiuAsync(Pagamento pagamento, decimal aMais = 0m)
     {
         try
         {
@@ -1441,7 +1528,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             await new AvisoDeInscricaoPaga(_context, _push).NotificarAsync(
                 torneioId, pagamento.JogadorId, quemPagou?.Nome ?? "Alguém",
                 pagamento.Valor, falta, categoria,
-                LinkDoPagamento.DoFinanceiroDoTorneio(torneioId));
+                LinkDoPagamento.DoFinanceiroDoTorneio(torneioId), aMais);
         }
         catch (Exception ex)
         {

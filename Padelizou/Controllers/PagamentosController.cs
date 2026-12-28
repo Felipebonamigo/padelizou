@@ -184,6 +184,16 @@ public class PagamentosController : Controller
         // uma chamada pra receber um código que ninguém deve usar.
         if (pagamento.Status == "Pendente")
         {
+            // Já foi paga pelo parceiro, mudou de preço ou a pessoa saiu: não mostrar um Pix que vai ter
+            // que ser devolvido. Ver Services/FaturaAberta.
+            if ((await FaturaAberta.SemMotivoAsync(_context, pagamentoId: id)).Count > 0)
+            {
+                await _inscricoes.CancelarFaturasSemMotivoAsync(pagamentoId: id);
+                TempData["Erro"] = "Esta cobrança não vale mais: a inscrição já foi paga ou mudou de valor. "
+                    + "Se ainda falta pagar, abra o torneio e toque em pagar de novo.";
+                return RedirectToAction(nameof(Meus));
+            }
+
             var pix = await _asaas.ObterPixAsync(pagamento.AsaasPaymentId);
             if (pix == null)
             {
