@@ -133,6 +133,12 @@ public interface IPagamentoInscricaoService
     // conta de recebimento).
     Task<string?> IniciarCobrancaDaFaturaAsync(FaturaDoAluno fatura, Jogador professor);
 
+    // Apaga no gateway a cobrança da conta do mês. Falso = ela continua aberta lá.
+    Task<bool> CancelarCobrancaDaFaturaAsync(FaturaDoAluno fatura);
+
+    // O professor cancelou a aula em grupo. Devolve quantos pagamentos ficaram pra devolver.
+    Task<int> AulaCanceladaAsync(JogoAula aula);
+
     // As mesmas duas cobranças acima, mas por Pix DIRETO na conta do Padelizou, sem gateway
     // (ver Services/PixDireto). Devolvem o Pagamento — a URL é a nossa tela do QR, não uma
     // fatura de terceiro. Null = já existe cobrança de gateway pendente, ou o Pix não está
@@ -779,6 +785,9 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             {
                 return LinkDoPagamento.Para(existente);
             }
+
+            // Vencida continua pagável no Asaas: sem apagar, seriam duas cobranças do mesmo mês.
+            await CancelarCobrancaDaFaturaAsync(fatura);
         }
 
         var pagador = await ObterOuCriarPagadorAsync(fatura);
@@ -821,7 +830,8 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             pagamento.Id.ToString(),
             // O vencimento é o que o professor combinou no fechamento, não "amanhã": a conta
             // do mês nasce com data pra pagar, e mudá-la aqui quebraria o combinado.
-            fatura.Vencimento,
+            // Cobrar de novo uma vencida é pra hoje: o gateway recusa data que já passou.
+            fatura.Vencimento < DateTime.Today ? DateTime.Today : fatura.Vencimento,
             professor.AsaasWalletId,
             "UNDEFINED");
 
@@ -838,6 +848,51 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         await _context.SaveChangesAsync();
 
         return LinkDoPagamento.Para(pagamento);
+    }
+
+    // A conta não se paga mais pelo app (o professor recebeu por fora, cancelou ou vai cobrar de novo).
+    // "Cancelado" e "Expirado" entram: podem ter morrido só do nosso lado (ver CancelarCobrancasAbertasDaInscricaoAsync).
+    // Falso = o Asaas não apagou uma que estava aberta, e ela ainda pode ser paga.
+    public async Task<bool> CancelarCobrancaDaFaturaAsync(FaturaDoAluno fatura)
+    {
+        if (fatura.PagamentoId is not int id) return true;
+        var cobranca = await _context.Pagamentos.FindAsync(id);
+        if (cobranca?.Status is not ("Pendente" or "Expirado" or "Cancelado")) return true;
+
+        await ApagarNoAsaasAsync([cobranca]);
+        return cobranca.Status != "Pendente";
+    }
+
+    // O PROFESSOR CANCELOU A AULA EM GRUPO: a cobrança aberta morre, a paga vai pra lista "A devolver" dele, e
+    // a turma inteira é avisada. Devolve quantas ficaram pra devolver.
+    public async Task<int> AulaCanceladaAsync(JogoAula aula)
+    {
+        var cobrancas = await _context.Pagamentos.Where(p => p.Tipo == "Aula" && p.JogoAulaId == aula.Id).ToListAsync();
+        await ApagarNoAsaasAsync(cobrancas.Where(p => p.Status is "Pendente" or "Expirado"));
+
+        // Quem pagou e desistiu antes fica de fora: o professor já foi avisado na saída e decide se devolve.
+        var inscritos = await _context.InscricoesJogoAula.Where(i => i.JogoAulaId == aula.Id).Select(i => i.JogadorId).ToListAsync();
+        var pagas = cobrancas.Where(p => p.Status == "Confirmado" && inscritos.Contains(p.JogadorId)).ToList();
+        foreach (var paga in pagas) paga.Status = "AguardandoEstorno";
+        await _context.SaveChangesAsync();
+
+        foreach (var jogadorId in inscritos)
+        {
+            var pago = pagas.Where(p => p.JogadorId == jogadorId).Sum(p => p.Valor);
+            try
+            {
+                await _push.EnviarParaJogadorAsync(jogadorId, "Aula cancelada",
+                    $"A aula em grupo de {aula.DataHora:dd/MM 'às' HH:mm} foi cancelada."
+                    + (pago > 0 ? $" Os {pago:C} que você pagou vão ser devolvidos pelo professor." : ""),
+                    $"/JogoAula/Detalhes/{aula.Id}", AlcanceDoAviso.AppEWhatsApp);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao avisar {JogadorId} do cancelamento da aula {Aula}.", jogadorId, aula.Id);
+            }
+        }
+
+        return pagas.Count;
     }
 
     // O pagador como conta: a dele se já existir com aquele CPF, ou um pré-cadastro novo.
@@ -866,18 +921,15 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         if (dados == null) return;
 
         var fatura = await _context.FaturasDeAlunos.FindAsync(dados.FaturaId);
-        if (fatura == null)
+        // Sumiu, foi cancelada ou o professor já recebeu por fora: o dinheiro não tem o que quitar.
+        if (fatura is not { Status: FechamentoDoMes.Aberta })
         {
-            // A conta sumiu entre a cobrança e a confirmação (professor cancelou). O dinheiro
-            // entrou e não há conta pra quitar: fica no log pra devolução à mão, porque
-            // recriar uma conta cancelada seria pior.
-            _logger.LogError("Pagamento {Id} confirmado, mas a fatura {FaturaId} não existe mais — "
-                + "devolver à mão (ver ESTORNO.md).", pagamento.Id, dados.FaturaId);
+            await DeixarPraDevolverAsync(pagamento, "uma conta de aulas", null,
+                fatura?.Status == FechamentoDoMes.Paga ? "ela já estava paga" : "ela foi cancelada");
             return;
         }
 
-        fatura.Status = FechamentoDoMes.Paga;
-        fatura.PagaEm = DateTime.Now;
+        await FechamentoDoMes.DarBaixaAsync(_context, fatura, DateTime.Now);
 
         // O carimbo do ReferenciaId é o que torna isto idempotente: o Asaas reenvia o mesmo
         // evento até receber 200, e o EfetivarAsync sai fora quando ele já está preenchido.
@@ -1692,24 +1744,23 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
     // recebe devolve pelo botão em Pagamentos. Decisão do Felipe (28/12/2026): o sistema não devolve sozinho.
     //
     // ⚠️ `ReferenciaId` fica NULO: ele é o que o estorno usa pra achar a inscrição a desfazer, e aqui não há.
-    private async Task DeixarPraDevolverAsync(Pagamento pagamento, Torneio? torneio, string motivo)
+    private async Task DeixarPraDevolverAsync(Pagamento pagamento, string onde, string? link, string motivo)
     {
         pagamento.Status = "AguardandoEstorno";
         await _context.SaveChangesAsync();
-        _logger.LogWarning("Pagamento {Id} confirmado sem inscrição ({Motivo}) — aguardando estorno.", pagamento.Id, motivo);
+        _logger.LogWarning("Pagamento {Id} confirmado sem ter o que liberar ({Motivo}) — aguardando estorno.", pagamento.Id, motivo);
 
-        var onde = torneio?.Nome ?? "um torneio";
         try
         {
             var quem = (await _context.Jogadores.FindAsync(pagamento.JogadorId))?.Nome ?? "Alguém";
             await _push.EnviarParaJogadorAsync(pagamento.JogadorId, "Seu pagamento vai ser devolvido",
-                $"Você pagou {pagamento.Valor:C} em {onde}, mas não deu pra inscrever: {motivo}. "
-                + "Quem organiza já foi avisado pra devolver o valor.",
-                torneio != null ? $"/Torneios/Details/{torneio.Id}" : null);
+                $"Você pagou {pagamento.Valor:C} em {onde}, mas {motivo}. "
+                + "Quem recebeu já foi avisado pra devolver o valor.",
+                link);
 
             if (pagamento.RecebedorId is int recebedor)
                 await _push.EnviarParaJogadorAsync(recebedor, "Pagamento a devolver",
-                    $"{quem} pagou {pagamento.Valor:C} em {onde}, mas não deu pra inscrever: {motivo}. "
+                    $"{quem} pagou {pagamento.Valor:C} em {onde}, mas {motivo}. "
                     + "Toque em Devolver, em Pagamentos.",
                     "/Pagamentos/Meus");
         }
@@ -1729,7 +1780,9 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         var motivo = await PagamentoAtrasado.MotivoAsync(_context, dados);
         if (categoria == null || torneio == null || motivo != null)
         {
-            await DeixarPraDevolverAsync(pagamento, torneio, motivo ?? "o torneio não existe mais");
+            await DeixarPraDevolverAsync(pagamento, torneio?.Nome ?? "um torneio",
+                torneio != null ? $"/Torneios/Details/{torneio.Id}" : null,
+                $"não deu pra inscrever: {motivo ?? "o torneio não existe mais"}");
             return;
         }
 
@@ -1855,35 +1908,17 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         var dados = Desserializar<DadosInscricaoAula>(pagamento);
         if (dados == null) return;
 
-        var jogo = await _context.JogosAula.FindAsync(dados.JogoAulaId);
-        if (jogo == null)
+        if (await PagamentoAtrasado.MotivoAsync(_context, dados) is { } motivo)
         {
-            _logger.LogWarning("Pagamento {Id} confirmado, mas o jogo aula sumiu.", pagamento.Id);
+            await DeixarPraDevolverAsync(pagamento, "uma aula em grupo", $"/JogoAula/Detalhes/{dados.JogoAulaId}",
+                $"não deu pra inscrever: {motivo}");
             return;
         }
 
-        // Alguém pode ter se inscrito de graça (ou pago antes) enquanto este pagamento estava
-        // pendente; se já existe inscrição, não duplica.
-        bool jaInscrito = await _context.InscricoesJogoAula
-            .AnyAsync(i => i.JogoAulaId == dados.JogoAulaId && i.JogadorId == dados.JogadorId);
-
-        if (!jaInscrito)
-        {
-            bool cheio = false;
-            if (jogo.LimiteVagas.HasValue)
-            {
-                int confirmados = await _context.InscricoesJogoAula
-                    .CountAsync(i => i.JogoAulaId == dados.JogoAulaId && !i.EmListaDeEspera);
-                cheio = confirmados >= jogo.LimiteVagas.Value;
-            }
-
-            _context.InscricoesJogoAula.Add(new InscricaoJogoAula
-            {
-                JogoAulaId = dados.JogoAulaId,
-                JogadorId = dados.JogadorId,
-                EmListaDeEspera = cheio
-            });
-        }
+        // Quem estava na fila sai dela pagando; quem não estava entra agora.
+        var inscricao = await _context.InscricoesJogoAula.FindAsync(dados.JogoAulaId, dados.JogadorId);
+        if (inscricao != null) inscricao.EmListaDeEspera = false;
+        else _context.InscricoesJogoAula.Add(new InscricaoJogoAula { JogoAulaId = dados.JogoAulaId, JogadorId = dados.JogadorId });
 
         // InscricaoJogoAula não tem Id próprio (chave composta), então guardamos o id do jogo
         // — o que interessa aqui é marcar que este pagamento já foi efetivado.

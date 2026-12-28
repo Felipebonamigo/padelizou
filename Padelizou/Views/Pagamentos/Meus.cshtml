@@ -25,6 +25,7 @@
     Func<string, string> rotuloTipo = tipo => tipo switch
     {
         "Aula" => "Aula",
+        "FaturaDeAula" => "Aulas do mês",
         "Jogo" => "Quadra",
         "AssinaturaProfessor" => "Plano Assinante",   // mensal ou anual — o valor diz qual
         "TaxaTorneio" => "Taxa do Padelizou",
@@ -65,13 +66,13 @@
         </div>
     </div>
 
-    @* Dinheiro que entrou sem entregar nada em troca: a inscrição não coube mais (Services/PagamentoAtrasado)
-       ou a quadra foi tomada por outra marcação. Sempre o valor inteiro — o controller recusa parte. *@
+    @* Dinheiro que entrou sem entregar nada em troca: a inscrição não coube mais (Services/PagamentoAtrasado),
+       a aula foi cancelada, a conta já estava paga ou a quadra foi tomada por outra marcação. Sempre o valor inteiro — o controller recusa parte. *@
     @if (Model.ADevolver.Any())
     {
         <div class="alert alert-danger mb-4">
             <h6 class="fw-bold mb-1">A devolver</h6>
-            <div class="small mb-2">Essas pessoas pagaram, mas não ficaram com a vaga.</div>
+            <div class="small mb-2">Essas pessoas pagaram por algo que não aconteceu.</div>
             @foreach (var p in Model.ADevolver)
             {
                 <form asp-action="Estornar" asp-route-id="@p.Id" method="post"

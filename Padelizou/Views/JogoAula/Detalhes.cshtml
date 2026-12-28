@@ -5,6 +5,12 @@
     var minhaInscricao = (InscricaoJogoAula?)ViewBag.MinhaInscricao;
     var souOProfessor = (bool)ViewBag.SouOProfessor;
     var confirmados = inscricoes.Where(i => !i.EmListaDeEspera).ToList();
+    // Paga pelo app: turma cheia não cobra, e quem está na fila paga quando abre vaga.
+    var cobraOnline = (bool)ViewBag.CobraOnline;
+    var pagou = (Dictionary<int, decimal>)ViewBag.Pagou;
+    var cheia = Model.LimiteVagas.HasValue && confirmados.Count >= Model.LimiteVagas;
+    var jaPassou = Model.DataHora < DateTime.Now;
+    var naFila = minhaInscricao?.EmListaDeEspera == true;
     var listaDeEspera = inscricoes.Where(i => i.EmListaDeEspera).ToList();
 }
 
@@ -52,7 +58,19 @@
 
                     @if (Model.Status == "Ativo")
                     {
-                        @if (minhaInscricao == null)
+                        @if (naFila && cobraOnline && !cheia && !jaPassou)
+                        {
+                            <div class="alert alert-success mb-2">Abriu vaga! Ela é de quem pagar primeiro.</div>
+                        }
+                        @if (jaPassou && minhaInscricao == null)
+                        {
+                            <div class="alert alert-secondary mb-0">Esta aula já aconteceu.</div>
+                        }
+                        else if (souOProfessor && minhaInscricao == null)
+                        {
+                            <p class="small text-muted mb-0">Você dá esta aula.</p>
+                        }
+                        else if (minhaInscricao == null || (naFila && cobraOnline && !cheia && !jaPassou))
                         {
                             <form asp-controller="JogoAula" asp-action="Inscrever" method="post">
                                 <input type="hidden" name="id" value="@Model.Id" />
@@ -60,7 +78,7 @@
                                 @* Professor assinante: a taxa de serviço muda com a forma de
                                    pagamento, então o aluno declara aqui e a cobrança nasce
                                    travada — mesma régua do torneio (CobrancaDoTorneio). *@
-                                @if (ViewBag.EscolheFormaAula == true)
+                                @if (ViewBag.EscolheFormaAula == true && !cheia)
                                 {
                                     decimal? totalPix = ViewBag.PrecoTotal;
                                     decimal? totalCartao = ViewBag.PrecoTotalCartao;
@@ -95,17 +113,28 @@
                                     </div>
                                 }
 
-                                <button type="submit" class="btn btn-padel rounded-pill">Quero participar</button>
+                                @if (cheia)
+                                {
+                                    <p class="small text-muted mb-2">
+                                        A turma está cheia.@(cobraOnline ? " Você não paga nada agora: avisamos se abrir vaga." : "")
+                                    </p>
+                                }
+                                <button type="submit" class="btn btn-padel rounded-pill">
+                                    @(cheia ? "Entrar na lista de espera" : naFila ? "Pagar e ficar com a vaga" : "Quero participar")
+                                </button>
                             </form>
                         }
                         else
                         {
                             <div class="alert @(minhaInscricao.EmListaDeEspera ? "alert-warning" : "alert-success") mb-2">
-                                @(minhaInscricao.EmListaDeEspera ? "Você está na lista de espera." : "Você está inscrito!")
+                                @(minhaInscricao.EmListaDeEspera ? (cobraOnline ? "Você está na lista de espera e não pagou nada. Avisamos se abrir vaga." : "Você está na lista de espera.") : "Você está inscrito!")
                             </div>
-                            <form asp-controller="JogoAula" asp-action="CancelarInscricao" method="post">
+                        }
+                        @if (minhaInscricao != null)
+                        {
+                            <form asp-controller="JogoAula" asp-action="CancelarInscricao" method="post" class="mt-2">
                                 <input type="hidden" name="id" value="@Model.Id" />
-                                <button type="submit" class="btn btn-outline-danger rounded-pill">Cancelar minha inscrição</button>
+                                <button type="submit" class="btn btn-outline-danger rounded-pill">@(naFila ? "Sair da lista de espera" : "Cancelar minha inscrição")</button>
                             </form>
                         }
                     }
@@ -117,7 +146,8 @@
                     @if (souOProfessor && Model.Status == "Ativo")
                     {
                         <form asp-controller="JogoAula" asp-action="Cancelar" method="post" class="mt-2"
-                              onsubmit="return confirm('Cancelar este jogo aula?');">
+                              data-confirmar-titulo="Cancelar esta aula?" data-confirmar-ok="Cancelar a aula" data-confirmar-tom="perigo"
+                              data-confirmar="@(pagou.Count > 0 ? $"{pagou.Count} pessoa(s) pagaram {pagou.Values.Sum():C} pelo app, e você vai devolver. A turma é avisada." : "A turma é avisada.")">
                             <input type="hidden" name="id" value="@Model.Id" />
                             <button type="submit" class="btn btn-sm btn-link text-danger p-0">Cancelar</button>
                         </form>
@@ -133,7 +163,13 @@
                         <ul class="list-group list-group-flush mb-3">
                             @foreach (var i in confirmados)
                             {
-                                <li class="list-group-item px-0">@i.Jogador.ComoChamar</li>
+                                <li class="list-group-item px-0 d-flex justify-content-between">
+                                    @i.Jogador.ComoChamar
+                                    @if (pagou.TryGetValue(i.JogadorId, out var valorPago))
+                                    {
+                                        <span class="small text-success">pagou @valorPago.ToString("C")</span>
+                                    }
+                                </li>
                             }
                         </ul>
                     }

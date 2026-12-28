@@ -223,9 +223,12 @@ public class PagamentosController : Controller
     // A cobrança que CRIA a inscrição: ela ainda caberia no torneio? (Services/PagamentoAtrasado)
     private async Task<string?> InscricaoQueNaoCabeMaisAsync(Pagamento pagamento)
     {
-        if (pagamento.Tipo is not ("TorneioDupla" or "TorneioAmericano") || string.IsNullOrWhiteSpace(pagamento.DadosInscricao)) return null;
+        if (pagamento.Tipo is not ("TorneioDupla" or "TorneioAmericano" or "Aula") || string.IsNullOrWhiteSpace(pagamento.DadosInscricao)) return null;
         try
         {
+            if (pagamento.Tipo == "Aula")
+                return JsonSerializer.Deserialize<DadosInscricaoAula>(pagamento.DadosInscricao) is { } daAula
+                    ? await PagamentoAtrasado.MotivoAsync(_context, daAula) : null;
             return JsonSerializer.Deserialize<DadosInscricaoTorneio>(pagamento.DadosInscricao) is { } dados
                 ? await PagamentoAtrasado.MotivoAsync(_context, dados) : null;
         }
@@ -259,6 +262,7 @@ public class PagamentosController : Controller
         return pagamento.Tipo switch
         {
             "Aula" => "Aula",
+            "FaturaDeAula" => "Aulas do mês",
             "Jogo" or "JogoVarios" => "Aluguel de quadra",
             PixDireto.TipoAssinatura => "Plano Assinante",
             PixDireto.TipoTaxaTorneio => "Taxa do Padelizou",
@@ -335,7 +339,7 @@ public class PagamentosController : Controller
             .Where(p => p.Status is "Confirmado" or "Pendente")
             .GroupBy(p => p.TorneioId != null
                 ? ("Torneio", nomesTorneio.GetValueOrDefault(p.TorneioId!.Value, "Torneio"))
-                : p.Tipo == "Aula" ? ("Aula", "Aulas") : ("Quadra", "Aluguel de quadra"))
+                : p.Tipo is "Aula" or "FaturaDeAula" ? ("Aula", "Aulas") : ("Quadra", "Aluguel de quadra"))
             .Select(g => new ViewModels.OrigemFinanceiraVM
             {
                 Tipo = g.Key.Item1,
@@ -405,7 +409,7 @@ public class PagamentosController : Controller
         {
             var origem = p.TorneioId != null
                 ? nomesTorneio.GetValueOrDefault(p.TorneioId.Value, "Torneio")
-                : p.Tipo == "Aula" ? "Aula" : "Aluguel de quadra";
+                : p.Tipo is "Aula" or "FaturaDeAula" ? "Aula" : "Aluguel de quadra";
             var data = (p.ConfirmadoEm ?? p.CriadoEm).ToString("dd/MM/yyyy");
             static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             sb.AppendLine(string.Join(";",
@@ -440,7 +444,7 @@ public class PagamentosController : Controller
             : await _context.Jogadores.FindAsync(pagamento.RecebedorId.Value);
         ViewBag.Origem = pagamento.TorneioId != null
             ? (await _context.Torneios.FindAsync(pagamento.TorneioId.Value))?.Nome ?? "Torneio"
-            : pagamento.Tipo == "Aula" ? "Aula" : "Aluguel de quadra";
+            : pagamento.Tipo is "Aula" or "FaturaDeAula" ? "Aula" : "Aluguel de quadra";
 
         return View(pagamento);
     }
