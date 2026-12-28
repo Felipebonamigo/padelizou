@@ -302,14 +302,33 @@ namespace Padelizou.Controllers
             var jogadorId = ObterJogadorIdLogado() ?? 0;
             if (!await EhOrganizadorAsync(torneioId, jogadorId)) return Forbid();
 
-            dupla.Pago = !dupla.Pago;
-            dupla.PagoEm = dupla.Pago ? DateTime.Now : null;
+            var torneio = (await _context.Torneios.FindAsync(torneioId))!;
+            var conta = await ContaDaDupla.DeAsync(_context, torneio, dupla);
 
-            // "Marcar não pago" da DUPLA vale pros dois: as marcas individuais saem junto, senão
-            // a leitura por jogador (Services/PagamentoPorJogador) seguiria dizendo "pago".
-            if (!dupla.Pago)
+            if (dupla.Pago)
+            {
+                // O dinheiro que cobre a inscrição entrou pelo app: desfazer isso é estorno, não clique.
+                if (conta.Entradas.Where(e => e.PeloApp).Sum(e => e.Valor) is var app && app > 0m && app >= conta.Devido)
+                {
+                    TempData["Erro"] = "Esta inscrição foi paga pelo app. Pra desfazer, é pelo estorno do pagamento.";
+                    return RedirectToAction(voltarPara == "Financeiro" ? "Financeiro" : "Details", new { id = torneioId });
+                }
+
+                // "Marcar não pago" da DUPLA vale pros dois: as marcas individuais saem junto, senão
+                // a leitura por jogador (Services/PagamentoPorJogador) seguiria dizendo "pago".
+                dupla.Pago = false;
+                dupla.PagoEm = null;
                 _context.PagamentosManuaisDeJogador.RemoveRange(
                     await _context.PagamentosManuaisDeJogador.Where(m => m.DuplaId == dupla.Id).ToListAsync());
+            }
+            else
+            {
+                // "A dupla pagou" fica escrito como marca de quem ainda não tinha acertado: é o que faz a
+                // conta saber que o resto entrou por fora (Services/ContaDaDupla).
+                dupla.Pago = true;
+                dupla.PagoEm = DateTime.Now;
+                await JuntarInscricoes.MarcarAsync(_context, dupla, JuntarInscricoes.QuemAcertouPorFora(dupla, conta));
+            }
             await _context.SaveChangesAsync();
 
             // Marcou pago na mão = recebeu por fora (Felipe, 13/10/2026): a fatura do Asaas
@@ -333,6 +352,7 @@ namespace Padelizou.Controllers
         //   com isso todos os jogadores da inscrição ficaram pagos, a dupla vira paga.
         // - Desmarcar: a dupla deixa de estar paga — e se ela estava paga INTEIRA (o "Dupla
         //   pagou"), o parceiro ganha a marca dele, senão sumiria junto um pagamento que houve.
+        // - Dupla quitada por dinheiro do app também não: quem pagou a dupla inteira pagou por ele.
         // - Quem pagou pelo app não é desmarcado na mão: o dinheiro entrou, e desfazer isso é
         //   estorno, não clique.
         public async Task<IActionResult> AlternarPagamentoJogador(int duplaId, int jogadorId, string? voltarPara = null)
@@ -352,21 +372,24 @@ namespace Padelizou.Controllers
 
             var manuais = await _context.PagamentosManuaisDeJogador.Where(m => m.DuplaId == dupla.Id).ToListAsync();
             var confirmados = await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id).ToListAsync();
+            var torneio = (await _context.Torneios.FindAsync(torneioId))!;
             var nome = NomeBonito.Curto((jogadorId == dupla.Jogador1Id ? dupla.Jogador1 : dupla.Jogador2)?.Nome ?? "Jogador");
             var destino = voltarPara == "Financeiro" ? "Financeiro" : "Details";
 
             if (PagamentoPorJogador.Pagou(dupla, jogadorId, manuais, confirmados))
             {
-                if (confirmados.Any(p => p.JogadorId == jogadorId))
+                if (confirmados.Any(p => p.JogadorId == jogadorId)
+                    || QuitacaoDaInscricao.JaPago(confirmados) >= PrecoDaInscricao.DaDupla(torneio, dupla))
                 {
-                    TempData["Erro"] = $"{nome} pagou pelo app — pra desfazer, é pelo estorno do pagamento.";
+                    TempData["Erro"] = $"A parte de {nome} foi paga pelo app. Pra desfazer, é pelo estorno do pagamento.";
                     return RedirectToAction(destino, new { id = torneioId });
                 }
 
                 if (dupla.Pago)
                 {
                     int? parceiro = jogadorId == dupla.Jogador1Id ? dupla.Jogador2Id : dupla.Jogador1Id;
-                    if (parceiro is int outro && !manuais.Any(m => m.JogadorId == outro))
+                    if (parceiro is int outro && !manuais.Any(m => m.JogadorId == outro)
+                        && !confirmados.Any(p => p.JogadorId == outro))
                         _context.PagamentosManuaisDeJogador.Add(new PagamentoManualDoJogador { DuplaId = dupla.Id, JogadorId = outro });
                     dupla.Pago = false;
                     dupla.PagoEm = null;
@@ -381,16 +404,18 @@ namespace Padelizou.Controllers
 
             var marca = new PagamentoManualDoJogador { DuplaId = dupla.Id, JogadorId = jogadorId };
             _context.PagamentosManuaisDeJogador.Add(marca);
-            manuais.Add(marca);
+            await _context.SaveChangesAsync();
 
-            if (PagamentoPorJogador.TodosPagaram(dupla, manuais, confirmados))
+            if ((await ContaDaDupla.DeAsync(_context, torneio, dupla)).Quitada)
             {
                 dupla.Pago = true;
                 dupla.PagoEm = DateTime.Now;
+                await _context.SaveChangesAsync();
             }
-            await _context.SaveChangesAsync();
 
             var canceladas = await _pagamentos.CancelarCobrancasAbertasDaInscricaoAsync(torneioId, dupla.Id, null, jogadorId);
+            // E a do parceiro, se ela cobrava também a parte que acabou de ser acertada.
+            canceladas += await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             TempData["Sucesso"] = $"{nome} marcado como pago."
                 + (dupla.Pago ? " A dupla está quitada." : "")
@@ -519,7 +544,7 @@ namespace Padelizou.Controllers
                     TempData["Erro"] = motivo;
                     return RedirectToAction("Details", new { id = torneioId });
                 }
-                // Os jogos saem ANTES da dupla: a partida aponta pra ela.
+                // Os jogos saem junto da dupla: a partida aponta pra ela.
                 await chave.LimparAsync(dupla.Categoria);
             }
 
@@ -644,8 +669,8 @@ namespace Padelizou.Controllers
             return RedirectToAction("Details", new { id = torneioId });
         }
 
-        // Mesma régua de DuplasController.CategoriaOuTorneioEstaCheioAsync (e do gêmeo em
-        // PagamentoInscricaoService), só a metade da CATEGORIA — a troca não muda o total do
+        // Mesma régua de DuplasController.CategoriaOuTorneioEstaCheioAsync (e de
+        // Services/FilaDeEspera), só a metade da CATEGORIA — a troca não muda o total do
         // torneio, então `LimiteDuplasTotal` não entra aqui.
         private async Task<bool> CategoriaEstaCheiaAsync(Categoria categoria)
         {
@@ -681,10 +706,11 @@ namespace Padelizou.Controllers
             // ⚠️ ANTES do Remove: depois dele a dupla não tem mais o que contar, e o histórico
             // nasceria sem quem estava nela nem se a inscrição estava paga.
             await RegistrarSaidaAsync(torneio, categoriaId, dupla.Jogador1Id, dupla.Jogador2Id,
-                quemPediuId, motivo, observacao: null, estavaPaga: dupla.Pago, abriuVaga: true);
+                quemPediuId, motivo, observacao: null, estavaPaga: await TemDinheiroAsync(dupla), abriuVaga: true);
 
             _context.Duplas.Remove(dupla);
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneio.Id);
 
             // Quem foi tirado precisa saber ANTES do dia do jogo. Sem isso a pessoa aparecia
             // no clube e descobria na hora que não estava mais no torneio.
@@ -692,6 +718,12 @@ namespace Padelizou.Controllers
 
             if (eraConfirmada) await PromoverDaListaDeEsperaAsync(categoriaId, torneio);
         }
+
+        // Metade paga também é dinheiro a devolver.
+        private async Task<bool> TemDinheiroAsync(Dupla dupla) =>
+            dupla.Pago
+            || await _context.PagamentosManuaisDeJogador.AnyAsync(m => m.DuplaId == dupla.Id)
+            || await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id).AnyAsync();
 
         // ── O próprio inscrito desiste ────────────────────────────────────────────────────
         // Antes só o organizador tirava alguém, então desistir era mandar mensagem pra ele —
@@ -749,7 +781,7 @@ namespace Padelizou.Controllers
             }
 
             // Estava sozinho, ou os dois saem juntos: a inscrição acaba e a vaga volta pra fila.
-            bool eraPaga = dupla.Pago;
+            bool eraPaga = await TemDinheiroAsync(dupla);
 
             await RegistrarSaidaAsync(torneio!, dupla.CategoriaId, dupla.Jogador1Id, dupla.Jogador2Id,
                 meuId, MotivoDaSaida.Desistiu, observacao, eraPaga, abriuVaga: true);
@@ -811,6 +843,8 @@ namespace Padelizou.Controllers
             var diferenca = AlteracaoDeImpedimento.QuantoMudaOValor(dupla, torneio!, turno);
             AlteracaoDeImpedimento.Aplicar(dupla, torneio!, turno, meuId, DateTime.Now);
             await _context.SaveChangesAsync();
+            // O valor mudou junto: a fatura aberta com o preço de antes morre (Services/FaturaAberta).
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             // O parceiro não clicou em nada e o horário dele mudou junto — o impedimento é da
             // INSCRIÇÃO, não de quem marcou. Sem este aviso ele descobre no dia do jogo.
@@ -898,7 +932,13 @@ namespace Padelizou.Controllers
                 var resultado = TrocaPeloImpedimento.Resolver(jogos, duplaId,
                     JanelasDeImpedimento.PorDupla(torneio, duplasDoTorneio),
                     RoboDoChaveamento.OcupantesPorDupla(duplasDoTorneio),
-                    j => DuracaoDaPartida.Tempo(torneio, j.Fase));
+                    j => DuracaoDaPartida.Tempo(torneio, j.Fase),
+                    await SedesAsync(torneioId));
+
+                // No mata-mata a vaga trocada vira a promessa, como em toda mexida na mão: sem isso o robô
+                // remarcaria os dois jogos na próxima rodada que nascesse.
+                foreach (var jogo in resultado.Trocas.SelectMany(t => new[] { t.Movido, t.Par }))
+                    ReservasDeHorario.FixarNaMao(_context, jogo, jogos);
 
                 var horariosMudados = AvisoDeHorarioMudado.Capturar(_context, torneioId);
                 await _context.SaveChangesAsync();
@@ -915,6 +955,7 @@ namespace Padelizou.Controllers
             {
                 await _context.SaveChangesAsync();
             }
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             // Diferente do jogador (que avisa só o PARCEIRO, porque ele mesmo já sabe): aqui
             // foi o organizador quem mexeu por fora, então os DOIS da dupla precisam saber.
@@ -1370,7 +1411,7 @@ namespace Padelizou.Controllers
             bool cobra = torneio.PrecoInscricao > 0;
             static string SimNao(bool pago) => pago ? "Sim" : "Não";
 
-            static string Campo(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             var sb = new System.Text.StringBuilder();
             sb.AppendLine("Categoria;Jogador 1;Fone 1;Pago 1;Jogador 2;Fone 2;Pago 2;Dupla paga;Impedimento;Impedimento alterado em");
             foreach (var dupla in duplas)
@@ -1445,6 +1486,7 @@ namespace Padelizou.Controllers
 
             _context.InscricoesAmericanas.Remove(inscricao);
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
 
             if (eraConfirmada) await PromoverDaListaDeEsperaAsync(categoriaId, torneio!);
 
@@ -1512,42 +1554,11 @@ namespace Padelizou.Controllers
         // espera e só descobria olhando a página por conta própria. Quem entra na lista de
         // espera justamente não fica olhando.
         //
-        // ⚠️ CHECA InscricoesAmericanas TAMBÉM (achado de 21/08/2026). Até então só olhava
-        // Duplas — numa categoria de Americano a fila de espera nunca era chamada: quem
-        // esperava, esperava pra sempre, mesmo com vaga aberta. Uma categoria só tem um dos
-        // dois tipos (o Formato do torneio decide), então checar Duplas primeiro e cair pra
-        // InscricoesAmericanas quando não achar ninguém é seguro — nunca promove dos dois ao
-        // mesmo tempo por engano.
+        // Quem é o próximo mora em Services/FilaDeEspera.
         private async Task PromoverDaListaDeEsperaAsync(int categoriaId, Torneio torneio)
         {
-            var proximaDaFila = await _context.Duplas
-                .Where(d => d.CategoriaId == categoriaId && d.EmListaDeEspera)
-                .OrderBy(d => d.Id)
-                .FirstOrDefaultAsync();
-
-            if (proximaDaFila != null)
-            {
-                proximaDaFila.EmListaDeEspera = false;
-                await _context.SaveChangesAsync();
-
-                var promovidos = new[] { proximaDaFila.Jogador1Id, proximaDaFila.Jogador2Id }
-                    .Where(i => i != null).Select(i => i!.Value).ToList();
-
-                await AvisarPromocaoAsync(promovidos, torneio);
-                return;
-            }
-
-            var proximaAmericana = await _context.InscricoesAmericanas
-                .Where(i => i.CategoriaId == categoriaId && i.EmListaDeEspera)
-                .OrderBy(i => i.Id)
-                .FirstOrDefaultAsync();
-
-            if (proximaAmericana == null) return;
-
-            proximaAmericana.EmListaDeEspera = false;
-            await _context.SaveChangesAsync();
-
-            await AvisarPromocaoAsync(new[] { proximaAmericana.JogadorId }, torneio);
+            var promovidos = await FilaDeEspera.ChamarAsync(_context, torneio, categoriaId);
+            if (promovidos.Count > 0) await AvisarPromocaoAsync(promovidos, torneio);
         }
 
         // Mesmo evento que o da desistência com pagamento, e por isso o mesmo alcance: a
@@ -1702,13 +1713,13 @@ namespace Padelizou.Controllers
                 // inscrição pode ser paga em partes, `Pago` não quer dizer "não deve nada": a
                 // do Lucas estava marcada como paga devendo metade, e recusar por aqui deixaria
                 // o parceiro sem conseguir quitar pelo app.
-                var jaPago = await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id).SumAsync(p => p.Valor);
-                var devido = PrecoDaInscricao.DaDupla(torneio, dupla);
-                var falta = QuitacaoDaInscricao.Falta(devido, jaPago);
+                var conta = await ContaDaDupla.DeAsync(_context, torneio, dupla);
+                var falta = conta.Falta;
 
-                if (falta <= 0m) return Recusar("Esta inscrição já está paga.");
-                if (dupla.Pago && jaPago <= 0m)
-                    return Recusar("Esta inscrição já foi acertada com o organizador.");
+                if (falta <= 0m)
+                    return Recusar(conta.Entradas.Any(e => e.PeloApp)
+                        ? "Esta inscrição já está paga."
+                        : "Esta inscrição já foi acertada com o organizador.");
 
                 // Eu repito no torneio? Ignorando ESTA inscrição, senão ela me colocaria "já no
                 // torneio" por causa de mim mesmo — ver DuplasController.

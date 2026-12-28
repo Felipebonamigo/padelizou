@@ -16,35 +16,77 @@ namespace Padelizou.Services;
 // já estava na conta. O erro oposto — deixar de cobrar quem não pagou — custa uma conversa; o
 // deste lado custa a confiança de quem pagou certo.
 //
-// ⚠️ O `Pago` é da INSCRIÇÃO, não de cada pessoa: o banco não guarda "quem dos dois pagou".
-// Então quando UMA das duas estava paga, a inscrição que fica nasce paga e o que faltar é
-// acerto com o organizador — as telas dizem isso a quem junta.
+// ⚠️ MAS SÓ A PARTE DELE (Felipe, 26/12/2026: "mostrar 'falta R$ 125'"). Até ali, uma das duas paga
+// fazia a dupla inteira nascer paga. O dinheiro segue contado pra quem pagou, pelo pagamento do app ou
+// pela marca de quem organiza, e o que falta é do outro (Services/ContaDaDupla).
 public static class JuntarInscricoes
 {
-    // A inscrição que fica herda o pagamento da que sai. Pura de propósito: quem chama grava
-    // no mesmo SaveChanges que apaga a linha, e a regra fica testável sem banco.
-    //
-    // ⚠️ NUNCA REBAIXA: inscrição que já estava paga não volta a dever porque a outra não
-    // estava. Só sobe.
-    public static void LevarOPagamento(Dupla queFica, IEnumerable<Dupla> queSaem)
+    // O dinheiro antes de a dupla mudar: quem tinha acertado por fora, se estava quitada e por quanto.
+    public sealed record DinheiroAntes(bool Pago, decimal Devido, IReadOnlyList<int> PorFora);
+
+    public static async Task<DinheiroAntes> DinheiroDeAsync(DbPadelContext ctx, Torneio torneio, Dupla dupla)
     {
-        if (queFica.Pago) return;
+        var conta = await ContaDaDupla.DeAsync(ctx, torneio, dupla);
+        var marcados = conta.Entradas.Where(e => !e.PeloApp).Select(e => e.JogadorId).ToList();
 
-        // A mais antiga entre as pagas: a data que vale é a do dinheiro que entrou primeiro,
-        // não a do desempate. `PagoEm` nulo (inscrição marcada à mão antes da coluna) vai pro
-        // fim da fila, mas continua servindo — o que importa é o `Pago`.
-        var jaPaga = queSaem
-            .Where(d => d.Pago)
-            .OrderBy(d => d.PagoEm ?? DateTime.MaxValue)
-            .FirstOrDefault();
-
-        if (jaPaga == null) return;
-
-        queFica.Pago = true;
-        // Sem inventar data: se a que saiu não tinha uma, a que fica também não tem. Carimbar
-        // "agora" diria que o dinheiro entrou hoje, e não entrou.
-        queFica.PagoEm = jaPaga.PagoEm;
+        // "Pago" que o dinheiro do app não cobre é a palavra de quem organiza. Ela vira marca de cada um
+        // agora, porque depois que a dupla mudar não dá mais pra saber de quem era.
+        bool peloAppCobre = conta.Entradas.Where(e => e.PeloApp).Sum(e => e.Valor) >= conta.Devido;
+        return new DinheiroAntes(dupla.Pago, conta.Devido,
+            dupla.Pago && !peloAppCobre ? QuemAcertouPorFora(dupla, conta).Union(marcados).ToList() : marcados);
     }
+
+    // Quem não tem pagamento no app; se todos têm e ainda faltava, a palavra vale pelos dois.
+    public static IReadOnlyList<int> QuemAcertouPorFora(Dupla dupla, ContaDaDupla conta)
+    {
+        var atuais = new[] { dupla.Jogador1Id, dupla.Jogador2Id ?? 0 }.Where(i => i > 0).ToList();
+        var semApp = atuais.Where(i => !conta.Entradas.Any(e => e.PeloApp && e.JogadorId == i)).ToList();
+        return semApp.Count > 0 ? semApp : atuais;
+    }
+
+    // Grava a marca de quem está na inscrição e ainda não a tinha. Vai no SaveChanges de quem chama.
+    public static async Task MarcarAsync(DbPadelContext ctx, Dupla dupla, IEnumerable<int> jogadorIds)
+    {
+        var jaMarcados = await ctx.PagamentosManuaisDeJogador
+            .Where(m => m.DuplaId == dupla.Id).Select(m => m.JogadorId).ToListAsync();
+        foreach (var id in jogadorIds.Distinct().Except(jaMarcados)
+                     .Where(i => i == dupla.Jogador1Id || i == dupla.Jogador2Id))
+            ctx.PagamentosManuaisDeJogador.Add(new PagamentoManualDoJogador { Dupla = dupla, JogadorId = id });
+    }
+
+    // ANTES do SaveChanges que muda a dupla: leva as marcas e tira o "Pago" se ela ficou mais cara. Junto
+    // de propósito: se algo falhar depois, ela aparece devendo o que a conta diz, e nunca quitada à toa.
+    public static async Task LevarODinheiroAsync(DbPadelContext ctx, Torneio torneio, Dupla dupla,
+        DinheiroAntes antes, IEnumerable<int> tambemAcertaram)
+    {
+        await MarcarAsync(ctx, dupla, antes.PorFora.Concat(tambemAcertaram));
+        if (antes.Pago && PrecoDaInscricao.DaDupla(torneio, dupla) > antes.Devido) dupla.Pago = false;
+    }
+
+    // DEPOIS do SaveChanges (e de repontar as cobranças): a dupla está quitada? Devolve a frase pra tela.
+    public static async Task<string> FecharAContaAsync(DbPadelContext ctx, Torneio torneio, Dupla dupla,
+        IReadOnlyCollection<Dupla> asQueSairam)
+    {
+        var conta = await ContaDaDupla.DeAsync(ctx, torneio, dupla);
+        if (!dupla.Pago)
+        {
+            dupla.Pago = conta.Quitada;
+            // A data é a do dinheiro que completou a conta. Sem data gravada, não se inventa uma.
+            dupla.PagoEm = !conta.Quitada ? null
+                : new[] { dupla.PagoEm }.Concat(asQueSairam.Where(d => d.Pago).Select(d => d.PagoEm)).Max();
+            await ctx.SaveChangesAsync();
+        }
+
+        if (!asQueSairam.Any(d => d.Pago)) return "";
+        return dupla.Pago ? " Ela já estava paga, e a dupla continua como paga."
+            : $" O que já estava pago continua valendo: falta {conta.Falta:C}.";
+    }
+
+    // Quem pagou fica com o preço que combinou, sem a taxa do impedimento, que é da dupla.
+    public static decimal? PrecoCombinado(Torneio torneio, IEnumerable<Dupla> asQueSaem, int jogadorId, Func<Dupla, int> impedimentos) =>
+        asQueSaem.FirstOrDefault(d => d.Pago && d.Jogador1Id == jogadorId) is { ValorInscricao: decimal valor } sozinha
+            ? Math.Max(0m, valor - torneio.TaxaPorImpedimento * impedimentos(sozinha))
+            : null;
 
     // O IMPEDIMENTO DA QUE SAI ENTRA NA QUE FICA — UM POR DUPLA.
     //

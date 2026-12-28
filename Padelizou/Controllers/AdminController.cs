@@ -1310,25 +1310,16 @@ namespace padelizou.Controllers
             var admin = await ObterJogadorAdminRaizAsync();
             if (admin == null) return RedirectToAction("Perfil", "Auth");
 
-            var agora = DateTime.Now;
-            var periodoEscolhido = (periodo ?? "").Trim().ToLower() switch
-            {
-                "mes" => "mes", "ano" => "ano", _ => "sempre"
-            };
-            DateTime? de = periodoEscolhido switch
-            {
-                "mes" => new DateTime(agora.Year, agora.Month, 1),
-                "ano" => new DateTime(agora.Year, 1, 1),
-                _ => null,
-            };
+            var (periodoEscolhido, de, ate) = PeriodoDoFinanceiro.DoExtrato(periodo, DateTime.Now);
 
             // O corte é pela data em que o dinheiro ENTROU (ConfirmadoEm) — pendente não é
             // caixa. Nas despesas, pela data informada no lançamento.
             var confirmados = await _context.Pagamentos
-                .Where(p => p.Status == "Confirmado" && (de == null || p.ConfirmadoEm >= de))
+                .Where(p => p.Status == "Confirmado" && (de == null || p.ConfirmadoEm >= de)
+                            && (ate == null || p.ConfirmadoEm < ate))
                 .ToListAsync();
             var despesas = await _context.DespesasRegistradas
-                .Where(d => de == null || d.Data >= de)
+                .Where(d => (de == null || d.Data >= de) && (ate == null || d.Data < ate))
                 .OrderByDescending(d => d.Data)
                 .ToListAsync();
 

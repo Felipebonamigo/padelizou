@@ -19,6 +19,18 @@ namespace Padelizou.Tests;
 // EntregadorDeAvisosBackgroundService, logo atrás.
 public class AvisoNaoSeguraOCliqueTests
 {
+    // O site para os serviços na ordem INVERSA do registro, e o entregador esvazia a fila antes de
+    // sair. Registrado depois dos varredores, ele parava antes: o que um deles mandasse na última
+    // volta antes de uma publicação se perdia, já marcado como avisado no banco.
+    [Fact]
+    public void O_entregador_e_o_ultimo_a_parar()
+    {
+        var program = TestInfra.SemComentarios(File.ReadAllText(Path.Combine(CssDoSite.PastaWeb, "Program.cs")));
+
+        Assert.Equal(nameof(EntregadorDeAvisosBackgroundService),
+            System.Text.RegularExpressions.Regex.Match(program, @"AddHostedService<(\w+)>").Groups[1].Value);
+    }
+
     [Fact]
     public async Task Gerar_aviso_nao_abre_conexao_nenhuma()
     {

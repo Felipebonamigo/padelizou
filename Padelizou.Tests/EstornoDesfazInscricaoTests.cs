@@ -229,4 +229,108 @@ public class EstornoDesfazInscricaoTests
 
         Assert.False(await Servico(ctx).DesfazerAsync(pagamento));
     }
+
+    // ── DEPOIS DO SORTEIO (26/12/2026) ────────────────────────────────────────────────────
+    //
+    // O jogo aponta pra dupla: apagá-la o banco recusa, o aviso do Asaas falhava em toda tentativa e a
+    // fila dele podia parar. O dinheiro volta, a dupla fica na chave como não paga e quem organiza decide.
+
+    private static async Task<(Pagamento Pagamento, Dupla Dupla, Torneio Torneio, Jogador Org)> SorteadaAsync(DbPadelContext ctx,
+        bool comJogo = true, string? grupo = "A", bool espera = false, bool chaveDireta = false)
+    {
+        var (torneio, categoria) = await TorneioComCategoriaAsync(ctx);
+        torneio.Status = "Fase de Grupos";
+        categoria.ChaveDireta = chaveDireta;
+        var a = Jogador(ctx, "Ana Lima", "11144477735");
+        var b = Jogador(ctx, "Bia Souza", "22255588896");
+        var org = Jogador(ctx, "Quem Organiza", "33366699957");
+        ctx.TorneioOrganizadores.Add(new TorneioOrganizador { TorneioId = torneio.Id, JogadorId = org.Id });
+        var dupla = new Dupla { CategoriaId = categoria.Id, Jogador1Id = a.Id, Jogador2Id = b.Id, Codigo = "D1", Pago = true, Grupo = grupo, EmListaDeEspera = espera };
+        var outra = new Dupla { CategoriaId = categoria.Id, Jogador1Id = org.Id, Codigo = "D2", Grupo = "A" };
+        var terceira = new Dupla { CategoriaId = categoria.Id, Jogador1Id = org.Id, Codigo = "D3", Grupo = "A" };
+        ctx.Duplas.AddRange(dupla, outra, terceira);
+        await ctx.SaveChangesAsync();
+        ctx.Partidas.Add(new Partida
+        {
+            TorneioId = torneio.Id, CategoriaId = categoria.Id, Codigo = "J1", Fase = chaveDireta ? "Semifinal" : "Grupo A",
+            Status = "Agendada", Dupla1Id = comJogo ? dupla.Id : terceira.Id, Dupla2Id = outra.Id,
+        });
+        var pagamento = PagamentoDe(dupla, torneio.Id, categoria.Id, a.Id, b.Id);
+        ctx.Pagamentos.Add(pagamento);
+        await ctx.SaveChangesAsync();
+        return (pagamento, dupla, torneio, org);
+    }
+
+    [Theory]
+    [InlineData(true, "A", false)]
+    [InlineData(false, null, true)]   // passou direto na chave: sem jogo ainda, mas com lugar
+    public async Task Depois_do_sorteio_a_dupla_fica_na_chave_como_nao_paga(bool comJogo, string? grupo, bool chaveDireta)
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (pagamento, dupla, _, org) = await SorteadaAsync(ctx, comJogo, grupo, chaveDireta: chaveDireta);
+        var push = Substitute.For<IPushNotificationService>();
+
+        Assert.True(await Servico(ctx, push).DesfazerAsync(pagamento));
+        await Servico(ctx, push).DesfazerAsync(pagamento);   // o Asaas repete o aviso
+
+        var ficou = await ctx.Duplas.SingleAsync(d => d.Id == dupla.Id);
+        Assert.False(ficou.Pago);
+        Assert.Null(ficou.PagoEm);
+
+        // Quem organiza decide, então precisa saber. Uma vez só.
+        await push.Received(1).EnviarParaJogadorAsync(org.Id, Arg.Any<string>(),
+            Arg.Is<string>(t => t != null && t.Contains("continua na chave")), Arg.Any<string?>(), Arg.Any<AlcanceDoAviso>());
+        // E ninguém lê que a inscrição foi desfeita, porque não foi.
+        await push.DidNotReceive().EnviarParaJogadorAsync(Arg.Any<int>(), Arg.Any<string>(),
+            Arg.Is<string>(t => t != null && t.Contains("desfeita")), Arg.Any<string?>(), Arg.Any<AlcanceDoAviso>());
+    }
+
+    [Theory]
+    [InlineData(true)]    // na fila de espera
+    [InlineData(false)]   // entrou depois do sorteio, sem grupo e sem jogo
+    public async Task Quem_nao_tem_lugar_na_chave_continua_saindo(bool espera)
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (pagamento, dupla, _, _) = await SorteadaAsync(ctx, comJogo: false, grupo: null, espera: espera);
+
+        await Servico(ctx).DesfazerAsync(pagamento);
+
+        Assert.False(await ctx.Duplas.AnyAsync(d => d.Id == dupla.Id));
+    }
+
+    [Fact]
+    public async Task Torneio_cancelado_nao_pede_decisao_a_quem_organiza()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (pagamento, _, torneio, org) = await SorteadaAsync(ctx);
+        torneio.CanceladoEm = DateTime.Now;
+        await ctx.SaveChangesAsync();
+        var push = Substitute.For<IPushNotificationService>();
+
+        await Servico(ctx, push).DesfazerAsync(pagamento);
+
+        await push.DidNotReceive().EnviarParaJogadorAsync(org.Id, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<AlcanceDoAviso>());
+    }
+
+    [Fact]
+    public async Task No_americano_individual_quem_ja_tem_jogo_tambem_fica()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (_, dupla, torneio, _) = await SorteadaAsync(ctx);
+        var inscricao = new InscricaoAmericana { CategoriaId = dupla.CategoriaId, JogadorId = dupla.Jogador1Id, Pago = true };
+        ctx.InscricoesAmericanas.Add(inscricao);
+        await ctx.SaveChangesAsync();
+
+        await Servico(ctx).DesfazerAsync(PagamentoDeAmericana(inscricao, torneio.Id, dupla.CategoriaId, dupla.Jogador1Id));
+
+        Assert.False((await ctx.InscricoesAmericanas.SingleAsync()).Pago);
+    }
+
+    [Fact]
+    public async Task A_lista_de_quem_organiza_sabe_quem_foi_estornado()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (_, dupla, _, _) = await SorteadaAsync(ctx);
+        Assert.Equal([dupla.Id], await CobrancaDaDupla.EstornadasDe(ctx, new[] { dupla.Id, 999 }).ToListAsync());
+    }
 }

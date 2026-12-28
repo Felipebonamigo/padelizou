@@ -18,7 +18,7 @@ namespace Padelizou.Tests;
 // onde prometeu") não serve: não existe UMA resposta, depende de quando se pergunta.
 //
 // ✅ A promessa é GRAVADA no instante em que a chave é aprovada — o mesmo instante em que o
-// cruzamento congela (CongelarOCruzamentoPrevisto). A partir daí ela não é mais recalculada: é
+// cruzamento congela (CruzamentoDoMataMata.Congelar). A partir daí ela não é mais recalculada: é
 // lida de uma linha.
 //
 // ⚠️ REUSA O `ReservaDeHorario`, que já existe e já tem três consumidores obedecendo: a prévia, o

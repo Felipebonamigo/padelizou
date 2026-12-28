@@ -33,7 +33,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Banco PostgreSQL (self-hosted no VPS). Migrado do Azure SQL para não depender de cota grátis.
 builder.Services.AddDbContext<DbPadelContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(ConexaoDoBanco.Ajustada(
+        builder.Configuration.GetConnectionString("DefaultConnection"))));
 
 // Chaves de proteção de dados em disco. Sem isso o ASP.NET Core gera um chaveiro NOVO a cada
 // start, e todo cookie de autenticação emitido antes vira lixo: cada deploy — e cada restart
@@ -263,6 +264,13 @@ builder.Services.AddScoped<OtimizacaoDeImagens>();
 // somem). Ele não cai em fonte do sistema: o pacote NoDependencies do SkiaSharp não enxerga
 // nenhuma no Linux, e o card sairia com todo texto invisível. Ver Services/FonteDoCartao.
 builder.Services.AddSingleton<FonteDoCartao>();
+// Aviso sai por fora da requisição: finalizar jogo não pode esperar SMTP. Ver FilaDeAvisos.
+//
+// ⚠️ O PRIMEIRO DOS SERVIÇOS DE FUNDO, e é de propósito: o site para na ordem INVERSA desta
+// lista, e o entregador esvazia a fila antes de sair. Registrado depois dos que mandam aviso,
+// ele saía antes deles, e a última leva de cada publicação se perdia.
+builder.Services.AddSingleton<FilaDeAvisos>();
+builder.Services.AddHostedService<EntregadorDeAvisosBackgroundService>();
 // "O torneio acabou — vote no MVP", pra todo mundo que jogou.
 //
 // ⚠️ VARREDOR e não gancho: `Status = "Finalizado"` é carimbado em SEIS lugares (dois no
@@ -280,6 +288,7 @@ builder.Services.AddScoped<DesfazerOptInHerdado>();
 // Todo 500 vira registro em ErroDoSistema + aviso pros admins (com janela de silêncio).
 // O IExceptionHandler roda dentro do UseExceptionHandler, antes da página amiga.
 builder.Services.AddScoped<RegistroDeErros>();
+builder.Services.AddSingleton<ILoggerProvider, ErroDosServicosDeFundo>();
 builder.Services.AddExceptionHandler<CapturaDeErro>();
 // Quem pode abrir o bar e as contas do clube. Uma regra só pros dois módulos.
 builder.Services.AddScoped<ModuloDoBar>();
@@ -335,8 +344,6 @@ builder.Services.AddSingleton<FilaDeWhatsApp>();
 // PROCESSO — ver Services/VolumeDoWhatsApp pro que o espaçamento da fila não resolve.
 builder.Services.AddSingleton<VolumeDoWhatsApp>();
 builder.Services.AddHostedService<EntregadorDeWhatsAppBackgroundService>();
-// Aviso sai por fora da requisição: finalizar jogo não pode esperar SMTP. Ver FilaDeAvisos.
-builder.Services.AddSingleton<FilaDeAvisos>();
 // O portão de acesso antecipado: padrão no systemd, chave de virada no banco. Singleton
 // porque o middleware lê isto em TODA requisição — ver Services/PortaoDeAcesso.
 builder.Services.AddSingleton<PortaoDeAcesso>();
@@ -344,7 +351,6 @@ builder.Services.AddSingleton<PortaoDeAcesso>();
 // aviso, e um `SELECT` por aviso pra ler um booleano seria caro à toa — ver
 // Services/SilencioDeAvisos.
 builder.Services.AddSingleton<SilencioDeAvisos>();
-builder.Services.AddHostedService<EntregadorDeAvisosBackgroundService>();
 builder.Services.AddHostedService<QuadraAtrasadaBackgroundService>();
 
 // A CHAVE QUE FICOU PRA TRÁS (12/09/2026). O robô do chaveamento só roda no instante em
@@ -613,7 +619,7 @@ app.UseHttpsRedirection();
 // publish (manifest gerado em build) — uploads feitos em runtime (foto de perfil, etc.) não
 // entram nesse manifest e voltavam 404. UseStaticFiles cobre esse caso (serve wwwroot direto do
 // disco, sem manifest), então mantemos os dois.
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = arquivo => CacheDosArquivos.Aplicar(arquivo.Context) });
 // Antes do portão de propósito: com o portão religado, o robots.txt precisa continuar
 // legível pros buscadores em vez de virar redirect pra tela de senha.
 app.UseMiddleware<RobotsMiddleware>();

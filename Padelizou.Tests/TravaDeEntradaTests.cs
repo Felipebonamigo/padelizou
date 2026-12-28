@@ -159,7 +159,7 @@ public class TravaDeEntradaTests
     // Quem carrega janela do rate limiter, e por quê. Mudar esta lista é decisão de segurança.
     //
     // Quase todas são por IP: são ações ANÔNIMAS, e antes de alguém entrar não há conta pra
-    // particionar. A exceção é a consulta de CPF, que exige login — ver o porquê logo abaixo.
+    // particionar. A exceção são as consultas que exigem login — ver o porquê logo abaixo.
     private static readonly Dictionary<string, string> AcoesComJanela = new()
     {
         ["AcessoAntecipadoController.Entrar"] =
@@ -168,6 +168,8 @@ public class TravaDeEntradaTests
             "Cada POST dispara um e-mail; sem trava vira máquina de inundar caixa de entrada.",
         ["AuthController.RedefinirSenha"] =
             "Recebe token de recuperação; a trava encarece chutar tokens.",
+        ["AuthController.ReportarProblema"] =
+            "Aberto a visitante, e cada POST dispara um e-mail — igual à recuperação de senha.",
         ["AuthController.Cadastro"] =
             "Cria conta; sem trava um robô enche o banco de conta falsa. Janela própria e " +
             "mais larga (PoliticaCadastro): formulário longo erra legitimamente várias vezes.",
@@ -180,6 +182,9 @@ public class TravaDeEntradaTests
             "GERA, e sem trava uma sessão logada varria a base. Janela por CONTA " +
             "(PoliticaConsultaLogada), não por IP: em dia de torneio o clube inteiro consulta " +
             "o CPF do parceiro pelo mesmo Wi-Fi, e por IP a trava prenderia gente legítima.",
+        ["AulasController.BuscarAlunoNoSistema"] =
+            "A mesma busca por nome ou CPF, do lado do professor. É no botão, não a cada tecla: " +
+            "60 consultas em cinco minutos sobram pra quem está montando a agenda.",
     };
 
     private static List<(string Nome, EnableRateLimitingAttribute Attr)> AcoesComRateLimiting()
@@ -220,7 +225,7 @@ public class TravaDeEntradaTests
     }
 
     [Fact]
-    public void A_consulta_de_CPF_e_a_unica_com_janela_por_CONTA()
+    public void So_as_consultas_de_quem_ja_entrou_tem_janela_por_CONTA()
     {
         // As outras são anônimas: antes de a pessoa entrar não há conta pra particionar, e
         // usar a política por conta ali cairia todo mundo no mesmo balde "sem-ip".
@@ -229,7 +234,8 @@ public class TravaDeEntradaTests
             .Select(x => x.Nome)
             .ToList();
 
-        Assert.Equal(new[] { "TorneiosController.BuscarJogadorPorCpf" }, porConta);
+        Assert.Equal(new[] { "AulasController.BuscarAlunoNoSistema", "TorneiosController.BuscarJogadorPorCpf" },
+            porConta.Order());
     }
 
     [Fact]

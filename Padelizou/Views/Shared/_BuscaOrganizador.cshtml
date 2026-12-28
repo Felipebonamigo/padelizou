@@ -76,8 +76,8 @@
                             return;
                         }
                         resultadoDiv.innerHTML = lista.map(function (j) {
-                            var foto = j.fotoPerfil || '/img/default-avatar.png';
-                            var nomeSeguro = String(j.nome).replace(/"/g, '&quot;');
+                            var foto = pdzTexto(j.fotoPerfil || '/img/default-avatar.png');
+                            var nomeSeguro = pdzTexto(j.nome);
                             return '<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2" data-id="' + j.id + '" data-nome="' + nomeSeguro + '" data-foto="' + foto + '">' +
                                    '<img src="' + foto + '" class="rounded-circle" style="width:32px;height:32px;object-fit:cover;">' +
                                    '<span>' + nomeSeguro + '</span></button>';
@@ -128,8 +128,9 @@
             var chip = document.createElement('span');
             chip.className = 'badge rounded-pill bg-light text-dark border d-inline-flex align-items-center gap-2 p-2';
             chip.setAttribute('data-chip-id', id);
-            chip.innerHTML = '<img src="' + foto + '" class="rounded-circle" style="width:20px;height:20px;object-fit:cover;">' +
-                              '<span>' + nome + '</span>' +
+            // O getAttribute devolve o texto de volta ao que era: escapa de novo aqui.
+            chip.innerHTML = '<img src="' + pdzTexto(foto) + '" class="rounded-circle" style="width:20px;height:20px;object-fit:cover;">' +
+                              '<span>' + pdzTexto(nome) + '</span>' +
                               '<input type="hidden" name="' + hiddenName + '" value="' + id + '">' +
                               '<button type="button" class="btn-close" style="font-size:0.55rem;" aria-label="Remover"></button>';
             chip.querySelector('button').addEventListener('click', function () { chip.remove(); });

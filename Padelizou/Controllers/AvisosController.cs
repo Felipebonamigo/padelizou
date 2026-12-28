@@ -101,17 +101,19 @@ namespace padelizou.Controllers
                 .Include(a => a.Criador)
                 .FirstOrDefaultAsync(a => a.Id == id);
 
-            if (aviso == null) return NotFound();
+            // A lista de quem combina com o jogo é de quem publicou.
+            var meuId = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            if (aviso == null || aviso.CriadorId != meuId) return NotFound();
 
             var elegiveis = await ObterJogadoresElegiveisAsync(aviso);
 
-            ViewBag.TotalEmail = elegiveis.Count(j => j.NotificarEmail);
+            ViewBag.TotalAvisados = elegiveis.Count;
 
             var mensagem = $"Oi! Vi que você topa jogar {aviso.CategoriaPadrao.Nome} e queria te chamar pra um jogo em " +
                            $"{aviso.Clube.Nome} no dia {aviso.DataHora:dd/MM 'às' HH:mm}. Bora?";
 
             ViewBag.JogadoresWhatsApp = elegiveis
-                .Where(j => j.NotificarWhatsApp && !string.IsNullOrWhiteSpace(j.Celular))
+                .Where(j => j.NotificarWhatsApp && ContatoDoJogador.PodeChamarNoWhatsApp(j, meuId))
                 .Select(j => (Nome: j.Nome, Link: WhatsAppLinkHelper.GerarLink(j.Celular, mensagem)))
                 .ToList();
 

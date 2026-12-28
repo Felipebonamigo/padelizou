@@ -8,7 +8,7 @@
 
 ## Resumo em três linhas
 
-1. O organizador estorna sozinho, na tela: **Pagamentos → Meus → botão de estornar** na linha da cobrança.
+1. O organizador estorna sozinho, na tela: **Pagamentos → Meus → "Devolver" (uma parte) ou "Devolver tudo"** na linha da cobrança.
 2. O sistema **devolve o dinheiro** (ou cancela a cobrança, se ainda não tinha sido paga).
 3. **Se o torneio é "só confirmo depois de pago", a inscrição some sozinha junto com o dinheiro.**
    Se é "garante a vaga, acerta depois", o estorno mexe só no dinheiro — a dupla continua
@@ -31,6 +31,9 @@ O botão faz uma coisa diferente em cada caso, e a diferença importa:
 | **Confirmado** (pago) | pede a devolução ao meio de pagamento | **Estornado** |
 | **Pendente** (não pago) | apaga a cobrança, então o link de pagamento morre | **Cancelado** |
 
+**Devolver uma parte e devolver tudo são dois botões** (26/12/2026). Valor em branco, ilegível, maior que o
+disponível ou igual ao total é recusado, com o motivo na tela. Antes, os três primeiros devolviam tudo.
+
 Só o **dono do torneio/aula** consegue estornar — a checagem é na gravação, não só na tela.
 
 ### 3. Tirar a inscrição — só em "garante a vaga, acerta depois"
@@ -41,6 +44,10 @@ No torneio **"só confirmo a inscrição depois de pago"**, a dupla só passa a 
 pagamento confirma — é assim que o webhook cria a inscrição (`EfetivarTorneioAsync`). Por
 simetria, quando o dinheiro volta (`PAYMENT_REFUNDED`), a inscrição **desfaz sozinha**
 (`PagamentoInscricaoService.DesfazerAsync`). Nada a fazer aqui.
+
+⚠️ **Depois do sorteio, não** (26/12/2026). O jogo aponta pra dupla, então ela **fica na chave como não
+paga**, com o selo "Estornada" na lista de quem organiza, que recebe um aviso e decide: W.O. em "Deu
+problema?", ou remover refazendo a chave da categoria.
 
 No torneio **"garante a vaga, acerta depois"**, a inscrição já existia ANTES de alguém pagar —
 o estorno não pode apagar o que não nasceu do pagamento. Aí sim, à mão:
@@ -82,6 +89,29 @@ Se o gateway recusar, **a inscrição não é removida**: sumir com ela deixaria
 nenhuma tela pra cancelá-lo depois.
 
 ---
+
+### Entrou dinheiro a mais
+
+Desde 27/12/2026, quem vê o caixa recebe o aviso "Entrou dinheiro a mais", com o nome de quem pagou e o
+valor a devolver: a inscrição já estava paga, faltava menos do que entrou, ou ela saiu do torneio.
+
+- **Sobrou o pagamento inteiro:** "Devolver tudo" nele. A inscrição continua paga pelo outro.
+- **Sobrou uma parte:** "Devolver" com o valor do aviso. O preço da inscrição não muda.
+
+O sistema cancela no Asaas a fatura aberta que perdeu o motivo (`Services/FaturaAberta`), então isto só
+acontece se a pessoa pagar antes de o cancelamento chegar lá.
+
+### Pagou, mas não deu pra inscrever
+
+No torneio que cobra na inscrição, o dinheiro pode cair com as inscrições encerradas, a chave sorteada, o
+torneio cancelado ou a pessoa já inscrita (`Services/PagamentoAtrasado`). Ninguém é inscrito, e quem pagou e
+quem recebe são avisados com o motivo.
+
+Quem recebeu abre **Pagamentos**: a cobrança está no alto, em **A devolver**. O botão devolve o valor inteiro.
+Não há inscrição pra desfazer.
+
+Vale também pra aula em grupo (turma que encheu, aula cancelada pelo professor) e pra conta do mês que já
+estava paga.
 
 ## O que esperar do dinheiro
 

@@ -13,8 +13,11 @@ namespace Padelizou.Models;
 // contar porque a leitura só olha os dois jogadores ATUAIS.
 //
 // A chave composta (DuplaId, JogadorId) é o que segura o clique duplo no "Marcar pago": não há
-// C# checando duplicata. `Dupla.Pago` continua sendo "a inscrição inteira está paga" — todo o
-// resto do sistema (chaves, relatório, lembrete, Asaas) segue lendo só ele.
+// C# checando duplicata.
+//
+// Desde 26/12/2026 "a dupla pagou" também grava a marca, de quem não tinha acertado: as marcas mais o
+// que entrou pelo app são a conta da inscrição (Services/ContaDaDupla), e `Dupla.Pago` é o resultado
+// dela, que as consultas do banco (chaves, relatório, lembrete) leem.
 [Table("PagamentoManualDoJogador")]
 public class PagamentoManualDoJogador
 {

@@ -67,6 +67,29 @@ public class TorneioOcultoTests
         Assert.IsType<NotFoundResult>(await AbrirAsync(ctx, torneio.Id, 0));
     }
 
+    // O nome dele também não sai pelo histórico de quem está inscrito (25/12/2026).
+    [Fact]
+    public async Task Torneio_oculto_so_aparece_no_historico_pro_proprio_inscrito()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        await MontarAsync(ctx, oculto: true);
+        var inscrito = ctx.Duplas.First().Jogador1Id;
+        var visitante = TestInfra.NovoJogador(90);
+        ctx.Jogadores.Add(visitante);
+        await ctx.SaveChangesAsync();
+
+        async Task<int> NoHistoricoAsync(int? quemOlha)
+        {
+            var tela = Assert.IsType<ViewResult>(await TestInfra.NovoJogadoresController(ctx, quemOlha)
+                .Perfil(inscrito, TestInfra.PortaDosDesafiosDe(ctx)));
+            return Assert.IsType<(Jogador jogador, List<Dupla> historico)>(tela.Model).historico.Count;
+        }
+
+        Assert.Equal(1, await NoHistoricoAsync(inscrito));
+        Assert.Equal(0, await NoHistoricoAsync(visitante.Id));
+        Assert.Equal(0, await NoHistoricoAsync(null));
+    }
+
     [Fact]
     public async Task Quem_organiza_continua_abrindo_o_proprio_torneio_oculto()
     {

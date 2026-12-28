@@ -229,6 +229,67 @@ public class DefinirHorarioNaMaoTests
         Assert.Contains("Arena 2", (string?)controller.TempData["Sucesso"]);
     }
 
+    // ── O HORÁRIO PROMETIDO TAMBÉM OCUPA A QUADRA (25/12/2026) ───────────────────────────────────
+    // A Final que ainda não nasceu tem hora e quadra gravadas (Models/ReservaDeHorario). O "Mudar de
+    // quadra" já a enxergava; a hora digitada só olhava os jogos que existem, e a final nascia em cima.
+    private static async Task PrometerAFinalDaOutraCategoriaAsync(Cenario c, DateTime quando)
+    {
+        var outra = new Categoria { Nome = "3ª Feminina", Codigo = "C3F", TorneioId = c.Torneio.Id };
+        c.Ctx.Categorias.Add(outra);
+        for (int i = 0; i < 2; i++)
+        {
+            Dupla Nova(int n)
+            {
+                var (j1, j2) = (TestInfra.NovoJogador(n), TestInfra.NovoJogador(n + 1));
+                c.Ctx.Jogadores.AddRange(j1, j2);
+                return new Dupla { Categoria = outra, Jogador1 = j1, Jogador2 = j2 };
+            }
+            c.Ctx.Partidas.Add(new Partida
+            {
+                TorneioId = c.Torneio.Id, Categoria = outra, Dupla1 = Nova(50 + i * 4), Dupla2 = Nova(52 + i * 4),
+                Codigo = $"SEMI{i + 1}", Status = "Agendada", Fase = "Semifinal", NumeroNaFase = i + 1,
+                HorarioPrevisto = As("17:00").AddHours(i), NomeQuadra = "Arena 1", ClubeId = c.Er.Id,
+            });
+        }
+        await c.Ctx.SaveChangesAsync();
+        c.Ctx.ReservasDeHorario.Add(new ReservaDeHorario
+        {
+            CategoriaId = outra.Id, Fase = "Final", Numero = 1, Horario = quando, NomeQuadra = "Arena 1",
+        });
+        await c.Ctx.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Quadra_prometida_a_uma_eliminatoria_manda_o_jogo_pra_quadra_livre()
+    {
+        var c = Montar(porOrdem: false);
+        c.Ctx.Quadras.Add(new Quadra { TorneioId = c.Torneio.Id, Nome = "Arena 2", ClubeId = c.Er.Id });
+        await PrometerAFinalDaOutraCategoriaAsync(c, As("21:40"));
+
+        var controller = Controller(c);
+        await controller.DefinirHorario(c.Torneio.Id, c.NoEr.Id.ToString(), As("21:40"));
+
+        Assert.Null(controller.TempData["Erro"]);
+        var depois = await Recarregar(c, c.NoEr);
+        Assert.Equal((As("21:40"), "Arena 2"), (depois.HorarioPrevisto, depois.NomeQuadra));
+    }
+
+    [Fact]
+    public async Task Sem_outra_quadra_livre_o_horario_prometido_e_recusado_dizendo_de_quem_ele_e()
+    {
+        var c = Montar(porOrdem: false);
+        await PrometerAFinalDaOutraCategoriaAsync(c, As("21:40"));
+
+        var controller = Controller(c);
+        await controller.DefinirHorario(c.Torneio.Id, c.NoEr.Id.ToString(), As("21:40"));
+
+        var erro = (string?)controller.TempData["Erro"];
+        Assert.NotNull(erro);
+        Assert.Contains("Arena 1", erro);
+        Assert.Contains("3ª Feminina · Final", erro);
+        Assert.Equal((As("20:00"), "Arena 1"), ((await Recarregar(c, c.NoEr)).HorarioPrevisto, (await Recarregar(c, c.NoEr)).NomeQuadra));
+    }
+
     // ── A tela ──
     [Fact]
     public void A_lista_oferece_o_botao_de_definir_horario_na_mao_pro_jogo_real_e_pra_previa()

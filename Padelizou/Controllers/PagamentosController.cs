@@ -51,7 +51,7 @@ public class PagamentosController : Controller
         // A fatura de OUTRA pessoa é dinheiro dela: pela casa, só o raiz (18/08/2026). Era o
         // crachá `IsAdmin`, que inclui o administrador nomeado. O dono da cobrança continua
         // entrando pelo próprio id, como sempre.
-        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(User);
+        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(ObterJogadorIdLogado()));
         var problema = PixDireto.ProblemaParaVer(pagamento, ObterJogadorIdLogado(), ehAdmin);
         if (problema != null) return NotFound();
 
@@ -77,7 +77,7 @@ public class PagamentosController : Controller
     {
         var pagamento = await _context.Pagamentos.FindAsync(id);
 
-        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(User);
+        bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(ObterJogadorIdLogado()));
         if (PixDireto.ProblemaParaVer(pagamento, ObterJogadorIdLogado(), ehAdmin) != null) return NotFound();
 
         var dados = await ChavePixDoPadelizou.LerAsync(_context);
@@ -184,6 +184,22 @@ public class PagamentosController : Controller
         // uma chamada pra receber um código que ninguém deve usar.
         if (pagamento.Status == "Pendente")
         {
+            // Não mostrar um Pix que vai ter que ser devolvido: o torneio fechou, sorteou, ou a pessoa já está nele.
+            if (await InscricaoQueNaoCabeMaisAsync(pagamento) is { } motivo)
+            {
+                TempData["Erro"] = $"Não dá mais pra pagar esta inscrição: {motivo}.";
+                return RedirectToAction(nameof(Meus));
+            }
+
+            // Ou já foi paga pelo parceiro, mudou de preço, a pessoa saiu. Ver Services/FaturaAberta.
+            if ((await FaturaAberta.SemMotivoAsync(_context, pagamentoId: id)).Count > 0)
+            {
+                await _inscricoes.CancelarFaturasSemMotivoAsync(pagamentoId: id);
+                TempData["Erro"] = "Esta cobrança não vale mais: a inscrição já foi paga ou mudou de valor. "
+                    + "Se ainda falta pagar, abra o torneio e toque em pagar de novo.";
+                return RedirectToAction(nameof(Meus));
+            }
+
             var pix = await _asaas.ObterPixAsync(pagamento.AsaasPaymentId);
             if (pix == null)
             {
@@ -202,6 +218,21 @@ public class PagamentosController : Controller
 
         ViewBag.Origem = await DescricaoDaOrigemAsync(pagamento);
         return View(pagamento);
+    }
+
+    // A cobrança que CRIA a inscrição: ela ainda caberia no torneio? (Services/PagamentoAtrasado)
+    private async Task<string?> InscricaoQueNaoCabeMaisAsync(Pagamento pagamento)
+    {
+        if (pagamento.Tipo is not ("TorneioDupla" or "TorneioAmericano" or "Aula") || string.IsNullOrWhiteSpace(pagamento.DadosInscricao)) return null;
+        try
+        {
+            if (pagamento.Tipo == "Aula")
+                return JsonSerializer.Deserialize<DadosInscricaoAula>(pagamento.DadosInscricao) is { } daAula
+                    ? await PagamentoAtrasado.MotivoAsync(_context, daAula) : null;
+            return JsonSerializer.Deserialize<DadosInscricaoTorneio>(pagamento.DadosInscricao) is { } dados
+                ? await PagamentoAtrasado.MotivoAsync(_context, dados) : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     // O relógio da tela de pagamento: o webhook confirma sozinho, e sem isto a pessoa fica
@@ -231,6 +262,7 @@ public class PagamentosController : Controller
         return pagamento.Tipo switch
         {
             "Aula" => "Aula",
+            "FaturaDeAula" => "Aulas do mês",
             "Jogo" or "JogoVarios" => "Aluguel de quadra",
             PixDireto.TipoAssinatura => "Plano Assinante",
             PixDireto.TipoTaxaTorneio => "Taxa do Padelizou",
@@ -265,32 +297,25 @@ public class PagamentosController : Controller
     public async Task<IActionResult> Meus(string? periodo)
     {
         var meuId = ObterJogadorIdLogado();
-        var vm = new ViewModels.ExtratoFinanceiroVM
-        {
-            Periodo = (periodo ?? "").Trim().ToLower() switch { "mes" => "mes", "ano" => "ano", _ => "sempre" }
-        };
-
         // Corte do período. Vale a data em que o dinheiro entrou de fato (ConfirmadoEm);
         // pra cobrança ainda pendente, a data em que ela foi criada.
-        var agora = DateTime.Now;
-        DateTime? de = vm.Periodo switch
-        {
-            "mes" => new DateTime(agora.Year, agora.Month, 1),
-            "ano" => new DateTime(agora.Year, 1, 1),
-            _ => null
-        };
-        static DateTime DataEfetiva(Pagamento p) => p.ConfirmadoEm ?? p.CriadoEm;
+        var (nomeDoPeriodo, de, ate) = PeriodoDoFinanceiro.DoExtrato(periodo, DateTime.Now);
+        var vm = new ViewModels.ExtratoFinanceiroVM { Periodo = nomeDoPeriodo };
 
+        // ⚠️ O teto de 500 é da LISTA, nunca da soma: lendo só os 500 mais novos, o "Recebido"
+        // ficava menor que o real e discordava do CSV, que sempre leu tudo.
         var recebidos = await _context.Pagamentos
-            .Where(p => p.RecebedorId == meuId)
+            .Where(p => p.RecebedorId == meuId
+                        && (de == null || (p.ConfirmadoEm ?? p.CriadoEm) >= de)
+                        && (ate == null || (p.ConfirmadoEm ?? p.CriadoEm) < ate))
             .Include(p => p.Jogador)
             .OrderByDescending(p => p.CriadoEm)
-            .Take(500)
             .ToListAsync();
 
-        if (de != null) recebidos = recebidos.Where(p => DataEfetiva(p) >= de.Value).ToList();
-
-        vm.Movimentos = recebidos;
+        vm.Movimentos = recebidos.Take(500).ToList();
+        vm.ADevolver = await _context.Pagamentos.Include(p => p.Jogador)
+            .Where(p => p.RecebedorId == meuId && p.Status == "AguardandoEstorno")
+            .OrderBy(p => p.Id).ToListAsync();
         vm.Recebido = recebidos.Where(p => p.Status == "Confirmado").Sum(p => p.ValorRepasse);
         vm.AReceber = recebidos.Where(p => p.Status == "Pendente").Sum(p => p.ValorRepasse);
         // Devolução PARCIAL não vira status "Estornado" (a cobrança segue paga, só que menor),
@@ -314,7 +339,7 @@ public class PagamentosController : Controller
             .Where(p => p.Status is "Confirmado" or "Pendente")
             .GroupBy(p => p.TorneioId != null
                 ? ("Torneio", nomesTorneio.GetValueOrDefault(p.TorneioId!.Value, "Torneio"))
-                : p.Tipo == "Aula" ? ("Aula", "Aulas") : ("Quadra", "Aluguel de quadra"))
+                : p.Tipo is "Aula" or "FaturaDeAula" ? ("Aula", "Aulas") : ("Quadra", "Aluguel de quadra"))
             .Select(g => new ViewModels.OrigemFinanceiraVM
             {
                 Tipo = g.Key.Item1,
@@ -327,12 +352,13 @@ public class PagamentosController : Controller
             .OrderByDescending(o => o.Recebido).ThenByDescending(o => o.Pendente)
             .ToList();
 
-        var compras = await _context.Pagamentos
-            .Where(p => p.JogadorId == meuId)
+        vm.MinhasCompras = await _context.Pagamentos
+            .Where(p => p.JogadorId == meuId
+                        && (de == null || (p.ConfirmadoEm ?? p.CriadoEm) >= de)
+                        && (ate == null || (p.ConfirmadoEm ?? p.CriadoEm) < ate))
             .OrderByDescending(p => p.CriadoEm)
             .Take(200)
             .ToListAsync();
-        vm.MinhasCompras = de == null ? compras : compras.Where(p => DataEfetiva(p) >= de.Value).ToList();
 
         // O dono do app enxerga o total de comissão de todo mundo; os demais, só o próprio.
         var eu = await _context.Jogadores.FindAsync(meuId);
@@ -340,10 +366,11 @@ public class PagamentosController : Controller
         if (vm.EhAdmin)
         {
             var todos = await _context.Pagamentos
-                .Where(p => p.Status == "Confirmado" || p.Status == "Pendente")
-                .Select(p => new { p.Status, p.Comissao, p.CriadoEm, p.ConfirmadoEm })
+                .Where(p => (p.Status == "Confirmado" || p.Status == "Pendente")
+                            && (de == null || (p.ConfirmadoEm ?? p.CriadoEm) >= de)
+                            && (ate == null || (p.ConfirmadoEm ?? p.CriadoEm) < ate))
+                .Select(p => new { p.Status, p.Comissao })
                 .ToListAsync();
-            if (de != null) todos = todos.Where(p => (p.ConfirmadoEm ?? p.CriadoEm) >= de.Value).ToList();
 
             vm.ComissaoPlataforma = todos.Where(p => p.Status == "Confirmado").Sum(p => p.Comissao);
             vm.ComissaoPlataformaPendente = todos.Where(p => p.Status == "Pendente").Sum(p => p.Comissao);
@@ -358,22 +385,16 @@ public class PagamentosController : Controller
     public async Task<IActionResult> ExportarCsv(string? periodo)
     {
         var meuId = ObterJogadorIdLogado();
-        var per = (periodo ?? "").Trim().ToLower() switch { "mes" => "mes", "ano" => "ano", _ => "sempre" };
-
         var agora = DateTime.Now;
-        DateTime? de = per switch
-        {
-            "mes" => new DateTime(agora.Year, agora.Month, 1),
-            "ano" => new DateTime(agora.Year, 1, 1),
-            _ => null
-        };
+        var (per, de, ate) = PeriodoDoFinanceiro.DoExtrato(periodo, agora);
 
         var recebidos = await _context.Pagamentos
-            .Where(p => p.RecebedorId == meuId)
+            .Where(p => p.RecebedorId == meuId
+                        && (de == null || (p.ConfirmadoEm ?? p.CriadoEm) >= de)
+                        && (ate == null || (p.ConfirmadoEm ?? p.CriadoEm) < ate))
             .Include(p => p.Jogador)
             .OrderBy(p => p.ConfirmadoEm ?? p.CriadoEm)
             .ToListAsync();
-        if (de != null) recebidos = recebidos.Where(p => (p.ConfirmadoEm ?? p.CriadoEm) >= de.Value).ToList();
 
         var idsTorneio = recebidos.Where(p => p.TorneioId != null).Select(p => p.TorneioId!.Value).Distinct().ToList();
         var nomesTorneio = idsTorneio.Count == 0
@@ -388,9 +409,9 @@ public class PagamentosController : Controller
         {
             var origem = p.TorneioId != null
                 ? nomesTorneio.GetValueOrDefault(p.TorneioId.Value, "Torneio")
-                : p.Tipo == "Aula" ? "Aula" : "Aluguel de quadra";
+                : p.Tipo is "Aula" or "FaturaDeAula" ? "Aula" : "Aluguel de quadra";
             var data = (p.ConfirmadoEm ?? p.CriadoEm).ToString("dd/MM/yyyy");
-            static string Campo(string s) => "\"" + s.Replace("\"", "\"\"") + "\"";
+            static string Campo(string s) => "\"" + CelulaDePlanilha.ComoTexto(s).Replace("\"", "\"\"") + "\"";
             sb.AppendLine(string.Join(";",
                 data, p.Status, Campo(origem), Campo(p.Jogador?.Nome ?? "-"),
                 p.Valor.ToString("F2").Replace('.', ','),
@@ -423,18 +444,21 @@ public class PagamentosController : Controller
             : await _context.Jogadores.FindAsync(pagamento.RecebedorId.Value);
         ViewBag.Origem = pagamento.TorneioId != null
             ? (await _context.Torneios.FindAsync(pagamento.TorneioId.Value))?.Nome ?? "Torneio"
-            : pagamento.Tipo == "Aula" ? "Aula" : "Aluguel de quadra";
+            : pagamento.Tipo is "Aula" or "FaturaDeAula" ? "Aula" : "Aluguel de quadra";
 
         return View(pagamento);
     }
 
     // Estorna (ou cancela, se ainda não foi paga) uma cobrança dos meus torneios/aulas.
     //
-    // `valor` em branco devolve TUDO — e devolver tudo desfaz a inscrição junto. Com valor, o
-    // jogador recebe só aquela parte e a inscrição continua de pé (ver Services/EstornoParcial).
+    // Com `valor`, o jogador recebe só aquela parte e a inscrição continua de pé (ver
+    // Services/EstornoParcial). Devolver TUDO é outro botão (`tudo`), porque a consequência é outra.
+    //
+    // ⚠️ VALOR EM BRANCO, ILEGÍVEL OU MAIOR QUE O DISPONÍVEL É RECUSADO (26/12/2026). Até aqui os três
+    // viravam "tudo": quem queria devolver R$ 25 e digitava "2500" devolvia os R$ 250 inteiros.
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Estornar(int id, decimal? valor)
+    public async Task<IActionResult> Estornar(int id, decimal? valor, bool tudo = false)
     {
         var meuId = ObterJogadorIdLogado();
         var pagamento = await _context.Pagamentos.FindAsync(id);
@@ -468,19 +492,20 @@ public class PagamentosController : Controller
 
         bool jaFoiPaga = pagamento.Status is "Confirmado" or "AguardandoEstorno";
 
-        // Devolver exatamente o que resta é o estorno de sempre: cai no caminho total, que
-        // desfaz a inscrição. Só é "parcial" o que deixa dinheiro na cobrança.
-        //
         // ⚠️ "AguardandoEstorno" NUNCA é parcial, mesmo se alguém digitar um valor no campo: o
         // serviço que a cobrança pagava não pôde ser entregue nenhum pouco (a quadra já estava
-        // tomada), então não existe "sobra" nenhuma pra deixar de pé. Isso sai de graça daqui:
-        // EstornoParcial.DisponivelParaEstorno só devolve valor > 0 quando Status == "Confirmado",
-        // então EhTotal fecha em TRUE pra qualquer `pedido` quando o status é este.
-        bool parcial = valor is { } pedido && jaFoiPaga && !EstornoParcial.EhTotal(pagamento, pedido);
+        // tomada), então não existe "sobra" nenhuma pra deixar de pé. E a "Pendente" não tem o que
+        // devolver: cancelar é sempre a cobrança inteira.
+        bool parcial = pagamento.Status == "Confirmado" && !tudo;
 
         if (parcial)
         {
-            var problema = EstornoParcial.ProblemaParaEstornar(pagamento, valor!.Value);
+            var problema = valor is not { } pedido
+                ? "Não entendi o valor. Informe quanto devolver, como 25,00, ou use \"Devolver tudo\"."
+                : EstornoParcial.ProblemaParaEstornar(pagamento, pedido)
+                  ?? (EstornoParcial.EhTotal(pagamento, pedido)
+                      ? $"Para devolver os {pagamento.Valor:C} inteiros, use \"Devolver tudo\"."
+                      : null);
             if (problema != null)
             {
                 TempData["Erro"] = problema;
@@ -509,7 +534,7 @@ public class PagamentosController : Controller
             EstornoParcial.Aplicar(pagamento, devolvido);
             await _context.SaveChangesAsync();
 
-            await _inscricoes.AjustarValorDaInscricaoAsync(pagamento);
+            await _inscricoes.AjustarValorDaInscricaoAsync(pagamento, devolvido);
 
             _logger.LogInformation("Pagamento {Id}: devolvidos {Valor} ao jogador; sobrou {Sobra} "
                 + "(repasse {Repasse} / comissão {Comissao}).",
@@ -625,6 +650,8 @@ public class PagamentosController : Controller
         return RedirectToAction(nameof(Configurar));
     }
 
+    private static readonly SemaphoreSlim UmPagamentoPorVez = new(1, 1);
+
     // Único ponto público do controller: quem chama é o Asaas, sem cookie e sem antiforgery.
     [HttpPost]
     [AllowAnonymous]
@@ -660,19 +687,7 @@ public class PagamentosController : Controller
         {
             case "PAYMENT_CONFIRMED":
             case "PAYMENT_RECEIVED":
-                // Precisa ser idempotente: o Asaas reenvia até receber 200 e dispara os dois
-                // eventos para a mesma cobrança.
-                if (pagamento.Status != "Confirmado")
-                {
-                    pagamento.Status = "Confirmado";
-                    pagamento.ConfirmadoEm = DateTime.Now;
-                    await _context.SaveChangesAsync();
-                    _logger.LogInformation("Pagamento {Id} confirmado por {Evento}.", pagamento.Id, evento);
-                }
-
-                // Só agora a inscrição passa a existir de fato. Também é idempotente, porque
-                // CONFIRMED e RECEIVED chegam os dois para a mesma cobrança.
-                await _inscricoes.EfetivarAsync(pagamento);
+                await ConfirmarAsync(pagamento, evento);
                 break;
 
             case "PAYMENT_REFUNDED":
@@ -701,6 +716,39 @@ public class PagamentosController : Controller
         }
 
         return Ok();
+    }
+
+    // UM DE CADA VEZ: CONFIRMED e RECEIVED chegam quase juntos, e os dois veriam a inscrição ainda por
+    // fazer. O segundo espera e lê o que o primeiro gravou.
+    // atalho: trava deste processo, que é um só no servidor. Com mais de um, travar a linha no banco.
+    private async Task ConfirmarAsync(Pagamento pagamento, string evento)
+    {
+        await UmPagamentoPorVez.WaitAsync();
+        try
+        {
+            await _context.Entry(pagamento).ReloadAsync();
+
+            // Já resolvido como "não inscreveu": confirmar de novo apagaria a devolução a fazer (ou feita).
+            if (pagamento.Status is "AguardandoEstorno" or "Estornado") return;
+
+            // Precisa ser idempotente: o Asaas reenvia até receber 200 e dispara os dois
+            // eventos para a mesma cobrança.
+            if (pagamento.Status != "Confirmado")
+            {
+                pagamento.Status = "Confirmado";
+                pagamento.ConfirmadoEm = DateTime.Now;
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Pagamento {Id} confirmado por {Evento}.", pagamento.Id, evento);
+            }
+
+            // Só agora a inscrição passa a existir de fato. Também é idempotente, porque
+            // CONFIRMED e RECEIVED chegam os dois para a mesma cobrança.
+            await _inscricoes.EfetivarAsync(pagamento);
+        }
+        finally
+        {
+            UmPagamentoPorVez.Release();
+        }
     }
 
     // O quanto o gateway diz que já voltou pro jogador, reconciliado com o que temos gravado.
@@ -737,7 +785,7 @@ public class PagamentosController : Controller
         EstornoParcial.Aplicar(pagamento, falta);
         await _context.SaveChangesAsync();
 
-        await _inscricoes.AjustarValorDaInscricaoAsync(pagamento);
+        await _inscricoes.AjustarValorDaInscricaoAsync(pagamento, falta);
 
         _logger.LogInformation("Pagamento {Id}: devolução parcial de {Falta} registrada pelo webhook "
             + "(total devolvido {Total}).", pagamento.Id, falta, totalDevolvido);

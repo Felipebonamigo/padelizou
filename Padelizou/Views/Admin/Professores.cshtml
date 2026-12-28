@@ -96,7 +96,7 @@
                     </div>
                 </div>
                 <form asp-action="RestaurarAulasCanceladasPeloBloqueio" method="post"
-                      onsubmit="return confirm('Restaurar @paraRestaurar aula(s) e avisar alunos e professores?');">
+                      data-confirmar="Restaurar @paraRestaurar aula(s) e avisar alunos e professores?" data-confirmar-ok="Restaurar">
                     <button type="submit" class="btn btn-danger rounded-pill">Restaurar todas</button>
                 </form>
             </div>
@@ -117,7 +117,7 @@
             <div class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
                     <div class="text-muted small">Ativos</div>
-                    <div class="fs-3 fw-bold" style="color: var(--padel-green);">@resumo.Ativos</div>
+                    <div class="fs-3 fw-bold" style="color: var(--pdz-verde-texto);">@resumo.Ativos</div>
                     <div class="text-muted" style="font-size: .75rem;">
                         com aula nos @ProfessoresNoAdmin.JanelaDeAtividadeEmDias dias pra trás ou pra frente
                     </div>
@@ -141,7 +141,7 @@
                 <div class="card border-0 shadow-sm h-100">
                     <div class="card-body py-3">
                         <div class="text-muted small">Assinatura recebida</div>
-                        <div class="fs-3 fw-bold" style="color: var(--padel-green);">@resumo.ReceitaTotal.ToString("C")</div>
+                        <div class="fs-3 fw-bold" style="color: var(--pdz-verde-texto);">@resumo.ReceitaTotal.ToString("C")</div>
                         <div class="text-muted" style="font-size: .75rem;">
                             @resumo.ReceitaNoMes.ToString("C") neste mês
                         </div>

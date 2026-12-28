@@ -25,6 +25,22 @@ namespace Padelizou.Services;
 // isso ele está escrito uma vez só, aqui, e citado lá.
 public static class FusaoDeTimes
 {
+    // Qual dos dois fica de pé: o de MAIS jogadores; empate, o de menor Id. O critério é o mesmo que
+    // o projeto já usa pra grafias concorrentes de cidade ("entre duas grafias empatadas, ganha a que
+    // mais gente escreveu") — a escrita da maioria é a que fica.
+    public static async Task<int> QualFicaAsync(DbPadelContext context, int umId, int outroId)
+    {
+        var quantos = await context.Jogadores
+            .Where(j => j.TimeId == umId || j.TimeId == outroId)
+            .GroupBy(j => j.TimeId!.Value)
+            .Select(g => new { TimeId = g.Key, Quantos = g.Count() })
+            .ToDictionaryAsync(x => x.TimeId, x => x.Quantos);
+
+        var deUm = quantos.GetValueOrDefault(umId);
+        var deOutro = quantos.GetValueOrDefault(outroId);
+        return deUm == deOutro ? Math.Min(umId, outroId) : deUm > deOutro ? umId : outroId;
+    }
+
     // Funde os dois times num só e devolve o que sobreviveu.
     //
     // ⚠️ Não chama SaveChanges — mesma regra do TransferenciasDeTime.Registrar: quem chama
@@ -34,24 +50,8 @@ public static class FusaoDeTimes
     {
         if (umId == outroId) return (await context.Times.FindAsync(umId))!;
 
-        // Sobrevive o de MAIS jogadores; empate, o de menor Id. O critério é o mesmo que o
-        // projeto já usa pra grafias concorrentes de cidade ("entre duas grafias empatadas,
-        // ganha a que mais gente escreveu") — a escrita da maioria é a que fica.
-        var quantos = await context.Jogadores
-            .Where(j => j.TimeId == umId || j.TimeId == outroId)
-            .GroupBy(j => j.TimeId!.Value)
-            .Select(g => new { TimeId = g.Key, Quantos = g.Count() })
-            .ToDictionaryAsync(x => x.TimeId, x => x.Quantos);
-
-        quantos.TryGetValue(umId, out var deUm);
-        quantos.TryGetValue(outroId, out var deOutro);
-
-        var (sobreviventeId, absorvidoId) = (deUm, deOutro) switch
-        {
-            _ when deUm > deOutro => (umId, outroId),
-            _ when deOutro > deUm => (outroId, umId),
-            _ => (Math.Min(umId, outroId), Math.Max(umId, outroId)),
-        };
+        var sobreviventeId = await QualFicaAsync(context, umId, outroId);
+        var absorvidoId = sobreviventeId == umId ? outroId : umId;
 
         // ⚠️ O nome do sobrevivente NÃO muda. A colisão é por `lower(btrim(nome))`, então o que
         // a pessoa digitou só pode diferir do que já está lá na caixa das letras ou em espaço

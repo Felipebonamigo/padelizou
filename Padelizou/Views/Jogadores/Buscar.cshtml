@@ -46,9 +46,9 @@
     <form method="get" asp-action="Buscar" class="card border-0 shadow-sm p-3 mb-4">
         <div class="row g-2">
             <div class="col-12 col-lg-4">
-                <label class="form-label small fw-bold text-muted mb-1">Nome, apelido ou CPF</label>
+                <label class="form-label small fw-bold text-muted mb-1">@(Model.MeuId == null ? "Nome ou apelido" : "Nome, apelido ou CPF")</label>
                 <input type="text" name="q" value="@Model.Termo" class="form-control"
-                       placeholder="Ex: Zeca, José Carlos ou 111.444.777-35" />
+                       placeholder="@(Model.MeuId == null ? "Ex: Zeca ou José Carlos" : "Ex: Zeca, José Carlos ou 111.444.777-35")" />
             </div>
 
             <div class="col-6 col-lg-2">

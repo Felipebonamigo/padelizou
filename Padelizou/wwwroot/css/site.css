@@ -17,7 +17,10 @@
     --pdz-lime-300: #c9ee6b;
 
     --pdz-ink: #1b2540;
-    --pdz-muted: #6a7891;
+    --pdz-muted: #5f6d86;
+    /* O verde da marca (#A3D827) em TEXTO sobre fundo claro tem contraste 1,69 — não se lê.
+       Este é o verde pra letra; o lime continua sendo fundo, borda e letra em faixa escura. */
+    --pdz-verde-texto: #507010;
     --pdz-surface: #ffffff;
     --pdz-surface-alt: #f4f7fc;
     --pdz-border: rgba(28, 39, 66, .09);
@@ -43,7 +46,7 @@
     --bs-primary: #1C2742;
     --bs-primary-rgb: 28, 39, 66;
     --bs-link-color: var(--pdz-navy-600);
-    --bs-link-hover-color: var(--pdz-lime-600);
+    --bs-link-hover-color: var(--pdz-verde-texto);
 }
 
 /* =========================================================
@@ -66,6 +69,7 @@
 
     --bs-link-color: var(--pdz-lime-300);
     --bs-link-hover-color: var(--pdz-lime);
+    --pdz-verde-texto: var(--pdz-lime);
 
     --pdz-code-bg: rgba(231, 236, 247, .08);
     --pdz-winner-bg: rgba(163, 216, 39, .12);
@@ -83,6 +87,10 @@
 /* Rede de segurança pra classes/estilos que assumem fundo claro em telas específicas */
 :root[data-bs-theme="dark"] .text-dark { color: var(--pdz-ink) !important; }
 :root[data-bs-theme="dark"] .text-black { color: var(--pdz-ink) !important; }
+/* Amarelo e azul-claro NÃO mudam com o tema: a letra em cima deles continua escura. Sem isto,
+   a regra de cima deixava "Campeão" e "Aguardando" com letra clara em fundo amarelo (1,37). */
+:root[data-bs-theme="dark"] .bg-warning.text-dark,
+:root[data-bs-theme="dark"] .bg-info.text-dark { color: var(--pdz-navy-fixed) !important; }
 :root[data-bs-theme="dark"] .bg-white { background-color: var(--pdz-surface) !important; }
 :root[data-bs-theme="dark"] .border { border-color: var(--pdz-border) !important; }
 
@@ -182,8 +190,10 @@ h1, h2, h3, h4, h5, h6,
     color: var(--pdz-ink);
 }
 
-a { color: var(--pdz-navy-600); text-decoration: none; transition: color .18s ease; }
-a:hover { color: var(--pdz-lime-600); }
+/* ⚠️ A cor sai da variável, e não do azul direto: fixo, todo link sem classe ("Esqueci minha
+   senha", "Termos de Uso") sumia no tema escuro, com contraste 1,65. */
+a { color: var(--bs-link-color); text-decoration: none; transition: color .18s ease; }
+a:hover { color: var(--bs-link-hover-color); }
 
 .text-muted { color: var(--pdz-muted) !important; }
 
@@ -478,6 +488,19 @@ a:hover { color: var(--pdz-lime-600); }
 .pdz-navbar .nav-link.active i { opacity: 1; }
 
 .navbar-toggler { padding: .35rem .5rem; }
+
+/* A MARCA CEDE ESPAÇO, o menu não desce. A barra do Bootstrap quebra linha, e num celular de
+   360px seta + marca + sino + menu não cabiam: o menu ia pra uma segunda linha e o topo
+   passava de 59 pra 98px em toda página. Com base 0 a marca não entra na conta da quebra, e o
+   `max-width` a devolve ao tamanho normal quando há espaço. */
+@media (max-width: 1199.98px) {
+    .pdz-navbar .navbar-brand { flex: 1 1 0; min-width: 0; max-width: max-content; }
+    .pdz-navbar .pdz-wordmark { overflow: hidden; text-overflow: ellipsis; }
+}
+/* Abaixo disto o selo tomaria o lugar do nome — e a faixa logo abaixo já diz "em testes". */
+@media (max-width: 374.98px) {
+    .pdz-navbar .pdz-selo-beta { display: none; }
+}
 .navbar-toggler:focus { box-shadow: 0 0 0 .2rem rgba(163, 216, 39, .4); }
 
 .pdz-user-chip {
@@ -640,6 +663,8 @@ a:hover { color: var(--pdz-lime-600); }
 }
 .pdz-hero > * { position: relative; z-index: 1; }
 .pdz-hero h1, .pdz-hero .display-4 { color: #fff; }
+/* A faixa é escura nos dois temas: o link não pode usar o azul de link da página. */
+.pdz-hero a:not(.btn) { color: var(--pdz-lime-300); }
 .pdz-hero .lead { color: rgba(255, 255, 255, .82); }
 .pdz-hero .pdz-eyebrow {
     display: inline-flex;
@@ -1126,6 +1151,14 @@ textarea.form-control { border-radius: 14px; }
 .bg-primary { background-color: var(--pdz-navy) !important; }
 .text-primary { color: var(--pdz-ink) !important; }
 
+/* O verde, o vermelho e o cinza do Bootstrap são feitos pra fundo branco: no cartão escuro
+   davam 3,4 e no cinza-claro 4,2. O mínimo pra texto é 4,5. */
+.text-success { color: #157347 !important; }
+.text-danger { color: #bb2d3b !important; }
+.text-secondary { color: var(--pdz-muted) !important; }
+:root[data-bs-theme="dark"] .text-success { color: #4fc583 !important; }
+:root[data-bs-theme="dark"] .text-danger { color: #ff8fa3 !important; }
+
 .alert { border: none; border-radius: 14px; box-shadow: var(--pdz-shadow-sm); }
 .alert-success { background: #eaf7e0; color: #3f6212; }
 .alert-danger { background: #fdecef; color: #9f1239; }
@@ -1189,8 +1222,8 @@ button, a, input, select { touch-action: manipulation; }
 }
 
 @media (max-width: 767px) {
-    h2 { font-size: 1.5rem; }
-    h3 { font-size: 1.25rem; }
+    h2, .h2 { font-size: 1.5rem; }
+    h3, .h3 { font-size: 1.25rem; }
     .card-body { padding: 1.15rem !important; }
     .btn-group { width: 100%; }
     .pdz-main { padding: 1.25rem 0 2.5rem; }
@@ -1316,6 +1349,19 @@ button, a, input, select { touch-action: manipulation; }
 }
 
 .pdz-pix[open] > summary { margin-bottom: .35rem; }
+
+/* Fileira de opções ("Esquerda | Direita | Ambos"): com a letra do aparelho grande, desce de
+   linha em vez de vazar pra fora da tela. */
+.btn-group.w-100 { flex-wrap: wrap; }
+
+/* As conquistas do perfil. A largura é em rem pra acompanhar a letra do aparelho: em 4 colunas
+   fixas, "Explorador" e "Campeão" partiam no meio da palavra num celular de 360px. */
+.pdz-conquistas { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.pdz-conquistas > * { flex: 0 1 6rem; }
+.pdz-conquista-nome { overflow-wrap: normal; }
+@media (min-width: 768px) {
+    .pdz-conquistas > * { flex-basis: 8.5rem; }
+}
 
 /* ── Tema escuro: o que o bloco lá de cima não cobria ──────────────────────
    As classes utilitárias do Bootstrap que fixam cor clara (`bg-light`,

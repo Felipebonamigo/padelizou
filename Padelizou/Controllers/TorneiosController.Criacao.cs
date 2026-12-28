@@ -16,20 +16,10 @@ namespace Padelizou.Controllers
     {
         // 1. ABRE A TELA DE CRIAÇÃO (Carrega o Catálogo)
         //
-        // `copiarDe`: o atalho "copiar configurações de um torneio meu" (pedido do Felipe,
-        // 12/08/2026). Ele apenas PRÉ-PREENCHE o formulário — nada é gravado até publicar, e
-        // a pessoa revisa tudo antes. É diferente de "criar a próxima edição", que fica dentro
-        // do torneio e cria a edição na hora, vinculada à série (ver DuplicacaoDeTorneio).
-        [HttpGet]
-        [Authorize]
-        public async Task<IActionResult> Create(int? copiarDe)
+        // O que a tela precisa pra se desenhar, no GET e em TODA recusa. Era uma lista repetida em cada um, e a
+        // da recusa não tinha a permissão: o Oficial voltava travado pra quem já era aprovado.
+        private async Task<List<CategoriaPadrao>> PrepararTelaDeCriarAsync()
         {
-            // A tela abre pra todo mundo, porque o AMERICANO é livre — qualquer pessoa
-            // cadastrada cria o rodízio dela. O que depende de liberação é o torneio Oficial,
-            // e a tela esconde esse formato de quem ainda não tem o perfil.
-            //
-            // Esconder na tela, e não recusar na porta: mandar embora quem só queria criar um
-            // Americano seria fechar a porta de entrada do app na cara de quem chegou.
             var quemPede = await _context.Jogadores.FindAsync(ObterJogadorIdLogado() ?? 0);
             ViewBag.PodeCriarOficial = PermissaoDeOrganizador.PodeCriarOficial(quemPede);
             ViewBag.ComoPedirOPerfil = PermissaoDeOrganizador.ComoPedirOPerfil;
@@ -54,6 +44,25 @@ namespace Padelizou.Controllers
             ViewBag.RegistroQuadrasPorPessoa = _registro.QuadrasPorPessoa;
             ViewBag.RegistroPrecoPorJogo = _registro.PrecoPorJogo;
             ViewBag.RegistroValorMinimo = _registro.ValorMinimo;
+
+            return catalogo;
+        }
+
+        // `copiarDe`: o atalho "copiar configurações de um torneio meu" (pedido do Felipe,
+        // 12/08/2026). Ele apenas PRÉ-PREENCHE o formulário — nada é gravado até publicar, e
+        // a pessoa revisa tudo antes. É diferente de "criar a próxima edição", que fica dentro
+        // do torneio e cria a edição na hora, vinculada à série (ver DuplicacaoDeTorneio).
+        [HttpGet]
+        [Authorize]
+        public async Task<IActionResult> Create(int? copiarDe)
+        {
+            // A tela abre pra todo mundo, porque o AMERICANO é livre — qualquer pessoa
+            // cadastrada cria o rodízio dela. O que depende de liberação é o torneio Oficial,
+            // e a tela esconde esse formato de quem ainda não tem o perfil.
+            //
+            // Esconder na tela, e não recusar na porta: mandar embora quem só queria criar um
+            // Americano seria fechar a porta de entrada do app na cara de quem chegou.
+            var catalogo = await PrepararTelaDeCriarAsync();
 
             // Sem um Torneio no View(), asp-for não teria de onde tirar valor e os campos
             // obrigatórios de horário e duração nasceriam VAZIOS — o organizador teria que
@@ -116,6 +125,13 @@ namespace Padelizou.Controllers
                 // errado — foi o que aconteceu duas vezes em 22/08 (ver o gate dos defaults de
                 // bool). Torneio que já existe fica desligado, como combinado; quem nasce agora
                 // nasce com a contagem.
+                // Por ordem, sem hora inventada; e a regra de sempre: um set até 9, com 3 sets de 6 na decisão
+                // se a pessoa separar por fase. Era texto no HTML, e lá vencia até o torneio copiado.
+                SemHorarioPrevisto = true,
+                FormatoUnico = true,
+                SetsFaseGrupos = 1, GamesFaseGrupos = 9,
+                SetsFaseMataMata = 1, GamesFaseMataMata = 9,
+                SetsFaseFinal = 3, GamesFaseFinal = 6,
                 PontosTieBreakGrupos = TieBreakDoJogo.PontosPadrao,
                 PontosTieBreakMataMata = TieBreakDoJogo.PontosPadrao,
                 PontosTieBreakFinal = TieBreakDoJogo.PontosPadrao
@@ -372,10 +388,30 @@ namespace Padelizou.Controllers
             return RedirectToAction("Details", new { id });
         }
 
+        // OS CAMPOS QUE A TELA DE CRIAR PERGUNTA (25/12/2026). O resto do Torneio — situação, código,
+        // datas de controle — é a ação quem preenche. Campo novo no formulário entra aqui também:
+        // CamposDoFormularioDeTorneioTests compara as duas listas e quebra se uma andar sem a outra.
+        public const string CamposDaCriacao =
+            "Nome, ClubeId, DataInicio, DataFim, Formato, FormatoUnico, Oculto, Restrito, TimeExclusivoId, "
+            + "LimiteDuplasTotal, PermiteMultiplasCategorias, ValidarPeloRankingRs, "
+            + "PrecoInscricao, PrecoSegundaInscricao, TaxaPorImpedimento, FormaPagamento, ChavePixOrganizador, "
+            + "PagamentoObrigatorioNaInscricao, PrazoPagamento, ExcluirSeNaoPagar, "
+            + "PermiteImpedimentos, PermiteImpedimentoQuintaNoite, PermiteImpedimentoSextaNoite, "
+            + "PermiteImpedimentoSabadoManha, PermiteImpedimentoSabadoTarde, "
+            + "QuantidadeQuadras, HoraInicioDoDia, HoraInicioDiasSeguintes, HoraFimDoDia, SemHorarioPrevisto, "
+            + "TempoPrevistoPartidaMinutos, TempoMataMataMinutos, TempoSemifinalMinutos, TempoFinalMinutos, "
+            + "MinutosParaTrocarDeClube, "
+            + "SetsFaseGrupos, GamesFaseGrupos, PontosTieBreakGrupos, SetsFaseMataMata, GamesFaseMataMata, "
+            + "PontosTieBreakMataMata, SetsFaseFinal, GamesFaseFinal, PontosTieBreakFinal, SetsSoDaFinal, "
+            + "GamesSoDaFinal, PontosTieBreakSoDaFinal, ContagemDeGames, TieBreakNaPenultima, "
+            + "DesempateAmericano, PontuaNoRankingAmericano, "
+            + "PrevisaoEncerramentoInscricoes, PrevisaoChaveamento, "
+            + "RecadoAosInscritos, LinkGrupoWhatsApp, QuemMarcaPlacar, UsaCheckIn, UsaVotacaoDeMvp, PalpitometroEm";
+
         // 2. RECEBE OS DADOS E SALVA O TORNEIO
         [HttpPost]
         [Authorize]
-        public async Task<IActionResult> Create(Torneio torneio, int[] categoriasSelecionadas, int[]? organizadoresSelecionados, string[]? nomesQuadras, IFormFile? capa, Dictionary<int, int?>? limiteCategoria, string? novoClubeNome = null,
+        public async Task<IActionResult> Create([Bind(CamposDaCriacao)] Torneio torneio, int[] categoriasSelecionadas, int[]? organizadoresSelecionados, string[]? nomesQuadras, IFormFile? capa, Dictionary<int, int?>? limiteCategoria, string? novoClubeNome = null,
             // A cidade do local, escrita junto com o nome. É dela que sai o estado do torneio
             // (Services/UfDoTorneio), e é o que faz o "Novo torneio aberto" ser mirado.
             string? novoClubeCidade = null, string? novoClubeEstado = null,
@@ -447,9 +483,28 @@ namespace Padelizou.Controllers
             async Task<IActionResult> Recusar(string motivo)
             {
                 ViewBag.Erro = motivo;
-                ViewBag.CatalogoCategorias = await _context.CategoriasPadrao.Ativas().OrderBy(c => c.Id).ToListAsync();
-                ViewBag.CatalogoClubes = await _context.Clubes.ParaEscolher().ToListAsync();
-                ViewBag.CatalogoTimes = await _context.Times.OrderBy(t => t.Nome).ToListAsync();
+                await PrepararTelaDeCriarAsync();
+                // O que não é campo do Torneio e mora numa gaveta fechada: perdido, ninguém veria que sumiu.
+                ViewBag.Treta = treta;
+                ViewBag.FinalSeparada = finalSeparada;
+                ViewBag.QuadrasPreferidas = quadrasPreferidas ?? [];
+                ViewBag.QuerRegistro = querRegistroDeResultados;
+                ViewBag.ObservacoesRegistro = observacoesRegistro;
+                ViewBag.SedesDeCategoriaCopiadas = SedesDoTorneio.LerClubePorCategoria(
+                    clubesCategorias, (clubesDoTorneio ?? []).Append(torneio.ClubeId).ToHashSet());
+                ViewBag.NomesDeQuadraCopiados = (nomesQuadras ?? []).Select(n => n ?? "").ToList();
+                ViewBag.SedesDeQuadraCopiadas = (clubesQuadras ?? []).Select(c => c ?? "").ToList();
+                ViewBag.LimitesCopiados = (limiteCategoria ?? []).Where(l => l.Value > 0).ToDictionary(l => l.Key, l => l.Value!.Value);
+                if (categoriaDeTimes)
+                {
+                    ViewBag.CategoriaDeTimesCopiada = new CategoriaDeTimesCopiadaVM
+                    {
+                        Nome = nomeCategoriaTimes ?? "Times",
+                        Quantidade = quantidadeTimes,
+                        Grupos = quantidadeGruposTimes,
+                        Classificados = classificadosPorGrupoTimes,
+                    };
+                }
                 // Sem isto, cada recusa apagava as categorias marcadas e o organizador
                 // remarcava tudo de novo — oito cliques pra corrigir um campo de texto.
                 ViewBag.CategoriasSelecionadas = categoriasSelecionadas ?? Array.Empty<int>();
@@ -1012,7 +1067,6 @@ namespace Padelizou.Controllers
                 j.Id,
                 j.Nome,
                 j.FotoPerfil,
-                j.Login,
                 apelido = j.Apelido ?? "",
                 // A tela mostra uma linha só: o apelido quando existir, senão o nome.
                 exibicao = j.ComoChamar,

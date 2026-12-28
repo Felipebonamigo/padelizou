@@ -229,9 +229,3 @@
    2. Um time (ou uma pessoa) chamado "Rafa's" fecharia a aspa do JS e quebraria o botão.
 
    No atributo, o Razor faz o encode de HTML normalmente e o dataset devolve o texto original. *@
-<script>
-    document.addEventListener('submit', function (e) {
-        var texto = e.target.dataset ? e.target.dataset.confirmar : null;
-        if (texto && !confirm(texto)) e.preventDefault();
-    });
-</script>

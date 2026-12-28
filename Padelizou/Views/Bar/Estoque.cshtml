@@ -137,17 +137,17 @@
                             <td class="text-end text-nowrap">
                                 <button type="button" class="btn btn-sm btn-outline-success"
                                         title="Registrar compra" aria-label="Registrar compra"
-                                        onclick="pdzEntrada(@l.Produto.Id, '@l.Produto.Nome.Replace("'", "\\'")', @l.Produto.UnidadesPorEmbalagem)">
+                                        data-nome="@l.Produto.Nome" onclick="pdzEntrada(@l.Produto.Id, this.dataset.nome, @l.Produto.UnidadesPorEmbalagem)">
                                     <i class="bi bi-plus-lg"></i>
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-warning"
                                         title="Registrar perda" aria-label="Registrar perda"
-                                        onclick="pdzPerda(@l.Produto.Id, '@l.Produto.Nome.Replace("'", "\\'")')">
+                                        data-nome="@l.Produto.Nome" onclick="pdzPerda(@l.Produto.Id, this.dataset.nome)">
                                     <i class="bi bi-dash-lg"></i>
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-primary"
                                         title="Contar a prateleira" aria-label="Contar a prateleira"
-                                        onclick="pdzContagem(@l.Produto.Id, '@l.Produto.Nome.Replace("'", "\\'")', @l.Saldo)">
+                                        data-nome="@l.Produto.Nome" onclick="pdzContagem(@l.Produto.Id, this.dataset.nome, @l.Saldo)">
                                     <i class="bi bi-clipboard-check"></i>
                                 </button>
                             </td>

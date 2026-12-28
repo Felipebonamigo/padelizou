@@ -139,7 +139,11 @@ function pdzMontarRegistroDeJogo(jogadores, convidado, maximoDeJogos) {
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'btn btn-sm btn-success rounded-pill';
-            b.innerHTML = nomeDe(id) + ' <span aria-hidden="true">&times;</span>';
+            b.textContent = nomeDe(id) + ' ';
+            var fechar = document.createElement('span');
+            fechar.setAttribute('aria-hidden', 'true');
+            fechar.textContent = '×';
+            b.appendChild(fechar);
             b.setAttribute('aria-label', 'Tirar ' + nomeDe(id) + ' da dupla');
             b.onclick = function () { alternar(t, id); };
             return b;
@@ -149,10 +153,16 @@ function pdzMontarRegistroDeJogo(jogadores, convidado, maximoDeJogos) {
             var b = document.createElement('button');
             b.type = 'button';
             b.className = 'btn btn-sm rounded-pill ' + (j.confirmado ? 'btn-outline-success' : 'btn-outline-secondary');
-            b.textContent = j.nome;
             // Quem confirmou presença ganha um ponto verde. É só destaque — a lista mostra todo
             // mundo, porque quem jogou e esqueceu de confirmar tem que poder ser lançado.
-            if (j.confirmado) b.innerHTML = '<span class="pdz-ponto-confirmado"></span>' + j.nome;
+            if (j.confirmado) {
+                var ponto = document.createElement('span');
+                ponto.className = 'pdz-ponto-confirmado';
+                b.appendChild(ponto);
+            }
+            var nome = document.createElement('span');
+            nome.textContent = j.nome;
+            b.appendChild(nome);
             if (j.convidado) b.title = 'Convidado';
             b.onclick = function () { alternar(t, j.id); };
             return b;
@@ -266,7 +276,7 @@ function pdzMontarRegistroDeJogo(jogadores, convidado, maximoDeJogos) {
                 var ganhou = vencedor === lado;
                 b.classList.toggle('btn-success', ganhou);
                 b.classList.toggle('btn-outline-success', !ganhou);
-                if (ganhou) b.innerHTML = '🏆 ' + nomeDaDupla(lado);
+                if (ganhou) b.textContent = '🏆 ' + nomeDaDupla(lado);
             });
 
             atualizarSalvar();

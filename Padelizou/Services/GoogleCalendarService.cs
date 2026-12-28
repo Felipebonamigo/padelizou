@@ -33,10 +33,10 @@ public class GoogleCalendarService : IGoogleCalendarService
         });
     }
 
-    public string GetAuthorizationUrl(int professorId)
+    public string GetAuthorizationUrl(string marca)
     {
         var request = _flow.CreateAuthorizationCodeRequest(_settings.RedirectUri);
-        request.State = professorId.ToString();
+        request.State = marca;
         return request.Build().ToString();
     }
 

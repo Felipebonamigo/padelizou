@@ -101,7 +101,7 @@ public class HorarioMarcacaoService : IHorarioMarcacaoService
         {
             try
             {
-                await _emailService.EnviarAsync(jogador.Email!, jogador.Nome, titulo, $"<p>{corpo}</p>");
+                await _emailService.EnviarAsync(jogador.Email!, jogador.Nome, titulo, $"<p>{System.Net.WebUtility.HtmlEncode(corpo)}</p>");
             }
             catch (Exception ex)
             {

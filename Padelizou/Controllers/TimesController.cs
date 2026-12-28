@@ -78,7 +78,10 @@ public class TimesController : Controller
             Sentido = escolhido,
             Busca = q,
             Times = await _context.Times.OrderBy(t => t.Nome).ToListAsync(),
-            Movimentos = await TransferenciasDeTime.RecentesAsync(_context, timeId, escolhido, q),
+            // Procurar por CPF é pra quem está logado, como na busca de jogadores.
+            Movimentos = User.Identity?.IsAuthenticated != true && BuscaJogador.PareceCpf(q)
+                ? new()
+                : await TransferenciasDeTime.RecentesAsync(_context, timeId, escolhido, q),
         };
 
         return View(vm);

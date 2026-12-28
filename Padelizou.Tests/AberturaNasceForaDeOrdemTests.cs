@@ -95,6 +95,26 @@ public class AberturaNasceForaDeOrdemTests
         Assert.Equal(2, numeroNaTela[jogo2.Id]);
     }
 
+    // A SEMIFINAL QUE JÁ TEM AS DUAS DUPLAS NÃO ESPERA A OUTRA QUARTAS (25/12/2026). A Quartas 2 acabou com
+    // um grupo ainda aberto — ali não dá pra avançar, porque a folga sai da classificação. Fechado o último
+    // grupo ninguém voltava a perguntar, e a semifinal dela só nascia com o fim da Quartas 1.
+    [Fact]
+    public async Task Fechado_o_ultimo_grupo_a_quartas_que_ja_tinha_acabado_avanca()
+    {
+        var (ctx, _, categoria, orgId, mapa) = await SorteadoAsync();
+        using var _ctx = ctx;
+        await FecharGruposAsync(ctx, orgId, categoria, GruposDo(mapa, 1));
+        var jogo2 = Assert.Single(await AberturaAsync(ctx, categoria, CruzamentoDoMataMata.NomeDaAbertura(mapa)));
+        await TestInfra.FinalizarComPlacarAsync(ctx, TestInfra.NovoTorneiosController(ctx, orgId), jogo2, 9, 4);
+        Assert.Empty(await AberturaAsync(ctx, categoria, "Semifinal"));
+
+        await FecharGruposAsync(ctx, orgId, categoria, GruposDo(mapa, 0));
+
+        var semi = Assert.Single(await AberturaAsync(ctx, categoria, "Semifinal"));
+        Assert.Contains(jogo2.Dupla1Id, new[] { semi.Dupla1Id, semi.Dupla2Id });
+        Assert.Equal(2, (await AberturaAsync(ctx, categoria, CruzamentoDoMataMata.NomeDaAbertura(mapa))).Count);
+    }
+
     [Fact]
     public async Task Depois_o_jogo_1_nasce_com_o_numero_1_e_as_duplas_do_desenho()
     {

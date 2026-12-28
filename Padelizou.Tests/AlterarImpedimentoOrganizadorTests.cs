@@ -80,6 +80,25 @@ public class AlterarImpedimentoOrganizadorTests
         Assert.Equal(new DateTime(2026, 7, 4, 9, 0, 0), (await ctx.Partidas.FindAsync(outra.Id))!.HorarioPrevisto);
     }
 
+    // No mata-mata, quem diz ao robô onde o jogo fica é a reserva (ReservasDeHorario.FixarNaMao): sem ela
+    // acompanhar a troca, a próxima rodada que nascesse remarcava os dois jogos (25/12/2026).
+    [Fact]
+    public async Task No_mata_mata_a_hora_trocada_vira_a_reserva_dos_dois_jogos()
+    {
+        var (ctx, org, duplas, dela, outra) = await SorteadoAsync();
+        using var _ = ctx;
+        dela.Fase = outra.Fase = "Semifinal";
+        (dela.NumeroNaFase, outra.NumeroNaFase) = (1, 2);
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id)
+            .AlterarImpedimentoOrganizador(duplas[0].Id, TurnoDoImpedimento.SabadoManha);
+
+        Assert.Equal(new DateTime(2026, 7, 4, 14, 0, 0), dela.HorarioPrevisto);
+        Assert.Equal(new[] { new DateTime(2026, 7, 4, 14, 0, 0), new DateTime(2026, 7, 4, 9, 0, 0) },
+            await ctx.ReservasDeHorario.OrderBy(r => r.Numero).Select(r => r.Horario).ToListAsync());
+    }
+
     [Fact]
     public async Task Dupla_que_ja_entrou_em_quadra_nao_troca()
     {

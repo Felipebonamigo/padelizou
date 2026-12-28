@@ -262,9 +262,7 @@ namespace padelizou.Controllers
             // feita dali vale pra sessão, igual a Concluir e Cancelar. Quem precisa separar
             // aluno por aluno (dois pagaram, um não) faz isso na lista de devedores do
             // Financeiro, onde cada um tem a própria linha.
-            var linhas = aula.TurmaId != null
-                ? await _context.Aulas.Where(a => a.TurmaId == aula.TurmaId && a.ProfessorId == professorId).ToListAsync()
-                : new List<Aula> { aula };
+            var linhas = await _context.Aulas.DoMesmoCard(aula).ToListAsync();
 
             var agora = DateTime.Now;
             foreach (var linha in linhas)
@@ -351,18 +349,13 @@ namespace padelizou.Controllers
 
             await _context.SaveChangesAsync();
 
-            // O horário vagou aqui dentro; deixar o evento na Google Agenda faria o professor
-            // olhar o celular e achar que ainda está ocupado.
-            if (eventoGoogle != null)
+            try
             {
-                try
-                {
-                    await _googleCalendarService.RemoverEventoAsync(professorId.Value, eventoGoogle);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Falha ao remover da Google Agenda a aula {AulaId} que foi pra reposição", aula.Id);
-                }
+                await TirarDoGoogleSeVagouAsync(professorId.Value, eventoGoogle);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Falha ao remover da Google Agenda a aula {AulaId} que foi pra reposição", aula.Id);
             }
 
             TempData["Sucesso"] = "Aula na fila de reposição: o horário ficou livre e a cobrança continua de pé.";

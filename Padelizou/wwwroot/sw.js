@@ -55,7 +55,11 @@
 // regra órfã `.pdz-jl-prometido` que saiu junto). Sem virar o número, o app instalado serve a
 // CÓPIA GUARDADA do CSS velho por mais uma abertura. Conferido no `origin/main` ANTES de escolher
 // o número (estava em v38).
-const CACHE_NAME = "padelizou-static-v40";
+// ⚠️ v41 pelo mesmo motivo do v38: mudaram o `site.js` e o `registrar-jogo-da-panelinha.js` (nome de
+// gente entra na tela como texto). Conferido no `origin/main` ANTES de escolher o número (estava em v40).
+// ⚠️ v42 pelo mesmo motivo: mudaram o `site.css` e o `admin-professores.js`.
+// ⚠️ v43 pelo mesmo motivo: mudou o `jogos-ao-vivo-atualiza.js` (busca só a lista).
+const CACHE_NAME = "padelizou-static-v43";
 const PAGINA_OFFLINE = "/offline.html";
 const STATIC_ASSETS = [
   PAGINA_OFFLINE,

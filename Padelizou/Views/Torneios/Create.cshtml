@@ -52,6 +52,25 @@
         ?? Padelizou.Services.PermissaoDeOrganizador.EstadoDoPedido.NuncaPediu;
     var esperandoResposta = estadoDoPedido == Padelizou.Services.PermissaoDeOrganizador.EstadoDoPedido.Esperando;
     var podePedirOPerfil = !podeCriarOficial && !esperandoResposta;
+
+    // O formato que volta marcado: o copiado ou o que a pessoa tinha escolhido. Quem não pode criar o
+    // Oficial cai no Americano.
+    var formatoMarcado = !podeCriarOficial && !Padelizou.Services.FormatoDoTorneio.EhAmericano(Model.Formato)
+        ? Padelizou.Services.FormatoDoTorneio.Americano : Model.Formato;
+    bool finalSeparada = ViewBag.FinalSeparada as bool? ?? Model.GamesSoDaFinal > 0;
+
+    // Torneio antigo guarda zero onde a regra não existia; a tela mostra o padrão.
+    static int OuPadrao(int valor, int padrao) => valor > 0 ? valor : padrao;
+
+    // Só o miolo: a tag summary fica escrita em cada gaveta, onde o teste de guarda consegue conferir.
+    void CabecaDaGaveta(string id, string titulo, string resumo)
+    {
+        <span>
+            <span class="fw-bold d-block" style="color: var(--pdz-ink);">@titulo</span>
+            <span class="small text-muted" data-resumo="@id">@resumo</span>
+        </span>
+        <i class="bi bi-chevron-down text-muted pdz-etapa-seta"></i>
+    }
 }
 
 <div class="container mt-4 mb-5">
@@ -168,8 +187,7 @@
 
             <form asp-action="Create" method="post" enctype="multipart/form-data" id="pdzFormCriacao">
 
-                <!-- DADOS BÁSICOS DO TORNEIO -->
-                <h5 class="fw-bold text-muted border-bottom pb-2 mb-3">1. Informações Gerais</h5>
+                <h5 class="fw-bold border-bottom pb-2 mb-3" style="color: var(--pdz-ink);">O torneio</h5>
 
                 <div class="row mb-3">
                     <div class="col-12">
@@ -186,7 +204,7 @@
                         <div class="d-flex gap-3 flex-wrap">
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="Formato" id="formatoPadrao" value="Padrao"
-                                       checked="@(ViewBag.PodeCriarOficial == true)"
+                                       checked="@(formatoMarcado == Padelizou.Services.FormatoDoTorneio.Padrao)"
                                        disabled="@(ViewBag.PodeCriarOficial != true)">
                                 <label class="form-check-label @(ViewBag.PodeCriarOficial != true ? "text-muted" : "")" for="formatoPadrao">
                                     Torneio Oficial (duplas fixas)
@@ -198,11 +216,12 @@
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="Formato" id="formatoAmericano" value="Americano"
-                                       checked="@(ViewBag.PodeCriarOficial != true)">
+                                       checked="@(formatoMarcado == Padelizou.Services.FormatoDoTorneio.Americano)">
                                 <label class="form-check-label" for="formatoAmericano">Torneio Americano (parceiros rotativos)</label>
                             </div>
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="Formato" id="formatoAmericanoDuplas" value="AmericanoDuplas">
+                                <input class="form-check-input" type="radio" name="Formato" id="formatoAmericanoDuplas" value="AmericanoDuplas"
+                                       checked="@(formatoMarcado == Padelizou.Services.FormatoDoTorneio.AmericanoDeDuplas)">
                                 <label class="form-check-label" for="formatoAmericanoDuplas">Americano de Duplas (duplas fixas, todos contra todos)</label>
                             </div>
                             @* Quarta opção, mas não é radio: não dá pra "selecionar" um formato
@@ -213,20 +232,6 @@
                                 <i class="bi bi-whatsapp"></i> Não é nenhum desses? Fale conosco que montamos seu tipo de torneio
                             </a>
                         </div>
-                        @* TRETA (25/11/2026, TRETA.md): torneio Oficial em modo festa — fora do ranking,
-                           tie-break no 5x5 e chave DTN (os últimos de cada grupo num mata-mata
-                           invertido) em toda categoria. Quem faz a Finalíssima com quem se escolhe
-                           depois, na gestão de cada categoria. *@
-                        @if (ViewBag.PodeCriarOficial == true)
-                        {
-                            <div class="form-check mt-2">
-                                <input class="form-check-input" type="checkbox" name="treta" value="true" id="pdzTreta" />
-                                <label class="form-check-label small" for="pdzTreta">
-                                    <strong>Torneio Treta</strong> — com chave DTN (o último de cada grupo joga um mata-mata em que
-                                    quem perde avança), fora do ranking e tie-break no 5x5.
-                                </label>
-                            </div>
-                        }
                         @if (ViewBag.PodeCriarOficial != true)
                         {
                             @* A recusa com SAÍDA. Antes ela terminava em "fale com a gente pelo
@@ -254,9 +259,9 @@
                             </div>
                         }
                         @* O que cada formato significa, trocando junto com o radio (script no fim). *@
-                        <small class="text-muted d-block mt-1" id="dicaFormatoPadrao">No Oficial, as duplas se inscrevem fechadas e o torneio é fase de grupos + mata-mata.</small>
-                        <small class="text-muted d-block mt-1" id="dicaFormatoAmericano" style="display: none;">No Americano, cada jogador se inscreve individualmente e joga com um parceiro diferente a cada rodada.</small>
-                        <small class="text-muted d-block mt-1" id="dicaFormatoAmericanoDuplas" style="display: none;">No Americano de Duplas, a dupla se inscreve fechada e enfrenta todas as outras — vence a dupla que somar mais games.</small>
+                        <small class="text-muted mt-1" id="dicaFormatoPadrao">No Oficial, as duplas se inscrevem fechadas e o torneio é fase de grupos + mata-mata.</small>
+                        <small class="text-muted mt-1" id="dicaFormatoAmericano" style="display: none;">No Americano, cada jogador se inscreve individualmente e joga com um parceiro diferente a cada rodada.</small>
+                        <small class="text-muted mt-1" id="dicaFormatoAmericanoDuplas" style="display: none;">No Americano de Duplas, a dupla se inscreve fechada e enfrenta todas as outras — vence a dupla que somar mais games.</small>
 
                         @* Só faz sentido nos dois Americanos — no formato padrão o mata-mata já
                            resolve quem é campeão. *@
@@ -298,11 +303,11 @@
                                     Se der empate em games na liderança, jogar uma partida final
                                 </label>
                             </div>
-                            <small class="text-muted d-block mt-1" id="dicaDesempateIndividual">
+                            <small class="text-muted mt-1" id="dicaDesempateIndividual">
                                 Cada empatado escolhe um parceiro e sai um jogo só, pra decidir o título.
                                 Desligado, o critério do empate fica com você.
                             </small>
-                            <small class="text-muted d-block mt-1" id="dicaDesempateDuplas" style="display: none;">
+                            <small class="text-muted mt-1" id="dicaDesempateDuplas" style="display: none;">
                                 As duas duplas empatadas jogam uma partida final, criada sozinha pelo sistema.
                                 Desligado, o critério do empate fica com você.
                             </small>
@@ -377,7 +382,7 @@
                         <small class="text-muted d-block mt-1">Aparece como cartaz do torneio na Home e na listagem de Torneios.</small>
                     </div>
                 </div>
-                <div class="row mb-3">
+                <div class="row g-3 mb-3">
                     <div class="col-md-4">
                         <label class="form-label fw-bold small">Clube/Local</label>
                         @* "Clube Responsável" virou "Clube/Local" (Felipe, 08/08/2026): quem lia
@@ -441,8 +446,26 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label fw-bold small">Data de Início</label>
-                        <input type="date" asp-for="DataInicio" id="dataInicio" class="form-control bg-light" required />
+                        @* O mês de folga é pra registrar o que já aconteceu. Sem o limite, digitar em
+                           janeiro com o ano que passou criava um torneio um ano atrasado. *@
+                        <input type="date" asp-for="DataInicio" id="dataInicio" class="form-control bg-light" required
+                               min="@DateTime.Today.AddMonths(-1).ToString("yyyy-MM-dd")" />
 
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">Qtd. de Quadras Disponíveis</label>
+                        @* `name` na mão, sem asp-for: o modelo traz 0 e o asp-for escreveria
+                           esse 0 no campo. Campo com 0 dentro é armadilha — quem digita "1"
+                           em cima acaba com 10 ou 01 e publica o torneio com a grade errada.
+                           Vazio + `required` pede o número em vez de sugerir um errado.
+
+                           ⚠️ Quando o formulário vem COPIADO de outro torneio, aí sim o número
+                           é preenchido: ele veio de uma escolha real do organizador, não do
+                           zero do modelo. É a única exceção, e é por isso que a condição
+                           pergunta pelo `> 0`. *@
+                        <input type="number" name="QuantidadeQuadras" id="quantidadeQuadras" min="1" class="form-control bg-light" required placeholder="Ex: 3" oninput="gerarCamposQuadra()"
+                               value="@(Model.QuantidadeQuadras > 0 ? Model.QuantidadeQuadras.ToString() : "")" />
+                        <small class="text-muted d-block mt-1">Quantos jogos rodam ao mesmo tempo na grade.</small>
                     </div>
                     @* A PERGUNTA QUE DESPOLUI A TELA. Metade dos campos daqui só existe pra
                        montar grade de horário — e a maioria dos torneios (o rodízio de sábado,
@@ -459,7 +482,7 @@
                             </label>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="SemHorarioPrevisto"
-                                       value="true" id="pdzPorOrdem" checked />
+                                       value="true" id="pdzPorOrdem" checked="@Model.SemHorarioPrevisto" />
                                 <label class="form-check-label" for="pdzPorOrdem">
                                     <strong>Não</strong> — os jogos saem numa <strong>ordem</strong>, e eu chamo
                                     conforme a quadra vaga.
@@ -467,7 +490,7 @@
                             </div>
                             <div class="form-check">
                                 <input class="form-check-input" type="radio" name="SemHorarioPrevisto"
-                                       value="false" id="pdzComHorario" />
+                                       value="false" id="pdzComHorario" checked="@(!Model.SemHorarioPrevisto)" />
                                 <label class="form-check-label" for="pdzComHorario">
                                     <strong>Sim</strong> — quero uma grade com dia e hora de cada jogo.
                                     @* O medo de quem hesita aqui é ficar preso na grade que o
@@ -486,32 +509,6 @@
                         <label class="form-label fw-bold small">Precisa terminar até <span class="fw-normal">(opcional)</span></label>
                         <input type="date" asp-for="DataFim" class="form-control bg-light" />
                         <small class="text-muted d-block mt-1">Até quando você tem a quadra. Serve pro sistema avisar se os jogos não couberem.</small>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">Inscrição <span class="fw-normal">(por pessoa)</span></label>
-                        @* min=0 porque torneio de graça é válido; o que não existe é preço
-                           negativo. O valor nasce em 150 (ver TorneiosController.Criacao) e o
-                           campo se seleciona sozinho ao receber o foco — quem digita substitui
-                           o número inteiro em vez de emendar dígito no que já estava lá. *@
-                        <input type="number" asp-for="PrecoInscricao" id="precoInscricao" step="0.01" min="0"
-                               class="form-control bg-light pdz-dinheiro" required placeholder="Ex: 75,00"
-                               oninput="pdzAtualizarSimulacao()" />
-                        <small class="text-muted d-block mt-1">É o valor que cada jogador paga. Uma dupla paga o dobro.</small>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">Qtd. de Quadras Disponíveis</label>
-                        @* `name` na mão, sem asp-for: o modelo traz 0 e o asp-for escreveria
-                           esse 0 no campo. Campo com 0 dentro é armadilha — quem digita "1"
-                           em cima acaba com 10 ou 01 e publica o torneio com a grade errada.
-                           Vazio + `required` pede o número em vez de sugerir um errado.
-
-                           ⚠️ Quando o formulário vem COPIADO de outro torneio, aí sim o número
-                           é preenchido: ele veio de uma escolha real do organizador, não do
-                           zero do modelo. É a única exceção, e é por isso que a condição
-                           pergunta pelo `> 0`. *@
-                        <input type="number" name="QuantidadeQuadras" id="quantidadeQuadras" min="1" class="form-control bg-light" required placeholder="Ex: 3" oninput="gerarCamposQuadra()"
-                               value="@(Model.QuantidadeQuadras > 0 ? Model.QuantidadeQuadras.ToString() : "")" />
-                        <small class="text-muted d-block mt-1">Quantos jogos rodam ao mesmo tempo na grade.</small>
                     </div>
                     <div class="col-md-4 pdz-so-com-horario">
                         <label class="form-label fw-bold small">Duração de cada jogo</label>
@@ -601,6 +598,585 @@
                             <div id="pdzPrevisao" class="mt-2 small"></div>
                         </div>
                     </div>
+                </div>
+
+                <h5 class="fw-bold border-bottom pb-2 mb-3 mt-5" style="color: var(--pdz-ink);">Categorias</h5>
+
+                @* CATEGORIAS EM BOTÕES (28/12/2026): eram 32 linhas com um campo de vagas cada. O botão é a
+                   mesma caixa de sempre (`btn-check`), e o campo de vagas só aparece na categoria marcada.
+                   `data-nome` leva o nome inteiro pras tabelas do script: no botão está só "4ª". *@
+                @foreach (var (tipo, titulo, icone, cor, explica) in new[]
+                {
+                    ("Masculina", "Masculinas", "bi-gender-male", "var(--pdz-ink)", ""),
+                    ("Feminina", "Femininas", "bi-gender-female", "var(--pdz-verde-texto)", ""),
+                    ("Mista", "Mistas", "bi-people-fill", "var(--bs-warning-text-emphasis)", ""),
+                    ("Casal", "Casal", "bi-heart-fill", "var(--bs-warning-text-emphasis)", "Casais de verdade jogando juntos, sem nível."),
+                    ("Lendas", "Lendas", "bi-award-fill", "var(--bs-warning-text-emphasis)", "Veteranos jogando juntos, sem nível, sem separar por sexo."),
+                })
+                {
+                    var doTipo = catalogo.Where(c => c.Tipo == tipo).ToList();
+                    if (doTipo.Count == 0) { continue; }
+                    <fieldset class="mb-3">
+                        <legend class="h6 fw-bold mb-2" style="color: @cor;"><i class="bi @icone"></i> @titulo</legend>
+                        @if (explica != "")
+                        {
+                            <p class="small text-muted mb-2">@explica</p>
+                        }
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var cat in doTipo)
+                            {
+                                <input class="btn-check" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id"
+                                       data-nome="@Padelizou.Services.CategoriaNaTela.Curto(cat.Nome)" autocomplete="off"
+                                       checked="@categoriasMarcadas.Contains(cat.Id)">
+                                <label class="btn btn-outline-primary rounded-pill px-3" for="cat_@cat.Id">
+                                    @Padelizou.Services.CategoriaNaTela.NoGrupo(cat.Nome, tipo)
+                                    @if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legenda)
+                                    {
+                                        <small class="fw-normal">@(tipo == "Mista" ? legenda : legenda.Replace(" Masc", "").Replace(" Fem", ""))</small>
+                                    }
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+                <div class="mb-3" id="pdzVagas" hidden>
+                    <div class="fw-bold small mb-1">Vagas <span class="fw-normal">(em branco = sem limite)</span></div>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var cat in catalogo)
+                        {
+                            <div data-vagas-de="@cat.Id" hidden>
+                                <label class="small text-muted d-block" for="vagas_@cat.Id">@Padelizou.Services.CategoriaNaTela.Curto(cat.Nome)</label>
+                                <input type="number" name="limiteCategoria[@cat.Id]" id="vagas_@cat.Id" min="1" class="form-control form-control-sm" style="width: 110px;"
+                                       value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas : "")">
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="row mb-4">
+                    <div class="col-md-12">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" asp-for="PermiteMultiplasCategorias" id="multiCatSwitch" style="transform: scale(1.3); margin-right: 10px;">
+                            <label class="form-check-label d-inline fw-bold text-muted" for="multiCatSwitch">
+                                <i class="bi bi-layers-fill"></i> Permitir o mesmo jogador em mais de uma categoria
+                            </label>
+                        </div>
+                        <small class="text-muted d-block">
+                            Desligado, cada jogador fica numa categoria só.
+                        </small>
+
+                        @* O preço da 2ª categoria acompanha a chave acima: sem múltiplas
+                           categorias ninguém chega a uma segunda inscrição. Só aparece com a
+                           chave ligada (o JS abaixo cuida disso ao vivo). *@
+                        <div class="mt-3 p-3 rounded" id="pdzBlocoSegundoPreco"
+                             style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-lime);">
+                            <label class="form-label fw-bold small mb-1" for="precoSegunda">
+                                Preço da 2ª categoria do mesmo jogador <span class="fw-normal">(opcional)</span>
+                            </label>
+                            <div class="input-group input-group-sm" style="max-width: 16rem;">
+                                <span class="input-group-text">R$</span>
+                                <input type="number" step="0.01" min="0" class="form-control"
+                                       id="precoSegunda" asp-for="PrecoSegundaInscricao" placeholder="mesmo preço" />
+                            </div>
+                            <small class="text-muted d-block mt-1">
+                                Em branco = sem desconto. Vale <strong>por jogador</strong>, não por dupla.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <script>
+                    // O bloco do segundo preço só faz sentido com múltiplas categorias ligadas.
+                    (function () {
+                        var chave = document.getElementById('multiCatSwitch');
+                        var bloco = document.getElementById('pdzBlocoSegundoPreco');
+                        function ajustar() { bloco.style.display = chave.checked ? 'block' : 'none'; }
+                        chave.addEventListener('change', ajustar);
+                        ajustar();
+                    })();
+                </script>
+
+                <h5 class="fw-bold border-bottom pb-2 mb-3 mt-5" style="color: var(--pdz-ink);">Valor e pagamento</h5>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">Inscrição <span class="fw-normal">(por pessoa)</span></label>
+                        @* min=0 porque torneio de graça é válido; o que não existe é preço
+                           negativo. O valor nasce em 150 (ver TorneiosController.Criacao) e o
+                           campo se seleciona sozinho ao receber o foco — quem digita substitui
+                           o número inteiro em vez de emendar dígito no que já estava lá. *@
+                        <input type="number" asp-for="PrecoInscricao" id="precoInscricao" step="0.01" min="0"
+                               class="form-control bg-light pdz-dinheiro" required placeholder="Ex: 75,00"
+                               oninput="pdzAtualizarSimulacao()" />
+                        <small class="text-muted d-block mt-1">É o valor que cada jogador paga. Uma dupla paga o dobro.</small>
+                    </div>
+                </div>
+
+                @* ── Como o dinheiro vai correr ────────────────────────────────────────
+                   O organizador precisa decidir isso de olhos abertos: o cartão de
+                   crédito só cai 32 dias depois, e quadra e premiação vencem antes. *@
+                <div class="mb-4 p-3 rounded" style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-lime);">
+                    <label class="form-label fw-bold" style="color: var(--pdz-ink);">
+                        <i class="bi bi-cash-coin me-1"></i> Como você vai receber as inscrições?
+                    </label>
+
+                    @* Sem conta conectada, as duas opções "pelo site" são promessa que o sistema
+                       não cumpre: a cobrança não nasce e o torneio roda sem cobrar ninguém.
+                       Ficam visíveis (pra ele saber que existem) mas travadas, com a saída
+                       escrita junto. *@
+                    @if (!recebimentoConectado)
+                    {
+                        <p class="small mb-3">
+                            Pra receber pelo site,
+                            <a asp-controller="Pagamentos" asp-action="Configurar" target="_blank">conecte sua conta</a>.
+                            Sem ela, dá pra criar na opção <strong>Por fora</strong>.
+                        </p>
+                    }
+
+                    @* A taxa muda com a escolha do ORGANIZADOR, nunca com a forma que o jogador
+                       escolhe no checkout: o split é fixado quando a cobrança nasce, e ele
+                       precisa saber quanto recebe antes de anunciar o preço. *@
+                    <div class="form-check p-3 rounded mb-2 @(recebimentoConectado ? "" : "opacity-50")" style="border: 1px solid var(--pdz-border);">
+                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="OnlinePix"
+                               id="pagPix" disabled="@(!recebimentoConectado)"
+                               onchange="pdzAtualizarSimulacao()" />
+                        <label class="form-check-label w-100" for="pagPix">
+                            <span class="fw-bold">Pelo site, só Pix</span>
+                            <span class="badge bg-success ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualSomentePix.ToString("0.#")%</span>
+                            <div class="small text-muted mt-1">
+                                O dinheiro cai na sua conta na hora. É a opção mais barata.
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="form-check p-3 rounded mb-2 @(recebimentoConectado ? "" : "opacity-50")" style="border: 1px solid var(--pdz-border);">
+                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="OnlineTodas"
+                               id="pagTodas" disabled="@(!recebimentoConectado)" onchange="pdzAtualizarSimulacao()" />
+                        <label class="form-check-label w-100" for="pagTodas">
+                            <span class="fw-bold">Pelo site, todas as formas</span>
+                            <span class="badge bg-secondary ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualSomentePix.ToString("0.#")% a @taxas.ComissaoPercentualTodasFormas.ToString("0.#")%</span>
+                            <div class="small text-muted mt-1">
+                                Pix, débito e cartão, com a taxa da forma que o jogador escolher. O cartão demora a cair.
+                                <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
+                                        data-bs-toggle="modal" data-bs-target="#modalComoRecebo">
+                                    Ver os prazos
+                                </button>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="form-check p-3 rounded" style="border: 1px solid var(--pdz-border);">
+                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="Externo"
+                               id="pagExterno" onchange="pdzAtualizarSimulacao()" />
+                        <label class="form-check-label w-100" for="pagExterno">
+                            <span class="fw-bold">Por fora</span>
+                            <span class="badge bg-success ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualExterno.ToString("0.#")%</span>
+                            <div class="small text-muted mt-1">
+                                O jogador paga direto pra você, e o sistema não tem como saber quem pagou.
+                            </div>
+                            @* A condição do 5% escrita ANTES da escolha, não depois. Nesta forma o
+                               dinheiro não passa por aqui, então a taxa depende de o organizador
+                               pagar — e quem só descobre a condição na hora de gerar as chaves
+                               sente que mudou a regra no meio do jogo. *@
+                            <div class="small mt-1" id="pdzCondicaoExterno">
+                                <i class="bi bi-key-fill"></i> As <strong>chaves só saem depois da taxa paga</strong>,
+                                ou combinada com o Padelizou.
+                            </div>
+                        </label>
+
+                        @* FORA do <label> de propósito: dentro dele, clicar no botão marcaria o
+                           rádio junto — e quem só queria perguntar acabaria escolhendo a forma.
+                           A porta fica aqui, na hora de ESCOLHER, e não só lá no fim quando as
+                           chaves travam: quem precisa de prazo ou isenção quer saber disso antes
+                           de decidir como vai receber. *@
+                        <div class="ps-4 mt-2">
+                            <a id="pdzCombinarTaxa" href="@linkCombinarTaxa" target="_blank" rel="noopener"
+                               class="btn btn-sm btn-outline-success rounded-pill">
+                                <i class="bi bi-whatsapp"></i> Prefiro combinar com o Padelizou
+                            </a>
+                        </div>
+
+                        @* Só aparece nesta forma: nas outras o jogador paga pelo site e uma chave
+                           Pix na tela seria um segundo caminho pro mesmo dinheiro — ninguém saberia
+                           qual vale. Fica escondido por padrão e o script mostra quando "Por fora"
+                           está marcado. *@
+                        <div class="ps-4 mt-3" id="pdzBlocoPix" style="display:none;">
+                            <label class="form-label fw-bold small mb-1" for="chavePix">
+                                <i class="bi bi-qr-code"></i> Sua chave Pix <span class="fw-normal">(opcional)</span>
+                            </label>
+                            <input type="text" asp-for="ChavePixOrganizador" id="chavePix" maxlength="140"
+                                   class="form-control" placeholder="CPF, celular, e-mail ou chave aleatória" />
+                            <small class="text-muted d-block mt-1">
+                                O jogador vê na hora de se inscrever, junto com o valor.
+                            </small>
+                        </div>
+                    </div>
+
+                    @* A conta enxuta: quanto o jogador paga, quanto é taxa, quanto sobra.
+                       Só isso — o resto (prazos, formas de pagamento) vive no modal. *@
+                    <div class="border rounded p-3 mt-3 mb-3" style="background: var(--pdz-surface);">
+                        <table class="table table-sm mb-0 align-middle">
+                            <tbody>
+                                <tr>
+                                    <td class="small">Cada jogador paga</td>
+                                    <td class="text-end fw-bold" id="pdzJogadorPaga">—</td>
+                                </tr>
+                                <tr class="text-danger">
+                                    <td class="small" id="pdzComissaoRotulo">− Taxa do Padelizou</td>
+                                    <td class="text-end fw-bold" id="pdzComissaoValor">—</td>
+                                </tr>
+                                <tr class="border-top">
+                                    <td class="fw-bold" id="pdzRecebeRotulo">= Você recebe, por jogador</td>
+                                    <td class="text-end fw-bold fs-5 text-success" id="pdzVoceRecebe">—</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div id="pdzSimulacao" class="small text-muted mt-2"></div>
+                    </div>
+
+                    <div class="border-top pt-3">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" asp-for="PagamentoObrigatorioNaInscricao"
+                                   id="pagObrigatorio" onchange="pdzPrazoVisivel()" style="transform: scale(1.2); margin-right: 8px;" />
+                            <label class="form-check-label d-inline fw-bold small" for="pagObrigatorio">
+                                Só confirmo a inscrição depois de pago
+                            </label>
+                            <div class="small text-muted ps-1">
+                                Desligado, o jogador garante a vaga e acerta com você depois.
+                            </div>
+                        </div>
+
+                        <div id="pdzBlocoPrazo" style="display:none;" class="ps-1">
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-5">
+                                    <label class="form-label fw-bold small mb-1">Prazo pra pagar (opcional)</label>
+                                    <input type="date" asp-for="PrazoPagamento" class="form-control form-control-sm" />
+                                </div>
+                                <div class="col-md-7">
+                                    @* ⚠️ O TEXTO ANTIGO PROMETIA O QUE O CÓDIGO NUNCA FEZ: "quem
+                                       não pagar perde a vaga" sugeria exclusão automática, e a
+                                       coluna não era lida por uma linha sequer — o organizador
+                                       do NATA PADEL TOUR passou o torneio inteiro achando que o
+                                       sistema limparia sozinho. Agora a caixinha diz o que
+                                       acontece de verdade: o sistema PERGUNTA. O rótulo mora em
+                                       Services/DecisaoSobreQuemNaoPagou pra não voltar a
+                                       divergir do comportamento. *@
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" asp-for="ExcluirSeNaoPagar" id="excluirSeNaoPagar" />
+                                        <label class="form-check-label small" for="excluirSeNaoPagar">
+                                            @Padelizou.Services.DecisaoSobreQuemNaoPagou.RotuloDaCaixinha
+                                        </label>
+                                        <div class="small text-muted">
+                                            @Padelizou.Services.DecisaoSobreQuemNaoPagou.ExplicacaoDaCaixinha
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <h5 class="fw-bold border-bottom pb-2 mb-3 mt-5" style="color: var(--pdz-ink);">Inscrições</h5>
+
+                <div class="row g-3 mb-3">
+                    @* "Quando fecha?" e "quando sai a chave?" são as duas perguntas que o
+                       organizador responde no WhatsApp o torneio inteiro. Publicadas aqui, ele
+                       responde uma vez só. São PREVISÕES: nada fecha nem sorteia sozinho —
+                       encerrar inscrições e gerar chaves seguem sendo botão dele. *@
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">
+                            Inscrições devem fechar em <span class="fw-normal">(opcional)</span>
+                        </label>
+                        <input type="date" asp-for="PrevisaoEncerramentoInscricoes" class="form-control bg-light" />
+                        <small class="text-muted d-block mt-1">
+                            É só um aviso: quem encerra é você, no botão.
+                        </small>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-bold small">
+                            Chaveamento previsto pra <span class="fw-normal">(opcional)</span>
+                        </label>
+                        <input type="date" asp-for="PrevisaoChaveamento" class="form-control bg-light" />
+                    </div>
+
+                </div>
+
+                @* Impedimento é uma DUPLA marcando o horário em que não pode jogar, antes
+                   mesmo de o sorteio existir. No Americano (os dois sabores) não há dupla
+                   fixa nesse sentido — no individual o parceiro muda a cada rodada, e a
+                   ideia de bloquear um turno inteiro não se aplica a como o torneio roda. *@
+                <div class="row mb-4" id="blocoImpedimentos">
+                    <div class="col-md-12">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentos" id="impSwitch" onchange="toggleImpedimentos()" style="transform: scale(1.3); margin-right: 10px;">
+                            <label class="form-check-label fw-bold text-muted" for="impSwitch">Permitir Impedimentos de Horário?</label>
+                        </div>
+                        <div id="turnosImpedimento" class="ps-4" style="display: none;">
+                            @* ⚠️ O organizador escolhe QUAIS turnos ficam disponíveis; a dupla
+                               escolhe UM deles. Sem dizer isso aqui, liberar os três lê como
+                               "a dupla pode ficar fora dos três" — e é o contrário. A trava do
+                               "só um" mora em Services/ImpedimentoUnico, no servidor. *@
+                            <p class="small text-muted mb-1">Quais turnos as duplas podem marcar como impedimento?</p>
+                            <p class="small text-info mb-2">
+                                <i class="bi bi-info-circle"></i>
+                                Estes são os turnos que ficam <strong>disponíveis</strong> — cada dupla escolhe
+                                <strong>apenas um deles</strong>.
+                            </p>
+                            @* A quinta só vale pra torneio que COMEÇA na quinta — a linha
+                               aparece e some conforme a data escolhida (ver o script no fim
+                               da página). Num fim de semana comum, oferecer o turno seria
+                               oferecer um dia que não existe. *@
+                            <div class="form-check" id="linhaImpQuinta" style="display: none;">
+                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoQuintaNoite" id="impQuinta">
+                                <label class="form-check-label" for="impQuinta">Quinta à noite</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSextaNoite" id="impSexta">
+                                <label class="form-check-label" for="impSexta">Sexta à noite</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSabadoManha" id="impSabManha">
+                                <label class="form-check-label" for="impSabManha">Sábado de manhã</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSabadoTarde" id="impSabTarde">
+                                <label class="form-check-label" for="impSabTarde">Sábado à tarde</label>
+                            </div>
+
+                            @* Cada impedimento tira uma janela da grade. Cobrar por isso faz
+                               quem realmente precisa pagar pela flexibilidade que tirou, e
+                               desestimula quem marca "por via das dúvidas". *@
+                            <div class="mt-3" style="max-width: 320px;">
+                                <label class="form-label fw-bold small mb-1" for="taxaImpedimento">
+                                    Cobrar a mais por impedimento?
+                                </label>
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text">R$</span>
+                                    @* Vazio, não "0": o placeholder já diz que em branco é de
+                                       graça, e um 0 escrito no campo vira 10 ou 05 quando a
+                                       pessoa digita em cima dele. *@
+                                    <input type="number" name="TaxaPorImpedimento" id="taxaImpedimento"
+                                           step="0.01" min="0" class="form-control pdz-dinheiro" placeholder="0,00"
+                                           value="@(Model.TaxaPorImpedimento > 0 ? Model.TaxaPorImpedimento.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")" />
+                                </div>
+                                @* ⚠️ "Por dupla" não é promessa nova — é o que o código já faz.
+                                   Em Services/PrecoDaInscricao.Total a taxa entra FORA do laço
+                                   que soma pessoa por pessoa, porque o impedimento é da
+                                   INSCRIÇÃO: o que se perde é uma janela da grade, não um
+                                   atleta. Faltava a tela dizer, e sem dizer o organizador
+                                   supõe que multiplica por 2. *@
+                                <small class="text-muted d-block mt-1">
+                                    Cobrado <strong>uma vez por dupla</strong> (não por jogador), somado à
+                                    inscrição. Como cada dupla marca no máximo um impedimento, este é o
+                                    valor máximo que se soma. Deixe zerado pra não cobrar nada.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <label class="form-label fw-bold small">Quem mais organiza <span class="fw-normal">(opcional)</span></label>
+                @{ ViewData["BuscaOrgHiddenName"] = "organizadoresSelecionados"; }
+                <partial name="_BuscaOrganizador" />
+                @{ ViewData["BuscaOrgHiddenName"] = null; }
+
+                <h5 class="fw-bold border-bottom pb-2 mb-3 mt-5" style="color: var(--pdz-ink);">Ajustes</h5>
+
+                @* AS GAVETAS (28/12/2026, 🗣️ Felipe: "pode fazer a tela como na maquete"). O critério foi o uso:
+                   em produção, menos da metade dos 11 torneios mexia em cada uma destas
+                   (infra/sql/leitura/uso-da-tela-de-criar-torneio.sql). `<details>` nativo: fechado, os
+                   campos vão no envio do mesmo jeito. Cada cabeça diz o valor de agora (pdzResumos). *@
+                <p class="small text-muted">Já vêm prontos. Abra só o que quiser mudar.</p>
+
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="pdzGavetaFormato">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("pdzGavetaFormato", "Formato das partidas", "1 set até 9 games, tie-break de 7"); }
+                    </summary>
+                    <div class="card-body pt-0">
+                        @* TRETA (25/11/2026, TRETA.md): torneio Oficial em modo festa — fora do ranking,
+                           tie-break no 5x5 e chave DTN (os últimos de cada grupo num mata-mata
+                           invertido) em toda categoria. Quem faz a Finalíssima com quem se escolhe
+                           depois, na gestão de cada categoria. *@
+                        @if (ViewBag.PodeCriarOficial == true)
+                        {
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" name="treta" value="true" id="pdzTreta" checked="@(ViewBag.Treta == true)" />
+                                <label class="form-check-label small" for="pdzTreta">
+                                    <strong>Torneio Treta</strong> — com chave DTN (o último de cada grupo joga um mata-mata em que
+                                    quem perde avança), fora do ranking e tie-break no 5x5.
+                                </label>
+                            </div>
+                        }
+                <div class="form-check form-switch mb-3 p-3 rounded" style="background-color: var(--pdz-surface-alt);">
+                    <input class="form-check-input ms-0 me-2" type="checkbox" asp-for="FormatoUnico" id="formatoUnico" onchange="toggleFases()" style="transform: scale(1.3);">
+                    <label class="form-check-label fw-bold ms-2" for="formatoUnico" style="color: var(--pdz-ink);">
+                        Formato Único (Todas as partidas do torneio terão a mesma regra)
+                    </label>
+                </div>
+
+                @* COMO os games são contados. Vale pro torneio inteiro (o número muda por
+                   fase, o significado dele não), e vale nos três formatos — o rodízio de
+                   games fixos é justamente o mais comum no Americano. *@
+                <div class="p-3 rounded mb-3" style="background-color: var(--pdz-surface-alt);">
+                    <label class="form-label fw-bold small mb-2" style="color: var(--pdz-ink);">
+                        <i class="bi bi-123 me-1"></i> Como contar os games
+                    </label>
+                    <div class="d-flex gap-3 flex-wrap">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" asp-for="ContagemDeGames"
+                                   value="@Padelizou.Services.ContagemDeGamesDoTorneio.Ate"
+                                   id="contagemAte" onchange="pdzContagem()" />
+                            <label class="form-check-label" for="contagemAte">
+                                <strong>Até</strong> X games — quem chegar primeiro vence
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" asp-for="ContagemDeGames"
+                                   value="@Padelizou.Services.ContagemDeGamesDoTorneio.Soma"
+                                   id="contagemSoma" onchange="pdzContagem()" />
+                            <label class="form-check-label" for="contagemSoma">
+                                <strong>Soma de</strong> X games — jogam-se X games no total
+                            </label>
+                        </div>
+                    </div>
+                    <small class="text-muted mt-2" id="dicaContagemAte">
+                        O de sempre: num jogo até 9, vence quem fizer 9. Em número par vale o
+                        "vencer por dois" — até 4 empatado em 3x3 vai até 5.
+                    </small>
+                    <small class="text-muted mt-2" id="dicaContagemSoma" style="display: none;">
+                        O jogo tem tamanho fixo: numa <strong>soma de 7</strong> o placar sempre fecha
+                        em 7 (4x3, 5x2, 7x0…) e vence quem fizer mais. É o que mantém a grade no
+                        horário, porque todo jogo dura o mesmo.
+                    </small>
+                    @* ⚠️ Soma PAR empata (8 fecha em 4x4), e o sistema recusa finalizar
+                       partida empatada — "no padel alguém tem que fechar o jogo". Avisar aqui
+                       é bem mais barato que descobrir com a quadra ocupada. *@
+                    <div class="alert alert-warning small mt-2 mb-0 py-2 px-3" id="avisoSomaPar" style="display: none;">
+                        <i class="bi bi-exclamation-triangle-fill"></i>
+                        <strong>Número par empata.</strong> Numa soma de <span id="avisoSomaParN">8</span>
+                        dá <span id="avisoSomaParMeio">4x4</span>, e o sistema não finaliza jogo empatado.
+                        Prefira um número <strong>ímpar</strong> — aí sempre sai um vencedor.
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="card bg-light border-0 p-3 h-100">
+                            <h6 class="fw-bold" style="color: var(--pdz-ink);">Fase de Grupos (ou Geral)</h6>
+                            <label class="small text-muted mt-2">Quantidade de Sets</label>
+                            <input type="number" asp-for="SetsFaseGrupos" class="form-control mb-2" value="@OuPadrao(Model.SetsFaseGrupos, 1)" required />
+                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
+                            <input type="number" asp-for="GamesFaseGrupos" class="form-control" value="@OuPadrao(Model.GamesFaseGrupos, 9)" required />
+                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do torneio (Felipe,
+                               12/09/2026). `<select>` e não campo livre: são dois valores de
+                               quadra (7 e 10), e digitar número aqui só abriria porta pra
+                               tie-break de 3. *@
+                            <label class="small text-muted mt-2">Tie-break no empate</label>
+                            <select asp-for="PontosTieBreakGrupos" class="form-select">
+                                <option value="0">Sem contagem — o último game decide</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
+                            </select>
+                            @* ⚠️ O AVISO QUE EVITA A CONFIANÇA ERRADA: o tie-break só acontece em
+                               fase de número ÍMPAR de games. Num jogo até 6 o 5x5 vai pro 7º game
+                               (o "vencer por dois" do padel) e a contagem configurada fica inerte.
+                               Dizer isso aqui é mais barato que descobrir na quadra. *@
+                            <small class="text-muted d-block mt-1">
+                                Só vale em número <strong>ímpar</strong> de games: num jogo até 9, o
+                                8x8 vira tie-break. Em número par (até 6) o 5x5 já vai pro 7º game,
+                                e a contagem não entra.
+                            </small>
+                            @* Torneio.TieBreakNaPenultima (25/11/2026, Treta: "set até 6, tie em 5:5"). *@
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" asp-for="TieBreakNaPenultima" />
+                                <label class="form-check-label small" asp-for="TieBreakNaPenultima">
+                                    Tie-break no empate da penúltima (até 6: 5x5 vira tie-break e fecha 6x5)
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Fases Finais (Escondidas por padrão pelo JS) -->
+                    <div class="col-md-4 fase-extra" style="display: none;">
+                        <div class="card bg-light border-0 p-3 h-100">
+                            <h6 class="fw-bold text-secondary">Fases Eliminatórias (Mata-Mata)</h6>
+                            <label class="small text-muted mt-2">Quantidade de Sets</label>
+                            <input type="number" asp-for="SetsFaseMataMata" class="form-control mb-2" value="@OuPadrao(Model.SetsFaseMataMata, 1)" />
+                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
+                            <input type="number" asp-for="GamesFaseMataMata" class="form-control" value="@OuPadrao(Model.GamesFaseMataMata, 9)" />
+                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do mata-mata (Felipe,
+                               12/09/2026). `<select>` e não campo livre: são dois valores de
+                               quadra (7 e 10), e digitar número aqui só abriria porta pra
+                               tie-break de 3. *@
+                            <label class="small text-muted mt-2">Tie-break no empate</label>
+                            <select asp-for="PontosTieBreakMataMata" class="form-select">
+                                <option value="0">Sem contagem — o último game decide</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="col-md-4 fase-extra" style="display: none;">
+                        <div class="card bg-light border-0 p-3 h-100">
+                            @* O TÍTULO DIZIA "A Grande Final" até 12/09/2026, e MENTIA: estes
+                               campos regem a semifinal também (ver FormatoDaPartida). Quem lesse
+                               o título e configurasse 3 sets aqui alongava as duas semis junto,
+                               sem nada na tela dizendo isso. Quem quer só a decisão diferente
+                               tem a caixa logo abaixo. *@
+                            <h6 class="fw-bold text-danger">Semifinais e Final</h6>
+                            <label class="small text-muted mt-2">Quantidade de Sets</label>
+                            <input type="number" asp-for="SetsFaseFinal" class="form-control mb-2" value="@OuPadrao(Model.SetsFaseFinal, 3)" />
+                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
+                            <input type="number" asp-for="GamesFaseFinal" class="form-control" value="@OuPadrao(Model.GamesFaseFinal, 6)" />
+                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do decisão (Felipe,
+                               12/09/2026). `<select>` e não campo livre: são dois valores de
+                               quadra (7 e 10), e digitar número aqui só abriria porta pra
+                               tie-break de 3. *@
+                            <label class="small text-muted mt-2">Tie-break no empate</label>
+                            <select asp-for="PontosTieBreakFinal" class="form-select">
+                                <option value="0">Sem contagem — o último game decide</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
+                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
+                            </select>
+
+                            @* A FINAL SOZINHA (Felipe, 12/09/2026). Aqui o `asp-for` grava direto
+                               nas colunas do Torneio, então não existe o `hidden` de "false" que
+                               a tela de gestão precisa: na criação o torneio nasce com zero, e
+                               zero já é "a final segue as semis". Ver Torneio.GamesSoDaFinal. *@
+                            <hr class="my-2" />
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="finalSeparada"
+                                       name="finalSeparada" value="true" checked="@finalSeparada"
+                                       onchange="document.getElementById('pdzRegraDaFinal').hidden = !this.checked;" />
+                                <label class="form-check-label small fw-bold" for="finalSeparada">
+                                    A final tem regra própria
+                                </label>
+                            </div>
+                            <div id="pdzRegraDaFinal" hidden="@(!finalSeparada)" class="mt-2">
+                                <label class="small text-muted">Sets (só da final)</label>
+                                <input type="number" asp-for="SetsSoDaFinal" class="form-control mb-2" value="@OuPadrao(Model.SetsSoDaFinal, 3)" />
+                                <label class="small text-muted pdz-rotulo-games">Games por Set (só da final)</label>
+                                <input type="number" asp-for="GamesSoDaFinal" class="form-control" value="@OuPadrao(Model.GamesSoDaFinal, 9)" />
+                                <label class="small text-muted mt-2">Tie-break no empate (só da final)</label>
+                                <select asp-for="PontosTieBreakSoDaFinal" class="form-select">
+                                    <option value="0">Sem contagem — o último game decide</option>
+                                    <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
+                                    <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                    </div>
+                </details>
+
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="pdzGavetaAcesso">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("pdzGavetaAcesso", "Quem pode se inscrever", "Aberto a todos, sem limite de duplas"); }
+                    </summary>
+                    <div class="card-body pt-0">
+                <div class="row g-3 mb-3">
                     <div class="col-md-4">
                         <label class="form-label fw-bold small">Limite total de duplas no torneio (opcional)</label>
                         <input type="number" asp-for="LimiteDuplasTotal" min="1" class="form-control bg-light" placeholder="Sem limite" />
@@ -640,29 +1216,126 @@
                         </div>
                     </div>
 
-                    @* "Quando fecha?" e "quando sai a chave?" são as duas perguntas que o
-                       organizador responde no WhatsApp o torneio inteiro. Publicadas aqui, ele
-                       responde uma vez só. São PREVISÕES: nada fecha nem sorteia sozinho —
-                       encerrar inscrições e gerar chaves seguem sendo botão dele. *@
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">
-                            Inscrições devem fechar em <span class="fw-normal">(opcional)</span>
-                        </label>
-                        <input type="date" asp-for="PrevisaoEncerramentoInscricoes" class="form-control bg-light" />
-                        <small class="text-muted d-block mt-1">
-                            Só um aviso pros jogadores. Quem encerra de verdade é você, no botão.
-                        </small>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-bold small">
-                            Chaveamento previsto pra <span class="fw-normal">(opcional)</span>
-                        </label>
-                        <input type="date" asp-for="PrevisaoChaveamento" class="form-control bg-light" />
-                        <small class="text-muted d-block mt-1">
-                            Quando os grupos e jogos devem sair. Evita o "já saiu a chave?" no zap.
-                        </small>
-                    </div>
+                </div>
 
+                <div class="row mb-4">
+                    <div class="col-md-12">
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" asp-for="Restrito" id="restritoSwitch" onchange="toggleOculto()" style="transform: scale(1.3); margin-right: 10px;">
+                            <label class="form-check-label fw-bold text-muted" for="restritoSwitch">
+                                <i class="bi bi-key-fill"></i> Torneio Restrito (exige chave de acesso pra se inscrever)
+                            </label>
+                        </div>
+                        <small class="text-muted d-block">
+                            Só quem tiver a chave consegue se inscrever — você compartilha com quem quiser convidar.
+                            <strong class="d-block mt-1">Torneio restrito não conta pontos pro ranking:</strong>
+                            ele é evento fechado (interno de clube, grupo de amigos). Os jogos, o título e a
+                            participação continuam aparecendo no perfil de quem jogou.
+                        </small>
+
+                        <div id="campoChaveAcesso" class="ps-4 mt-2" style="display: none;">
+                            <label class="form-label small fw-bold mb-1" for="chaveAcessoEscolhida">Chave de acesso</label>
+                            <input type="text" class="form-control" id="chaveAcessoEscolhida" name="chaveAcessoEscolhida"
+                                   maxlength="20" autocomplete="off" placeholder="deixe vazio pra gerar uma sozinho" />
+                            @* Chave que a pessoa consegue repetir no telefone vale mais que chave
+                               difícil: quem não consegue repetir liga pro organizador. *@
+                            <small class="text-muted d-block mt-1">
+                                Escolha uma palavra fácil de passar pro grupo (ex.: <em>virgili10</em>), de 4 a 20
+                                letras ou números, sem espaço. Deixando vazio, o sistema sorteia uma de 6 caracteres.
+                                Na hora de se inscrever, tanto faz maiúscula ou minúscula.
+                            </small>
+                        </div>
+
+                        @* ── SÓ QUEM É DO TIME JOGA (Felipe, 16/09/2026) ───────────────────
+                           Fica ao lado do restrito porque as duas fecham o torneio — e
+                           SEPARADO porque fecham de jeitos diferentes: a chave é o papelzinho
+                           que se passa pra quem se quiser, a camisa não se empresta. Dá pra
+                           ligar as duas juntas. *@
+                        <div class="mt-3 border-top pt-3">
+                            <label class="form-label fw-bold text-muted mb-1" for="timeExclusivoId">
+                                <i class="bi bi-shield-fill"></i> Só quem é de um time joga
+                            </label>
+                            @* O escudo, e não a bandeira: `bi-flag` já quer dizer "denunciar"
+                               no vocabulário deste app, e escudo é o que a página do time usa. *@
+                            <select class="form-select" id="timeExclusivoId" name="TimeExclusivoId"
+                                    style="max-width: 420px;">
+                                <option value="">Aberto a todo mundo</option>
+                                @foreach (var time in (List<Padelizou.Models.Time>)(ViewBag.CatalogoTimes ?? new List<Padelizou.Models.Time>()))
+                                {
+                                    <option value="@time.Id" selected="@(Model.TimeExclusivoId == time.Id)">@time.Nome</option>
+                                }
+                            </select>
+                            <small class="text-muted d-block mt-1">
+                                Escolhendo um time, só quem já tem perfil no Padelizou <strong>com a camisa
+                                dele</strong> consegue se inscrever — e isso vale pros dois da dupla. Quem não
+                                tem conta aqui precisa criar uma e entrar no time antes.
+                                <strong class="d-block mt-1">Torneio de um time só não conta pontos pro ranking:</strong>
+                                todo jogo é do time contra o próprio time. Os jogos, o título e a participação
+                                continuam aparecendo no perfil de quem jogou.
+                                <span class="d-block mt-1">Você continua conseguindo inscrever um convidado de
+                                fora na mão, pela página do torneio.</span>
+                            </small>
+                        </div>
+
+                        @* ── CRIAR JÁ ESCONDIDO ────────────────────────────────────────────
+                           Saiu de dentro do "torneio restrito" em 18/08/2026 (era o `id
+                           ="opcaoOculto"`, revelado pelo JS junto com o campo da chave). Estar
+                           lá dentro fazia esconder depender de trancar a inscrição — e quem
+                           precisa esconder é justamente o torneio ABERTO que ainda vai ser
+                           divulgado: monta-se hoje, anuncia-se no dia certo. São coisas
+                           diferentes e agora vivem separadas. *@
+                        <div class="form-check form-switch mt-3 border-top pt-3">
+                            <input class="form-check-input" type="checkbox" asp-for="Oculto" id="ocultoCheck"
+                                   style="transform: scale(1.3); margin-right: 10px;">
+                            <label class="form-check-label fw-bold text-muted" for="ocultoCheck">
+                                <i class="bi bi-eye-slash"></i> Criar oculto (ninguém vê até você publicar)
+                            </label>
+                        </div>
+                        <small class="text-muted d-block ps-4">
+                            Pra montar o torneio com calma antes de divulgar: ele não aparece na lista, na
+                            página inicial nem no Google, e quem receber o link não consegue abrir. Só você e
+                            os outros organizadores veem. Publicar depois é um botão na página do torneio.
+                        </small>
+                    </div>
+                </div>
+
+                @* A restrição por histórico DAQUI (Torneio.RestricaoCategoria) saiu da tela em
+                   06/08/2026: quem nivela é o Ranking RS, que enxerga o estado inteiro em vez de
+                   só quem já jogou no Padelizou. O motor continua no código e testado — voltar a
+                   oferecer é devolver um <select> aqui. Ver RANKING.md. *@
+                <div class="row mb-4" id="blocoRankingRs">
+                    <div class="col-md-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" asp-for="ValidarPeloRankingRs" id="createRankingRs">
+                            <label class="form-check-label fw-bold text-muted" for="createRankingRs">
+                                <i class="bi bi-graph-up-arrow"></i> Conferir as inscrições no @Padelizou.Services.MarcaDoRanking.Nome
+                            </label>
+                        </div>
+                        <div class="small text-muted mt-2">
+                            Consulta o ranking oficial na hora da inscrição e barra quem já pontuou numa categoria
+                            <strong>mais forte</strong> do que a escolhida. Quem for barrado aparece na página do torneio
+                            e <strong>você decide</strong> se mantém ou libera.
+                            Se o ranking estiver fora do ar, a inscrição passa normalmente — ninguém fica travado por isso.
+                            <br />
+                            Cada categoria que você marcar acima é ligada à do ranking automaticamente pelo nome
+                            (a 7ª e Iniciantes não existem lá, então ficam de fora). Depois de criar, dá pra
+                            revisar uma a uma em <strong>Editar torneio</strong>.
+                        </div>
+
+                        @* O que ele GANHA ligando isto. Vem depois do "o que faz" de propósito:
+                           quem chegou aqui já entendeu a trava, e é agora que decide marcar. *@
+                        <partial name="_VantagensDoRanking" />
+                    </div>
+                </div>
+                    </div>
+                </details>
+
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="pdzGavetaAvisos">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("pdzGavetaAvisos", "Avisos pra quem se inscrever", "Nenhum recado"); }
+                    </summary>
+                    <div class="card-body pt-0">
+                <div class="row g-3 mb-3">
                     @* Recado geral, não é só do "por fora": vale pra qualquer torneio ("levem
                        bola", "estacionamento pelos fundos", "confirma no grupo"). *@
                     <div class="col-12">
@@ -694,327 +1367,14 @@
                         </small>
                     </div>
                 </div>
-
-                @* ── Como o dinheiro vai correr ────────────────────────────────────────
-                   O organizador precisa decidir isso de olhos abertos: o cartão de
-                   crédito só cai 32 dias depois, e quadra e premiação vencem antes. *@
-                <div class="mb-4 p-3 rounded" style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-lime);">
-                    <label class="form-label fw-bold" style="color: var(--pdz-ink);">
-                        <i class="bi bi-cash-coin me-1"></i> Como você vai receber as inscrições?
-                    </label>
-
-                    @* Sem conta conectada, as duas opções "pelo site" são promessa que o sistema
-                       não cumpre: a cobrança não nasce e o torneio roda sem cobrar ninguém.
-                       Ficam visíveis (pra ele saber que existem) mas travadas, com a saída
-                       escrita junto. *@
-                    @if (!recebimentoConectado)
-                    {
-                        <div class="alert alert-warning border-0 d-flex gap-2 align-items-start mb-3">
-                            <i class="bi bi-exclamation-triangle-fill fs-5 lh-1 mt-1"></i>
-                            <div>
-                                <strong>Pra receber pelo site, falta conectar sua conta.</strong>
-                                <div class="small mt-1">
-                                    Enquanto isso você pode criar o torneio normalmente na opção
-                                    <strong>Por fora</strong> — combina o Pix direto com o jogador e o
-                                    Padelizou cuida da organização.
-                                </div>
-                                <a asp-controller="Pagamentos" asp-action="Configurar" target="_blank"
-                                   class="btn btn-sm btn-warning rounded-pill mt-2">
-                                    <i class="bi bi-wallet2"></i> Conectar minha conta
-                                </a>
-                            </div>
-                        </div>
-                    }
-
-                    @* A taxa muda com a escolha do ORGANIZADOR, nunca com a forma que o jogador
-                       escolhe no checkout: o split é fixado quando a cobrança nasce, e ele
-                       precisa saber quanto recebe antes de anunciar o preço. *@
-                    <div class="form-check p-3 rounded mb-2 @(recebimentoConectado ? "" : "opacity-50")" style="border: 1px solid var(--pdz-border);">
-                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="OnlinePix"
-                               id="pagPix" disabled="@(!recebimentoConectado)"
-                               onchange="pdzAtualizarSimulacao()" />
-                        <label class="form-check-label w-100" for="pagPix">
-                            <span class="fw-bold">Pelo site, só Pix</span>
-                            <span class="badge bg-success ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualSomentePix.ToString("0.#")%</span>
-                            <div class="small text-muted mt-1">
-                                O jogador paga por Pix na hora de se inscrever e a vaga já nasce confirmada.
-                                <strong>O dinheiro cai na sua conta na hora.</strong> É a opção mais barata —
-                                e no padel, Pix é como quase todo mundo paga.
-                            </div>
-                        </label>
                     </div>
+                </details>
 
-                    <div class="form-check p-3 rounded mb-2 @(recebimentoConectado ? "" : "opacity-50")" style="border: 1px solid var(--pdz-border);">
-                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="OnlineTodas"
-                               id="pagTodas" disabled="@(!recebimentoConectado)" onchange="pdzAtualizarSimulacao()" />
-                        <label class="form-check-label w-100" for="pagTodas">
-                            <span class="fw-bold">Pelo site, todas as formas</span>
-                            <span class="badge bg-secondary ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualSomentePix.ToString("0.#")% a @taxas.ComissaoPercentualTodasFormas.ToString("0.#")%</span>
-                            <div class="small text-muted mt-1">
-                                Pix, débito e cartão de crédito — inclusive parcelado. Facilita pra quem
-                                não tem o valor à vista, mas o cartão demora a cair.
-                            </div>
-                            @* A régua por forma efetiva é o que faz esta opção deixar de ser um
-                               castigo: aceitar cartão não encarece mais as inscrições que vierem
-                               por Pix, que na prática são a maioria. *@
-                            <div class="small mt-1" style="color: var(--padel-green);">
-                                <i class="bi bi-check-circle-fill"></i>
-                                <strong>Você paga a taxa da forma que o jogador escolher:</strong>
-                                quem pagar por Pix custa @taxas.ComissaoPercentualSomentePix.ToString("0.#")%,
-                                não @taxas.ComissaoPercentualTodasFormas.ToString("0.#")%.
-                            </div>
-                            <div class="small text-muted mt-1">
-                                <button type="button" class="btn btn-link btn-sm p-0 align-baseline"
-                                        data-bs-toggle="modal" data-bs-target="#modalComoRecebo">
-                                    Ver os prazos
-                                </button>
-                            </div>
-                        </label>
-                    </div>
-
-                    <div class="form-check p-3 rounded" style="border: 1px solid var(--pdz-border);">
-                        <input class="form-check-input" type="radio" asp-for="FormaPagamento" value="Externo"
-                               id="pagExterno" onchange="pdzAtualizarSimulacao()" />
-                        <label class="form-check-label w-100" for="pagExterno">
-                            <span class="fw-bold">Por fora</span>
-                            <span class="badge bg-success ms-1 pdz-selo-taxa">taxa @taxas.ComissaoPercentualExterno.ToString("0.#")%</span>
-                            <div class="small text-muted mt-1">
-                                Você combina Pix ou dinheiro direto com o jogador. O Padelizou
-                                <strong>não toca no dinheiro</strong>: cuida só da organização — chaves, jogos,
-                                placar ao vivo e ranking. Depois você paga a taxa sobre o que foi inscrito.
-                            </div>
-                            <div class="small text-muted mt-1">
-                                <i class="bi bi-info-circle"></i>
-                                Em compensação, cobrar é por sua conta: o sistema não tem como saber quem pagou.
-                            </div>
-                            @* A condição do 5% escrita ANTES da escolha, não depois. Nesta forma o
-                               dinheiro não passa por aqui, então a taxa depende de o organizador
-                               pagar — e quem só descobre a condição na hora de gerar as chaves
-                               sente que mudou a regra no meio do jogo. *@
-                            <div class="alert alert-warning border-0 small mt-2 mb-0 py-2" id="pdzCondicaoExterno">
-                                <strong><i class="bi bi-key-fill"></i> Condição desta forma:</strong>
-                                as <strong>chaves são liberadas mediante o pagamento da taxa</strong> —
-                                ou mediante negociação combinada com o Padelizou (prazo, parcelamento
-                                ou isenção). Nas formas pelo site isso não existe: a taxa já sai
-                                automática de cada inscrição.
-                            </div>
-                        </label>
-
-                        @* FORA do <label> de propósito: dentro dele, clicar no botão marcaria o
-                           rádio junto — e quem só queria perguntar acabaria escolhendo a forma.
-                           A porta fica aqui, na hora de ESCOLHER, e não só lá no fim quando as
-                           chaves travam: quem precisa de prazo ou isenção quer saber disso antes
-                           de decidir como vai receber. *@
-                        <div class="ps-4 mt-2">
-                            <a id="pdzCombinarTaxa" href="@linkCombinarTaxa" target="_blank" rel="noopener"
-                               class="btn btn-sm btn-outline-success rounded-pill">
-                                <i class="bi bi-whatsapp"></i> Prefiro combinar com o Padelizou
-                            </a>
-                            <div class="small text-muted mt-1">
-                                Abre uma conversa no WhatsApp pra acertar prazo, parcelamento ou isenção
-                                da taxa. Dá pra criar o torneio do mesmo jeito e combinar depois.
-                            </div>
-                        </div>
-
-                        @* Só aparece nesta forma: nas outras o jogador paga pelo site e uma chave
-                           Pix na tela seria um segundo caminho pro mesmo dinheiro — ninguém saberia
-                           qual vale. Fica escondido por padrão e o script mostra quando "Por fora"
-                           está marcado. *@
-                        <div class="ps-4 mt-3" id="pdzBlocoPix" style="display:none;">
-                            <label class="form-label fw-bold small mb-1" for="chavePix">
-                                <i class="bi bi-qr-code"></i> Sua chave Pix <span class="fw-normal">(opcional)</span>
-                            </label>
-                            <input type="text" asp-for="ChavePixOrganizador" id="chavePix" maxlength="140"
-                                   class="form-control" placeholder="CPF, celular, e-mail ou chave aleatória" />
-                            <small class="text-muted d-block mt-1">
-                                Aparece pro jogador na hora de se inscrever, junto com o valor.
-                                O dinheiro cai direto na sua conta — o Padelizou não passa por ele
-                                e não tem como saber quem pagou.
-                            </small>
-                        </div>
-                    </div>
-
-                    @* A conta enxuta: quanto o jogador paga, quanto é taxa, quanto sobra.
-                       Só isso — o resto (prazos, formas de pagamento) vive no modal. *@
-                    <div class="border rounded p-3 mt-3 mb-3" style="background: var(--pdz-surface);">
-                        <table class="table table-sm mb-0 align-middle">
-                            <tbody>
-                                <tr>
-                                    <td class="small">Cada jogador paga</td>
-                                    <td class="text-end fw-bold" id="pdzJogadorPaga">—</td>
-                                </tr>
-                                <tr class="text-danger">
-                                    <td class="small" id="pdzComissaoRotulo">− Taxa do Padelizou</td>
-                                    <td class="text-end fw-bold" id="pdzComissaoValor">—</td>
-                                </tr>
-                                <tr class="border-top">
-                                    <td class="fw-bold" id="pdzRecebeRotulo">= Você recebe, por jogador</td>
-                                    <td class="text-end fw-bold fs-5 text-success" id="pdzVoceRecebe">—</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                        <div id="pdzSimulacao" class="small text-muted mt-2"></div>
-                    </div>
-
-                    <div class="border-top pt-3">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" asp-for="PagamentoObrigatorioNaInscricao"
-                                   id="pagObrigatorio" onchange="pdzPrazoVisivel()" style="transform: scale(1.2); margin-right: 8px;" />
-                            <label class="form-check-label fw-bold small" for="pagObrigatorio">
-                                Só confirmo a inscrição depois de pago
-                            </label>
-                            <div class="small text-muted ps-1">
-                                Ligado, a vaga só existe com o pagamento — acaba o calote e o "depois eu te acerto".
-                                Desligado, o jogador garante a vaga na hora e acerta com você depois.
-                            </div>
-                        </div>
-
-                        <div id="pdzBlocoPrazo" style="display:none;" class="ps-1">
-                            <div class="row g-2 align-items-end">
-                                <div class="col-md-5">
-                                    <label class="form-label fw-bold small mb-1">Prazo pra pagar (opcional)</label>
-                                    <input type="date" asp-for="PrazoPagamento" class="form-control form-control-sm" />
-                                </div>
-                                <div class="col-md-7">
-                                    @* ⚠️ O TEXTO ANTIGO PROMETIA O QUE O CÓDIGO NUNCA FEZ: "quem
-                                       não pagar perde a vaga" sugeria exclusão automática, e a
-                                       coluna não era lida por uma linha sequer — o organizador
-                                       do NATA PADEL TOUR passou o torneio inteiro achando que o
-                                       sistema limparia sozinho. Agora a caixinha diz o que
-                                       acontece de verdade: o sistema PERGUNTA. O rótulo mora em
-                                       Services/DecisaoSobreQuemNaoPagou pra não voltar a
-                                       divergir do comportamento. *@
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" asp-for="ExcluirSeNaoPagar" id="excluirSeNaoPagar" />
-                                        <label class="form-check-label small" for="excluirSeNaoPagar">
-                                            @Padelizou.Services.DecisaoSobreQuemNaoPagou.RotuloDaCaixinha
-                                        </label>
-                                        <div class="small text-muted">
-                                            @Padelizou.Services.DecisaoSobreQuemNaoPagou.ExplicacaoDaCaixinha
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                @* ── O TORNEIO EM MAIS DE UM CLUBE ────────────────────────────────────────────
-                   Pedido do Felipe (21/08/2026), tirado do Dez E Batata: eles dividem o torneio
-                   em dois clubes e põem cada categoria inteira num deles, pra ninguém passar o
-                   fim de semana indo e voltando.
-
-                   Fica ESCONDIDO atrás da caixa, e não à mostra: quase todo torneio é num lugar
-                   só, e um bloco de sedes sempre aberto viraria mais uma coisa pra entender num
-                   formulário que já é longo. Marcada, ela transforma a lista de quadras — cada
-                   quadra ganha um seletor de clube — e faz aparecer a tabela de categoria×clube
-                   lá embaixo. Ver Services/SedesDoTorneio. *@
-                <div class="card bg-light border-0 p-3 mb-3">
-                    <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" id="chkMaisDeUmClube"
-                               style="transform: scale(1.3); margin-right: 10px;"
-                               onchange="pdzAlternarSedes()">
-                        <label class="form-check-label fw-bold" for="chkMaisDeUmClube" style="color: var(--pdz-ink);">
-                            <i class="bi bi-geo-alt-fill"></i> Este torneio acontece em mais de um clube
-                        </label>
-                    </div>
-                    <div class="small text-muted mt-1">
-                        Cada categoria fica inteira num clube, e a grade nunca manda um jogo dela
-                        pro outro — nem quando o horário lota.
-                    </div>
-
-                    <div id="pdzBlocoSedes" style="display:none;" class="mt-3">
-                        <label class="form-label small fw-bold mb-1">Os outros clubes deste torneio</label>
-                        <div id="pdzListaDeSedes" class="d-flex flex-column gap-2"></div>
-                        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="pdzAdicionarSede()">
-                            <i class="bi bi-plus-lg"></i> Adicionar clube
-                        </button>
-
-                        <div class="mt-3" style="max-width: 320px;">
-                            <label class="form-label small fw-bold mb-1" for="minutosParaTrocarDeClube">
-                                Tempo pra ir de um clube ao outro (min)
-                            </label>
-                            @* Quem joga duas categorias em clubes diferentes precisa desta folga
-                               entre um jogo e o outro. É folga MOLE de propósito: se respeitá-la
-                               deixasse uma quadra vazia, a grade marca assim mesmo — a prioridade
-                               é nenhuma quadra parar. Ver Services/GradeDeJogos.Encaixar. *@
-                            <input type="number" min="0" max="240" class="form-control form-control-sm"
-                                   id="minutosParaTrocarDeClube" name="MinutosParaTrocarDeClube"
-                                   value="@(Model.MinutosParaTrocarDeClube > 0 ? Model.MinutosParaTrocarDeClube : 30)" />
-                            <small class="text-muted d-block mt-1">
-                                Só vale pra quem joga duas categorias em clubes diferentes. Zero desliga.
-                            </small>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row mb-3">
-                    <div class="col-12">
-                        <label class="form-label fw-bold small">Nome de cada Quadra (opcional)</label>
-                        <div id="camposNomesQuadras" class="row g-2"></div>
-                    </div>
-                </div>
-
-                @* ── Pacote adicional: nós registramos os resultados ───────────────────── *@
-                @{
-                    @* O padrão de reserva sai do PRÓPRIO objeto de configuração: o número
-                       digitado à mão que morava aqui continuou dizendo "5%" meses depois de o
-                       preço ter virado 10%, esperando calado um ViewBag nulo. *@
-                    var registroPadrao = new Padelizou.Services.RegistroResultadosSettings();
-                    var registroPrecoPorJogo = (decimal?)ViewBag.RegistroPrecoPorJogo ?? registroPadrao.PrecoPorJogo;
-                    var registroMinimo = (decimal?)ViewBag.RegistroValorMinimo ?? registroPadrao.ValorMinimo;
-                }
-                @if (ViewBag.RegistroHabilitado == true)
-                {
-                    <div class="card border-0 shadow-sm mb-4 pdz-tinta-azul">
-                        <div class="card-body">
-                            <div class="form-check form-switch mb-2">
-                                <input class="form-check-input" type="checkbox" name="querRegistroDeResultados"
-                                       value="true" id="registroSwitch" onchange="toggleRegistro()"
-                                       style="transform: scale(1.3); margin-right: 10px;">
-                                <label class="form-check-label fw-bold" for="registroSwitch" style="color: var(--pdz-ink);">
-                                    🙋 Nós registramos os resultados para você
-                                    <span class="text-muted fw-normal">(verificar disponibilidade)</span>
-                                </label>
-                            </div>
-
-                            <p class="small text-muted mb-2 ps-4">
-                                Mandamos gente ao seu torneio para lançar os jogos na hora: placar, quem
-                                ganhou, chaves andando sozinhas. Você cuida do torneio, a gente cuida do sistema.
-                            </p>
-
-                            <div id="blocoRegistro" class="ps-4" style="display:none;">
-                                <div class="alert alert-light border small mb-3">
-                                    <div class="fs-6 mb-1">
-                                        <strong>@registroPrecoPorJogo.ToString("C") por jogo lançado</strong>
-                                        (além da taxa da forma de recebimento),
-                                        mínimo de <strong>@registroMinimo.ToString("C")</strong>.
-                                    </div>
-                                    <div class="text-muted">
-                                        O total sai do tamanho real do torneio — quantos jogos as inscrições
-                                        gerarem.
-                                        @* Os números vão no HTML, e não interpolados dentro do
-                                           JavaScript: `@@preco` lá renderiza na cultura do site e
-                                           "12,00" no meio de um Math.max vira outro argumento —
-                                           erro que não estoura, só calcula errado. *@
-                                        <span id="pdzRegistroResumo"
-                                              data-preco-jogo="@registroPrecoPorJogo.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
-                                              data-minimo="@registroMinimo.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"></span>
-                                    </div>
-                                    <div class="text-muted mt-1">
-                                        Isto é um <strong>pedido</strong>, não uma compra: vamos verificar se temos
-                                        equipe para a sua data e confirmar o valor (clube longe pode mudar).
-                                        Nada é cobrado agora.
-                                    </div>
-                                </div>
-
-                                <label class="form-label fw-bold small">Algo que a gente precise saber?</label>
-                                <textarea name="observacoesRegistro" class="form-control bg-light" rows="2"
-                                          placeholder="Ex: sábado começa 8h e vai até tarde, o ginásio fica a 40 min do centro, meu telefone é..."></textarea>
-                            </div>
-                        </div>
-                    </div>
-                }
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="pdzGavetaDia">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("pdzGavetaDia", "No dia do torneio", "MVP e palpitômetro, placar pela organização"); }
+                    </summary>
+                    <div class="card-body pt-0">
                 <div class="row mb-4" id="blocoCheckIn">
                     <div class="col-md-12">
                         <div class="form-check form-switch mb-2">
@@ -1119,494 +1479,183 @@
                         </div>
                     </div>
                 </div>
-                @* Impedimento é uma DUPLA marcando o horário em que não pode jogar, antes
-                   mesmo de o sorteio existir. No Americano (os dois sabores) não há dupla
-                   fixa nesse sentido — no individual o parceiro muda a cada rodada, e a
-                   ideia de bloquear um turno inteiro não se aplica a como o torneio roda. *@
-                <div class="row mb-4" id="blocoImpedimentos">
-                    <div class="col-md-12">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentos" id="impSwitch" onchange="toggleImpedimentos()" style="transform: scale(1.3); margin-right: 10px;">
-                            <label class="form-check-label fw-bold text-muted" for="impSwitch">Permitir Impedimentos de Horário?</label>
-                        </div>
-                        <div id="turnosImpedimento" class="ps-4" style="display: none;">
-                            @* ⚠️ O organizador escolhe QUAIS turnos ficam disponíveis; a dupla
-                               escolhe UM deles. Sem dizer isso aqui, liberar os três lê como
-                               "a dupla pode ficar fora dos três" — e é o contrário. A trava do
-                               "só um" mora em Services/ImpedimentoUnico, no servidor. *@
-                            <p class="small text-muted mb-1">Quais turnos as duplas podem marcar como impedimento?</p>
-                            <p class="small text-info mb-2">
-                                <i class="bi bi-info-circle"></i>
-                                Estes são os turnos que ficam <strong>disponíveis</strong> — cada dupla escolhe
-                                <strong>apenas um deles</strong>.
+                @* ── Pacote adicional: nós registramos os resultados ───────────────────── *@
+                @{
+                    @* O padrão de reserva sai do PRÓPRIO objeto de configuração: o número
+                       digitado à mão que morava aqui continuou dizendo "5%" meses depois de o
+                       preço ter virado 10%, esperando calado um ViewBag nulo. *@
+                    var registroPadrao = new Padelizou.Services.RegistroResultadosSettings();
+                    var registroPrecoPorJogo = (decimal?)ViewBag.RegistroPrecoPorJogo ?? registroPadrao.PrecoPorJogo;
+                    var registroMinimo = (decimal?)ViewBag.RegistroValorMinimo ?? registroPadrao.ValorMinimo;
+                }
+                @if (ViewBag.RegistroHabilitado == true)
+                {
+                    <div class="card border-0 shadow-sm mb-4 pdz-tinta-azul">
+                        <div class="card-body">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" name="querRegistroDeResultados"
+                                       value="true" id="registroSwitch" checked="@(ViewBag.QuerRegistro == true)" onchange="toggleRegistro()"
+                                       style="transform: scale(1.3); margin-right: 10px;">
+                                <label class="form-check-label fw-bold" for="registroSwitch" style="color: var(--pdz-ink);">
+                                    🙋 Nós registramos os resultados para você
+                                    <span class="text-muted fw-normal">(verificar disponibilidade)</span>
+                                </label>
+                            </div>
+
+                            <p class="small text-muted mb-2 ps-4">
+                                Mandamos gente ao seu torneio para lançar os jogos na hora: placar, quem
+                                ganhou, chaves andando sozinhas. Você cuida do torneio, a gente cuida do sistema.
                             </p>
-                            @* A quinta só vale pra torneio que COMEÇA na quinta — a linha
-                               aparece e some conforme a data escolhida (ver o script no fim
-                               da página). Num fim de semana comum, oferecer o turno seria
-                               oferecer um dia que não existe. *@
-                            <div class="form-check" id="linhaImpQuinta" style="display: none;">
-                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoQuintaNoite" id="impQuinta">
-                                <label class="form-check-label" for="impQuinta">Quinta à noite</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSextaNoite" id="impSexta">
-                                <label class="form-check-label" for="impSexta">Sexta à noite</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSabadoManha" id="impSabManha">
-                                <label class="form-check-label" for="impSabManha">Sábado de manhã</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" asp-for="PermiteImpedimentoSabadoTarde" id="impSabTarde">
-                                <label class="form-check-label" for="impSabTarde">Sábado à tarde</label>
-                            </div>
 
-                            @* Cada impedimento tira uma janela da grade. Cobrar por isso faz
-                               quem realmente precisa pagar pela flexibilidade que tirou, e
-                               desestimula quem marca "por via das dúvidas". *@
-                            <div class="mt-3" style="max-width: 320px;">
-                                <label class="form-label fw-bold small mb-1" for="taxaImpedimento">
-                                    Cobrar a mais por impedimento?
-                                </label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text">R$</span>
-                                    @* Vazio, não "0": o placeholder já diz que em branco é de
-                                       graça, e um 0 escrito no campo vira 10 ou 05 quando a
-                                       pessoa digita em cima dele. *@
-                                    <input type="number" name="TaxaPorImpedimento" id="taxaImpedimento"
-                                           step="0.01" min="0" class="form-control pdz-dinheiro" placeholder="0,00" />
-                                </div>
-                                @* ⚠️ "Por dupla" não é promessa nova — é o que o código já faz.
-                                   Em Services/PrecoDaInscricao.Total a taxa entra FORA do laço
-                                   que soma pessoa por pessoa, porque o impedimento é da
-                                   INSCRIÇÃO: o que se perde é uma janela da grade, não um
-                                   atleta. Faltava a tela dizer, e sem dizer o organizador
-                                   supõe que multiplica por 2. *@
-                                <small class="text-muted d-block mt-1">
-                                    Cobrado <strong>uma vez por dupla</strong> (não por jogador), somado à
-                                    inscrição. Como cada dupla marca no máximo um impedimento, este é o
-                                    valor máximo que se soma. Deixe zerado pra não cobrar nada.
-                                </small>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row mb-4">
-                    <div class="col-md-12">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" asp-for="Restrito" id="restritoSwitch" onchange="toggleOculto()" style="transform: scale(1.3); margin-right: 10px;">
-                            <label class="form-check-label fw-bold text-muted" for="restritoSwitch">
-                                <i class="bi bi-key-fill"></i> Torneio Restrito (exige chave de acesso pra se inscrever)
-                            </label>
-                        </div>
-                        <small class="text-muted d-block">
-                            Só quem tiver a chave consegue se inscrever — você compartilha com quem quiser convidar.
-                            <strong class="d-block mt-1">Torneio restrito não conta pontos pro ranking:</strong>
-                            ele é evento fechado (interno de clube, grupo de amigos). Os jogos, o título e a
-                            participação continuam aparecendo no perfil de quem jogou.
-                        </small>
-
-                        <div id="campoChaveAcesso" class="ps-4 mt-2" style="display: none;">
-                            <label class="form-label small fw-bold mb-1" for="chaveAcessoEscolhida">Chave de acesso</label>
-                            <input type="text" class="form-control" id="chaveAcessoEscolhida" name="chaveAcessoEscolhida"
-                                   maxlength="20" autocomplete="off" placeholder="deixe vazio pra gerar uma sozinho" />
-                            @* Chave que a pessoa consegue repetir no telefone vale mais que chave
-                               difícil: quem não consegue repetir liga pro organizador. *@
-                            <small class="text-muted d-block mt-1">
-                                Escolha uma palavra fácil de passar pro grupo (ex.: <em>virgili10</em>), de 4 a 20
-                                letras ou números, sem espaço. Deixando vazio, o sistema sorteia uma de 6 caracteres.
-                                Na hora de se inscrever, tanto faz maiúscula ou minúscula.
-                            </small>
-                        </div>
-
-                        @* ── SÓ QUEM É DO TIME JOGA (Felipe, 16/09/2026) ───────────────────
-                           Fica ao lado do restrito porque as duas fecham o torneio — e
-                           SEPARADO porque fecham de jeitos diferentes: a chave é o papelzinho
-                           que se passa pra quem se quiser, a camisa não se empresta. Dá pra
-                           ligar as duas juntas. *@
-                        <div class="mt-3 border-top pt-3">
-                            <label class="form-label fw-bold text-muted mb-1" for="timeExclusivoId">
-                                <i class="bi bi-shield-fill"></i> Só quem é de um time joga
-                            </label>
-                            @* O escudo, e não a bandeira: `bi-flag` já quer dizer "denunciar"
-                               no vocabulário deste app, e escudo é o que a página do time usa. *@
-                            <select class="form-select" id="timeExclusivoId" name="TimeExclusivoId"
-                                    style="max-width: 420px;">
-                                <option value="">Aberto a todo mundo</option>
-                                @foreach (var time in (List<Padelizou.Models.Time>)(ViewBag.CatalogoTimes ?? new List<Padelizou.Models.Time>()))
-                                {
-                                    <option value="@time.Id" selected="@(Model.TimeExclusivoId == time.Id)">@time.Nome</option>
-                                }
-                            </select>
-                            <small class="text-muted d-block mt-1">
-                                Escolhendo um time, só quem já tem perfil no Padelizou <strong>com a camisa
-                                dele</strong> consegue se inscrever — e isso vale pros dois da dupla. Quem não
-                                tem conta aqui precisa criar uma e entrar no time antes.
-                                <strong class="d-block mt-1">Torneio de um time só não conta pontos pro ranking:</strong>
-                                todo jogo é do time contra o próprio time. Os jogos, o título e a participação
-                                continuam aparecendo no perfil de quem jogou.
-                                <span class="d-block mt-1">Você continua conseguindo inscrever um convidado de
-                                fora na mão, pela página do torneio.</span>
-                            </small>
-                        </div>
-
-                        @* ── CRIAR JÁ ESCONDIDO ────────────────────────────────────────────
-                           Saiu de dentro do "torneio restrito" em 18/08/2026 (era o `id
-                           ="opcaoOculto"`, revelado pelo JS junto com o campo da chave). Estar
-                           lá dentro fazia esconder depender de trancar a inscrição — e quem
-                           precisa esconder é justamente o torneio ABERTO que ainda vai ser
-                           divulgado: monta-se hoje, anuncia-se no dia certo. São coisas
-                           diferentes e agora vivem separadas. *@
-                        <div class="form-check form-switch mt-3 border-top pt-3">
-                            <input class="form-check-input" type="checkbox" asp-for="Oculto" id="ocultoCheck"
-                                   style="transform: scale(1.3); margin-right: 10px;">
-                            <label class="form-check-label fw-bold text-muted" for="ocultoCheck">
-                                <i class="bi bi-eye-slash"></i> Criar oculto (ninguém vê até você publicar)
-                            </label>
-                        </div>
-                        <small class="text-muted d-block ps-4">
-                            Pra montar o torneio com calma antes de divulgar: ele não aparece na lista, na
-                            página inicial nem no Google, e quem receber o link não consegue abrir. Só você e
-                            os outros organizadores veem. Publicar depois é um botão na página do torneio.
-                        </small>
-                    </div>
-                </div>
-
-                <div class="row mb-4">
-                    <div class="col-md-12">
-                        <div class="form-check form-switch mb-2">
-                            <input class="form-check-input" type="checkbox" asp-for="PermiteMultiplasCategorias" id="multiCatSwitch" style="transform: scale(1.3); margin-right: 10px;">
-                            <label class="form-check-label fw-bold text-muted" for="multiCatSwitch">
-                                <i class="bi bi-layers-fill"></i> Permitir o mesmo jogador em mais de uma categoria
-                            </label>
-                        </div>
-                        <small class="text-muted d-block">
-                            Ligado (padrão): o jogador pode disputar quantas categorias quiser.
-                            Desligado: cada jogador fica preso a uma categoria só — útil pra evitar choque de horário no dia do torneio.
-                        </small>
-
-                        @* O preço da 2ª categoria acompanha a chave acima: sem múltiplas
-                           categorias ninguém chega a uma segunda inscrição. Só aparece com a
-                           chave ligada (o JS abaixo cuida disso ao vivo). *@
-                        <div class="mt-3 p-3 rounded" id="pdzBlocoSegundoPreco"
-                             style="background-color: var(--pdz-surface-alt); border-left: 4px solid var(--pdz-lime);">
-                            <label class="form-label fw-bold small mb-1" for="precoSegunda">
-                                Preço da 2ª categoria do mesmo jogador <span class="fw-normal">(opcional)</span>
-                            </label>
-                            <div class="input-group input-group-sm" style="max-width: 16rem;">
-                                <span class="input-group-text">R$</span>
-                                <input type="number" step="0.01" min="0" class="form-control"
-                                       id="precoSegunda" asp-for="PrecoSegundaInscricao" placeholder="mesmo preço" />
-                            </div>
-                            <small class="text-muted d-block mt-1">
-                                É o normal no padel: quem joga duas categorias paga menos na segunda.
-                                <strong>Em branco = sem desconto</strong>, cada inscrição custa o preço cheio.
-                                O desconto é <strong>por jogador</strong> — numa dupla em que só um repete,
-                                o outro paga cheio.
-                            </small>
-                        </div>
-                    </div>
-                </div>
-
-                <script>
-                    // O bloco do segundo preço só faz sentido com múltiplas categorias ligadas.
-                    (function () {
-                        var chave = document.getElementById('multiCatSwitch');
-                        var bloco = document.getElementById('pdzBlocoSegundoPreco');
-                        function ajustar() { bloco.style.display = chave.checked ? 'block' : 'none'; }
-                        chave.addEventListener('change', ajustar);
-                        ajustar();
-                    })();
-                </script>
-
-                @* A restrição por histórico DAQUI (Torneio.RestricaoCategoria) saiu da tela em
-                   06/08/2026: quem nivela é o Ranking RS, que enxerga o estado inteiro em vez de
-                   só quem já jogou no Padelizou. O motor continua no código e testado — voltar a
-                   oferecer é devolver um <select> aqui. Ver RANKING.md. *@
-                <div class="row mb-4" id="blocoRankingRs">
-                    <div class="col-md-12">
-                        <div class="form-check">
-                            <input class="form-check-input" type="checkbox" asp-for="ValidarPeloRankingRs" id="createRankingRs">
-                            <label class="form-check-label fw-bold text-muted" for="createRankingRs">
-                                <i class="bi bi-graph-up-arrow"></i> Conferir as inscrições no @Padelizou.Services.MarcaDoRanking.Nome
-                            </label>
-                        </div>
-                        <div class="small text-muted mt-2">
-                            Consulta o ranking oficial na hora da inscrição e barra quem já pontuou numa categoria
-                            <strong>mais forte</strong> do que a escolhida. Quem for barrado aparece na página do torneio
-                            e <strong>você decide</strong> se mantém ou libera.
-                            Se o ranking estiver fora do ar, a inscrição passa normalmente — ninguém fica travado por isso.
-                            <br />
-                            Cada categoria que você marcar acima é ligada à do ranking automaticamente pelo nome
-                            (a 7ª e Iniciantes não existem lá, então ficam de fora). Depois de criar, dá pra
-                            revisar uma a uma em <strong>Editar torneio</strong>.
-                        </div>
-
-                        @* O que ele GANHA ligando isto. Vem depois do "o que faz" de propósito:
-                           quem chegou aqui já entendeu a trava, e é agora que decide marcar. *@
-                        <partial name="_VantagensDoRanking" />
-                    </div>
-                </div>
-
-                <!-- REGRAS DE SETS E GAMES -->
-                <h5 class="fw-bold text-muted border-bottom pb-2 mb-3 mt-5">2. Formato das Partidas</h5>
-
-                <div class="form-check form-switch mb-3 p-3 rounded" style="background-color: var(--pdz-surface-alt);">
-                    <input class="form-check-input ms-0 me-2" type="checkbox" asp-for="FormatoUnico" id="formatoUnico" checked onchange="toggleFases()" style="transform: scale(1.3);">
-                    <label class="form-check-label fw-bold ms-2" for="formatoUnico" style="color: var(--pdz-ink);">
-                        Formato Único (Todas as partidas do torneio terão a mesma regra)
-                    </label>
-                </div>
-
-                @* COMO os games são contados. Vale pro torneio inteiro (o número muda por
-                   fase, o significado dele não), e vale nos três formatos — o rodízio de
-                   games fixos é justamente o mais comum no Americano. *@
-                <div class="p-3 rounded mb-3" style="background-color: var(--pdz-surface-alt);">
-                    <label class="form-label fw-bold small mb-2" style="color: var(--pdz-ink);">
-                        <i class="bi bi-123 me-1"></i> Como contar os games
-                    </label>
-                    <div class="d-flex gap-3 flex-wrap">
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" asp-for="ContagemDeGames"
-                                   value="@Padelizou.Services.ContagemDeGamesDoTorneio.Ate"
-                                   id="contagemAte" checked onchange="pdzContagem()" />
-                            <label class="form-check-label" for="contagemAte">
-                                <strong>Até</strong> X games — quem chegar primeiro vence
-                            </label>
-                        </div>
-                        <div class="form-check">
-                            <input class="form-check-input" type="radio" asp-for="ContagemDeGames"
-                                   value="@Padelizou.Services.ContagemDeGamesDoTorneio.Soma"
-                                   id="contagemSoma" onchange="pdzContagem()" />
-                            <label class="form-check-label" for="contagemSoma">
-                                <strong>Soma de</strong> X games — jogam-se X games no total
-                            </label>
-                        </div>
-                    </div>
-                    <small class="text-muted d-block mt-2" id="dicaContagemAte">
-                        O de sempre: num jogo até 9, vence quem fizer 9. Em número par vale o
-                        "vencer por dois" — até 4 empatado em 3x3 vai até 5.
-                    </small>
-                    <small class="text-muted d-block mt-2" id="dicaContagemSoma" style="display: none;">
-                        O jogo tem tamanho fixo: numa <strong>soma de 7</strong> o placar sempre fecha
-                        em 7 (4x3, 5x2, 7x0…) e vence quem fizer mais. É o que mantém a grade no
-                        horário, porque todo jogo dura o mesmo.
-                    </small>
-                    @* ⚠️ Soma PAR empata (8 fecha em 4x4), e o sistema recusa finalizar
-                       partida empatada — "no padel alguém tem que fechar o jogo". Avisar aqui
-                       é bem mais barato que descobrir com a quadra ocupada. *@
-                    <div class="alert alert-warning small mt-2 mb-0 py-2 px-3" id="avisoSomaPar" style="display: none;">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
-                        <strong>Número par empata.</strong> Numa soma de <span id="avisoSomaParN">8</span>
-                        dá <span id="avisoSomaParMeio">4x4</span>, e o sistema não finaliza jogo empatado.
-                        Prefira um número <strong>ímpar</strong> — aí sempre sai um vencedor.
-                    </div>
-                </div>
-
-                <div class="row g-3">
-                    <div class="col-md-4">
-                        <div class="card bg-light border-0 p-3 h-100">
-                            <h6 class="fw-bold" style="color: var(--pdz-ink);">Fase de Grupos (ou Geral)</h6>
-                            <label class="small text-muted mt-2">Quantidade de Sets</label>
-                            <input type="number" asp-for="SetsFaseGrupos" class="form-control mb-2" value="1" required />
-                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
-                            <input type="number" asp-for="GamesFaseGrupos" class="form-control" value="9" required />
-                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do torneio (Felipe,
-                               12/09/2026). `<select>` e não campo livre: são dois valores de
-                               quadra (7 e 10), e digitar número aqui só abriria porta pra
-                               tie-break de 3. *@
-                            <label class="small text-muted mt-2">Tie-break no empate</label>
-                            <select asp-for="PontosTieBreakGrupos" class="form-select">
-                                <option value="0">Sem contagem — o último game decide</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
-                            </select>
-                            @* ⚠️ O AVISO QUE EVITA A CONFIANÇA ERRADA: o tie-break só acontece em
-                               fase de número ÍMPAR de games. Num jogo até 6 o 5x5 vai pro 7º game
-                               (o "vencer por dois" do padel) e a contagem configurada fica inerte.
-                               Dizer isso aqui é mais barato que descobrir na quadra. *@
-                            <small class="text-muted d-block mt-1">
-                                Só vale em número <strong>ímpar</strong> de games: num jogo até 9, o
-                                8x8 vira tie-break. Em número par (até 6) o 5x5 já vai pro 7º game,
-                                e a contagem não entra.
-                            </small>
-                            @* Torneio.TieBreakNaPenultima (25/11/2026, Treta: "set até 6, tie em 5:5"). *@
-                            <div class="form-check mt-2">
-                                <input class="form-check-input" type="checkbox" asp-for="TieBreakNaPenultima" />
-                                <label class="form-check-label small" asp-for="TieBreakNaPenultima">
-                                    Tie-break no empate da penúltima (até 6: 5x5 vira tie-break e fecha 6x5)
-                                </label>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Fases Finais (Escondidas por padrão pelo JS) -->
-                    <div class="col-md-4 fase-extra" style="display: none;">
-                        <div class="card bg-light border-0 p-3 h-100">
-                            <h6 class="fw-bold text-secondary">Fases Eliminatórias (Mata-Mata)</h6>
-                            <label class="small text-muted mt-2">Quantidade de Sets</label>
-                            <input type="number" asp-for="SetsFaseMataMata" class="form-control mb-2" value="1" />
-                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
-                            <input type="number" asp-for="GamesFaseMataMata" class="form-control" value="9" />
-                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do mata-mata (Felipe,
-                               12/09/2026). `<select>` e não campo livre: são dois valores de
-                               quadra (7 e 10), e digitar número aqui só abriria porta pra
-                               tie-break de 3. *@
-                            <label class="small text-muted mt-2">Tie-break no empate</label>
-                            <select asp-for="PontosTieBreakMataMata" class="form-select">
-                                <option value="0">Sem contagem — o último game decide</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="col-md-4 fase-extra" style="display: none;">
-                        <div class="card bg-light border-0 p-3 h-100">
-                            @* O TÍTULO DIZIA "A Grande Final" até 12/09/2026, e MENTIA: estes
-                               campos regem a semifinal também (ver FormatoDaPartida). Quem lesse
-                               o título e configurasse 3 sets aqui alongava as duas semis junto,
-                               sem nada na tela dizendo isso. Quem quer só a decisão diferente
-                               tem a caixa logo abaixo. *@
-                            <h6 class="fw-bold text-danger">Semifinais e Final</h6>
-                            <label class="small text-muted mt-2">Quantidade de Sets</label>
-                            <input type="number" asp-for="SetsFaseFinal" class="form-control mb-2" value="3" />
-                            <label class="small text-muted pdz-rotulo-games">Games por Set</label>
-                            <input type="number" asp-for="GamesFaseFinal" class="form-control" value="6" />
-                            @* ATÉ QUANTOS PONTOS VAI O TIE-BREAK do decisão (Felipe,
-                               12/09/2026). `<select>` e não campo livre: são dois valores de
-                               quadra (7 e 10), e digitar número aqui só abriria porta pra
-                               tie-break de 3. *@
-                            <label class="small text-muted mt-2">Tie-break no empate</label>
-                            <select asp-for="PontosTieBreakFinal" class="form-select">
-                                <option value="0">Sem contagem — o último game decide</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
-                                <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
-                            </select>
-
-                            @* A FINAL SOZINHA (Felipe, 12/09/2026). Aqui o `asp-for` grava direto
-                               nas colunas do Torneio, então não existe o `hidden` de "false" que
-                               a tela de gestão precisa: na criação o torneio nasce com zero, e
-                               zero já é "a final segue as semis". Ver Torneio.GamesSoDaFinal. *@
-                            <hr class="my-2" />
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="finalSeparada"
-                                       name="finalSeparada" value="true"
-                                       onchange="document.getElementById('pdzRegraDaFinal').hidden = !this.checked;" />
-                                <label class="form-check-label small fw-bold" for="finalSeparada">
-                                    A final tem regra própria
-                                </label>
-                            </div>
-                            <div id="pdzRegraDaFinal" hidden class="mt-2">
-                                <label class="small text-muted">Sets (só da final)</label>
-                                <input type="number" asp-for="SetsSoDaFinal" class="form-control mb-2" value="3" />
-                                <label class="small text-muted pdz-rotulo-games">Games por Set (só da final)</label>
-                                <input type="number" asp-for="GamesSoDaFinal" class="form-control" value="9" />
-                                <label class="small text-muted mt-2">Tie-break no empate (só da final)</label>
-                                <select asp-for="PontosTieBreakSoDaFinal" class="form-select">
-                                    <option value="0">Sem contagem — o último game decide</option>
-                                    <option value="@Padelizou.Services.TieBreakDoJogo.PontosPadrao">Tie-break de 7 pontos</option>
-                                    <option value="@Padelizou.Services.TieBreakDoJogo.SuperTieBreak">Super tie-break de 10 pontos</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- OUTROS ORGANIZADORES -->
-                <h5 class="fw-bold text-muted border-bottom pb-2 mb-3 mt-5">3. Outros Organizadores (opcional)</h5>
-                <p class="small text-muted mt-n2 mb-3">Além de você, quem mais vai poder gerenciar este torneio? Busque por CPF ou login de quem já tem conta no Padelizou.</p>
-                @{ ViewData["BuscaOrgHiddenName"] = "organizadoresSelecionados"; }
-                <partial name="_BuscaOrganizador" />
-                @{ ViewData["BuscaOrgHiddenName"] = null; }
-
-                <!-- CATEGORIAS (O CATÁLOGO) -->
-                <h5 class="fw-bold text-muted border-bottom pb-2 mb-3 mt-5">4. Categorias Disponíveis neste Torneio</h5>
-
-                <div class="row">
-                    <!-- Coluna Masculina -->
-                    <div class="col-md-4 mb-4">
-                        <h6 class="fw-bold mb-3" style="color: var(--pdz-ink);"><i class="bi bi-gender-male"></i> Masculinas</h6>
-                        @foreach (var cat in catalogo.Where(c => c.Tipo == "Masculina"))
-                        {
-                            <div class="form-check mb-2 d-flex align-items-center gap-2">
-                                <div class="flex-grow-1">
-                                    <input class="form-check-input border-secondary" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id" checked="@categoriasMarcadas.Contains(cat.Id)">
-                                    <label class="form-check-label text-muted" for="cat_@cat.Id">@cat.Nome@if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legendaDaMescla) { <span class="d-block small text-muted">@legendaDaMescla</span> }</label>
-                                </div>
-                                <input type="number" name="limiteCategoria[@cat.Id]" min="1" class="form-control form-control-sm" placeholder="Vagas" style="width: 90px;" title="Limite de duplas nesta categoria (opcional)" value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas.ToString() : "")" />
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Coluna Feminina -->
-                    <div class="col-md-4 mb-4">
-                        <h6 class="fw-bold mb-3" style="color: var(--padel-green);"><i class="bi bi-gender-female"></i> Femininas</h6>
-                        @foreach (var cat in catalogo.Where(c => c.Tipo == "Feminina"))
-                        {
-                            <div class="form-check mb-2 d-flex align-items-center gap-2">
-                                <div class="flex-grow-1">
-                                    <input class="form-check-input border-secondary" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id" checked="@categoriasMarcadas.Contains(cat.Id)">
-                                    <label class="form-check-label text-muted" for="cat_@cat.Id">@cat.Nome@if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legendaDaMescla) { <span class="d-block small text-muted">@legendaDaMescla</span> }</label>
-                                </div>
-                                <input type="number" name="limiteCategoria[@cat.Id]" min="1" class="form-control form-control-sm" placeholder="Vagas" style="width: 90px;" title="Limite de duplas nesta categoria (opcional)" value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas.ToString() : "")" />
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Coluna Mista -->
-                    <div class="col-md-4 mb-4">
-                        <h6 class="fw-bold mb-3 text-warning"><i class="bi bi-people-fill"></i> Mistas</h6>
-                        @foreach (var cat in catalogo.Where(c => c.Tipo == "Mista"))
-                        {
-                            <div class="form-check mb-2 d-flex align-items-center gap-2">
-                                <div class="flex-grow-1">
-                                    <input class="form-check-input border-secondary" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id" checked="@categoriasMarcadas.Contains(cat.Id)">
-                                    <label class="form-check-label text-muted" for="cat_@cat.Id">@cat.Nome@if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legendaDaMista) { <span class="d-block small text-muted">@legendaDaMista</span> }</label>
-                                </div>
-                                <input type="number" name="limiteCategoria[@cat.Id]" min="1" class="form-control form-control-sm" placeholder="Vagas" style="width: 90px;" title="Limite de duplas nesta categoria (opcional)" value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas.ToString() : "")" />
-                            </div>
-                        }
-
-                        @* Casal fica na coluna da mista, e não numa quarta: são as duas
-                           categorias de dupla com um de cada, e uma coluna só pra um item
-                           quebraria a grade de três. *@
-                        @if (catalogo.Any(c => c.Tipo == "Casal"))
-                        {
-                            <h6 class="fw-bold mb-2 mt-4 text-warning"><i class="bi bi-heart-fill"></i> Casal</h6>
-                            <p class="small text-muted mb-2">Casais de verdade jogando juntos — sem nível.</p>
-                            @foreach (var cat in catalogo.Where(c => c.Tipo == "Casal"))
-                            {
-                                <div class="form-check mb-2 d-flex align-items-center gap-2">
-                                    <div class="flex-grow-1">
-                                        <input class="form-check-input border-secondary" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id" checked="@categoriasMarcadas.Contains(cat.Id)">
-                                        <label class="form-check-label text-muted" for="cat_@cat.Id">@cat.Nome@if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legendaDaMescla) { <span class="d-block small text-muted">@legendaDaMescla</span> }</label>
+                            <div id="blocoRegistro" class="ps-4" style="display:none;">
+                                <div class="alert alert-light border small mb-3">
+                                    <div class="fs-6 mb-1">
+                                        <strong>@registroPrecoPorJogo.ToString("C") por jogo lançado</strong>
+                                        (além da taxa da forma de recebimento),
+                                        mínimo de <strong>@registroMinimo.ToString("C")</strong>.
                                     </div>
-                                    <input type="number" name="limiteCategoria[@cat.Id]" min="1" class="form-control form-control-sm" placeholder="Vagas" style="width: 90px;" title="Limite de duplas nesta categoria (opcional)" value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas.ToString() : "")" />
-                                </div>
-                            }
-                        }
-
-                        @* Lendas entra na mesma coluna, pelo mesmo motivo do Casal: mais uma
-                           categoria "fora da escada" não justifica uma quarta coluna. *@
-                        @if (catalogo.Any(c => c.Tipo == "Lendas"))
-                        {
-                            <h6 class="fw-bold mb-2 mt-4 text-warning"><i class="bi bi-award-fill"></i> Lendas</h6>
-                            <p class="small text-muted mb-2">Veteranos jogando juntos — sem nível, sem separar por sexo.</p>
-                            @foreach (var cat in catalogo.Where(c => c.Tipo == "Lendas"))
-                            {
-                                <div class="form-check mb-2 d-flex align-items-center gap-2">
-                                    <div class="flex-grow-1">
-                                        <input class="form-check-input border-secondary" type="checkbox" name="categoriasSelecionadas" value="@cat.Id" id="cat_@cat.Id" checked="@categoriasMarcadas.Contains(cat.Id)">
-                                        <label class="form-check-label text-muted" for="cat_@cat.Id">@cat.Nome@if (Padelizou.Services.CategoriaNaTela.Legenda(cat.Nome) is { } legendaDaMescla) { <span class="d-block small text-muted">@legendaDaMescla</span> }</label>
+                                    <div class="text-muted">
+                                        O total sai do tamanho real do torneio — quantos jogos as inscrições
+                                        gerarem.
+                                        @* Os números vão no HTML, e não interpolados dentro do
+                                           JavaScript: `@@preco` lá renderiza na cultura do site e
+                                           "12,00" no meio de um Math.max vira outro argumento —
+                                           erro que não estoura, só calcula errado. *@
+                                        <span id="pdzRegistroResumo"
+                                              data-preco-jogo="@registroPrecoPorJogo.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"
+                                              data-minimo="@registroMinimo.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)"></span>
                                     </div>
-                                    <input type="number" name="limiteCategoria[@cat.Id]" min="1" class="form-control form-control-sm" placeholder="Vagas" style="width: 90px;" title="Limite de duplas nesta categoria (opcional)" value="@(limitesCopiados.TryGetValue(cat.Id, out var vagasCopiadas) ? vagasCopiadas.ToString() : "")" />
+                                    <div class="text-muted mt-1">
+                                        Isto é um <strong>pedido</strong>, não uma compra: vamos verificar se temos
+                                        equipe para a sua data e confirmar o valor (clube longe pode mudar).
+                                        Nada é cobrado agora.
+                                    </div>
                                 </div>
-                            }
-                        }
+
+                                <label class="form-label fw-bold small">Algo que a gente precise saber?</label>
+                                <textarea name="observacoesRegistro" class="form-control bg-light" rows="2"
+                                          placeholder="Ex: sábado começa 8h e vai até tarde, o ginásio fica a 40 min do centro, meu telefone é...">@ViewBag.ObservacoesRegistro</textarea>
+                            </div>
+                        </div>
+                    </div>
+                }
+                    </div>
+                </details>
+
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="pdzGavetaQuadras">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("pdzGavetaQuadras", "Quadras e clubes", "Um clube só, sem quadra preferida"); }
+                    </summary>
+                    <div class="card-body pt-0">
+                @* ── O TORNEIO EM MAIS DE UM CLUBE ────────────────────────────────────────────
+                   Pedido do Felipe (21/08/2026), tirado do Dez E Batata: eles dividem o torneio
+                   em dois clubes e põem cada categoria inteira num deles, pra ninguém passar o
+                   fim de semana indo e voltando.
+
+                   Fica ESCONDIDO atrás da caixa, e não à mostra: quase todo torneio é num lugar
+                   só, e um bloco de sedes sempre aberto viraria mais uma coisa pra entender num
+                   formulário que já é longo. Marcada, ela transforma a lista de quadras — cada
+                   quadra ganha um seletor de clube — e faz aparecer a tabela de categoria×clube
+                   lá embaixo. Ver Services/SedesDoTorneio. *@
+                <div class="card bg-light border-0 p-3 mb-3">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="chkMaisDeUmClube"
+                               style="transform: scale(1.3); margin-right: 10px;"
+                               onchange="pdzAlternarSedes()">
+                        <label class="form-check-label fw-bold" for="chkMaisDeUmClube" style="color: var(--pdz-ink);">
+                            <i class="bi bi-geo-alt-fill"></i> Este torneio acontece em mais de um clube
+                        </label>
+                    </div>
+                    <div class="small text-muted mt-1">
+                        Cada categoria fica inteira num clube, e a grade nunca manda um jogo dela
+                        pro outro — nem quando o horário lota.
+                    </div>
+
+                    <div id="pdzBlocoSedes" style="display:none;" class="mt-3">
+                        <label class="form-label small fw-bold mb-1">Os outros clubes deste torneio</label>
+                        <div id="pdzListaDeSedes" class="d-flex flex-column gap-2"></div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="pdzAdicionarSede()">
+                            <i class="bi bi-plus-lg"></i> Adicionar clube
+                        </button>
+
+                        <div class="mt-3" style="max-width: 320px;">
+                            <label class="form-label small fw-bold mb-1" for="minutosParaTrocarDeClube">
+                                Tempo pra ir de um clube ao outro (min)
+                            </label>
+                            @* Quem joga duas categorias em clubes diferentes precisa desta folga
+                               entre um jogo e o outro. É folga MOLE de propósito: se respeitá-la
+                               deixasse uma quadra vazia, a grade marca assim mesmo — a prioridade
+                               é nenhuma quadra parar. Ver Services/GradeDeJogos.Encaixar. *@
+                            <input type="number" min="0" max="240" class="form-control form-control-sm"
+                                   id="minutosParaTrocarDeClube" name="MinutosParaTrocarDeClube"
+                                   value="@(Model.MinutosParaTrocarDeClube > 0 ? Model.MinutosParaTrocarDeClube : 30)" />
+                            <small class="text-muted d-block mt-1">
+                                Só vale pra quem joga duas categorias em clubes diferentes. Zero desliga.
+                            </small>
+                        </div>
                     </div>
                 </div>
+
+                <div class="row mb-3">
+                    <div class="col-12">
+                        <label class="form-label fw-bold small">Nome de cada Quadra (opcional)</label>
+                        <div id="camposNomesQuadras" class="row g-2"></div>
+                    </div>
+                </div>
+
+                @* ── EM QUE CLUBE CADA CATEGORIA JOGA ────────────────────────────────────────
+                   Só aparece com "mais de um clube" marcado lá em cima. Não é `<details>` como a
+                   preferência de quadra logo acima: preferência é enfeite e pode ficar fechada,
+                   isto aqui é a metade que falta da decisão de fazer o torneio em duas sedes —
+                   sem preencher, todas as categorias jogam em qualquer lugar e a segunda sede
+                   não serve pra nada. Fica aberta, à vista.
+
+                   ⚠️ NÃO CONFUNDIR COM A PREFERÊNCIA. Preferir a central e não conseguir custa
+                   uma quadra pior; "preferir" o clube e não conseguir manda o jogador pro outro
+                   lado da cidade. Por isso são dois mecanismos separados — ver
+                   Services/SedesDoTorneio e Services/PreferenciaDeQuadra. *@
+                <div class="card bg-light border-0 p-3 mb-2" id="pdzSedeDaCategoria" style="display:none;">
+                    <div class="fw-bold" style="color: var(--pdz-ink);">
+                        <i class="bi bi-geo-alt-fill"></i> Em que clube cada categoria joga
+                    </div>
+                    <p class="small text-muted mt-2 mb-2">
+                        Os jogos da categoria ficam <strong>só nas quadras desse clube</strong>, do
+                        primeiro ao último — inclusive depois do chaveamento. Em branco = joga em
+                        qualquer quadra do torneio.
+                    </p>
+                    <div id="pdzSedeDaCategoriaTabela" class="table-responsive"></div>
+                </div>
+
+                @* ── QUADRA PREFERENCIAL POR CATEGORIA ──────────────────────────────────
+                   Todo clube tem A quadra: a do meio, a com arquibancada, a que tem câmera.
+                   É nela que o organizador quer a 1ª categoria — e até aqui quem jogava na
+                   melhor quadra era quem calhasse de estar antes na fila de jogos, porque a
+                   grade dava sempre a primeira livre do horário.
+
+                   RECOLHIDA de propósito, e não escondida atrás de um "avançado": a imensa
+                   maioria dos torneios não usa isso, e uma tabela de categorias × quadras
+                   aberta no meio do formulário mais longo do sistema atrapalharia todos eles.
+                   Quem precisa, abre — e a linha de resumo já diz o que tem lá dentro.
+
+                   Ela se monta ao ABRIR (e a cada mudança nas categorias e nas quadras),
+                   porque depende das duas: sem categoria marcada e sem quantidade de quadras
+                   não há tabela nenhuma pra desenhar. *@
+                <details class="card bg-light border-0 p-3 mb-2" id="pdzPreferenciaQuadra">
+                    <summary class="fw-bold" style="color: var(--pdz-ink); cursor: pointer;">
+                        <i class="bi bi-star-fill"></i> Quadra preferencial por categoria
+                        <span class="text-muted small fw-normal">— opcional: a quadra boa pras categorias mais altas</span>
+                    </summary>
+                    <p class="small text-muted mt-2 mb-2">
+                        Marque em que quadra cada categoria <strong>deve jogar de preferência</strong>.
+                        Os jogos dessa categoria vão pra lá primeiro, e as outras categorias só ocupam
+                        essa quadra quando não sobrar nenhuma outra livre no horário —
+                        <strong>quadra parada atrasaria o torneio inteiro</strong>. Deixe tudo em branco
+                        pra continuar como sempre foi: a primeira quadra livre de cada horário.
+                    </p>
+                    <div id="pdzPreferenciaQuadraTabela" class="table-responsive"></div>
+                </details>
+                    </div>
+                </details>
 
                 @* CATEGORIA DE TIMES: times se enfrentando, como se fossem duplas — grupos e
                    mata-mata, dividindo as mesmas quadras e horários das outras categorias.
@@ -1620,7 +1669,11 @@
                         as Padelizou.ViewModels.CategoriaDeTimesCopiadaVM;
                     bool temTimesCopiado = timesCopiado != null;
                 }
-                <div class="card bg-light border-0 p-3 mb-2" id="cardCategoriaTimes">
+                <details class="card border mb-2 pdz-etapa pdz-gaveta" id="cardCategoriaTimes">
+                    <summary class="card-header bg-transparent border-0 py-3 d-flex justify-content-between align-items-center gap-2">
+                        @{ CabecaDaGaveta("cardCategoriaTimes", "Categoria de times", "Não tem"); }
+                    </summary>
+                    <div class="card-body pt-0">
                     <div class="form-check mb-2">
                         <input class="form-check-input border-secondary" type="checkbox" name="categoriaDeTimes"
                                value="true" id="chkCategoriaTimes" checked="@temTimesCopiado"
@@ -1655,59 +1708,8 @@
                                    class="form-control form-control-sm" style="width: 120px;" />
                         </div>
                     </div>
-                </div>
-
-                @* ── QUADRA PREFERENCIAL POR CATEGORIA ──────────────────────────────────
-                   Todo clube tem A quadra: a do meio, a com arquibancada, a que tem câmera.
-                   É nela que o organizador quer a 1ª categoria — e até aqui quem jogava na
-                   melhor quadra era quem calhasse de estar antes na fila de jogos, porque a
-                   grade dava sempre a primeira livre do horário.
-
-                   RECOLHIDA de propósito, e não escondida atrás de um "avançado": a imensa
-                   maioria dos torneios não usa isso, e uma tabela de categorias × quadras
-                   aberta no meio do formulário mais longo do sistema atrapalharia todos eles.
-                   Quem precisa, abre — e a linha de resumo já diz o que tem lá dentro.
-
-                   Ela se monta ao ABRIR (e a cada mudança nas categorias e nas quadras),
-                   porque depende das duas: sem categoria marcada e sem quantidade de quadras
-                   não há tabela nenhuma pra desenhar. *@
-                <details class="card bg-light border-0 p-3 mb-2" id="pdzPreferenciaQuadra">
-                    <summary class="fw-bold" style="color: var(--pdz-ink); cursor: pointer;">
-                        <i class="bi bi-star-fill"></i> Quadra preferencial por categoria
-                        <span class="text-muted small fw-normal">— opcional: a quadra boa pras categorias mais altas</span>
-                    </summary>
-                    <p class="small text-muted mt-2 mb-2">
-                        Marque em que quadra cada categoria <strong>deve jogar de preferência</strong>.
-                        Os jogos dessa categoria vão pra lá primeiro, e as outras categorias só ocupam
-                        essa quadra quando não sobrar nenhuma outra livre no horário —
-                        <strong>quadra parada atrasaria o torneio inteiro</strong>. Deixe tudo em branco
-                        pra continuar como sempre foi: a primeira quadra livre de cada horário.
-                    </p>
-                    <div id="pdzPreferenciaQuadraTabela" class="table-responsive"></div>
-                </details>
-
-                @* ── EM QUE CLUBE CADA CATEGORIA JOGA ────────────────────────────────────────
-                   Só aparece com "mais de um clube" marcado lá em cima. Não é `<details>` como a
-                   preferência de quadra logo acima: preferência é enfeite e pode ficar fechada,
-                   isto aqui é a metade que falta da decisão de fazer o torneio em duas sedes —
-                   sem preencher, todas as categorias jogam em qualquer lugar e a segunda sede
-                   não serve pra nada. Fica aberta, à vista.
-
-                   ⚠️ NÃO CONFUNDIR COM A PREFERÊNCIA. Preferir a central e não conseguir custa
-                   uma quadra pior; "preferir" o clube e não conseguir manda o jogador pro outro
-                   lado da cidade. Por isso são dois mecanismos separados — ver
-                   Services/SedesDoTorneio e Services/PreferenciaDeQuadra. *@
-                <div class="card bg-light border-0 p-3 mb-2" id="pdzSedeDaCategoria" style="display:none;">
-                    <div class="fw-bold" style="color: var(--pdz-ink);">
-                        <i class="bi bi-geo-alt-fill"></i> Em que clube cada categoria joga
                     </div>
-                    <p class="small text-muted mt-2 mb-2">
-                        Os jogos da categoria ficam <strong>só nas quadras desse clube</strong>, do
-                        primeiro ao último — inclusive depois do chaveamento. Em branco = joga em
-                        qualquer quadra do torneio.
-                    </p>
-                    <div id="pdzSedeDaCategoriaTabela" class="table-responsive"></div>
-                </div>
+                </details>
 
                 <hr class="my-4" />
                 @* Publicar sobe a capa, cria o torneio, as categorias e as quadras: leva alguns
@@ -1789,6 +1791,76 @@
             el.style.display = isUnico ? 'none' : 'block';
         });
     }
+
+    // O campo de vagas só existe pra categoria marcada.
+    function pdzVagas() {
+        var alguma = false;
+        document.querySelectorAll('[data-vagas-de]').forEach(function (caixa) {
+            caixa.hidden = !document.getElementById('cat_' + caixa.dataset.vagasDe).checked;
+            alguma = alguma || !caixa.hidden;
+        });
+        document.getElementById('pdzVagas').hidden = !alguma;
+    }
+
+    // O que cada gaveta fechada diz. Sai do que está nos campos AGORA: vale pro torneio novo, pro
+    // copiado e pro que voltou recusado.
+    function pdzResumos() {
+        var liga = function (id) { var e = document.getElementById(id); return !!(e && e.checked); };
+        var valor = function (nome) { var e = document.querySelector('#pdzFormCriacao [name="' + nome + '"]'); return e ? e.value.trim() : ''; };
+        var escolha = function (nome) { var e = document.querySelector('#pdzFormCriacao [name="' + nome + '"]:checked'); return e ? e.value : ''; };
+        var junta = function (partes) { var t = partes.filter(Boolean).join(', '); return t.charAt(0).toUpperCase() + t.slice(1); };
+
+        var sets = valor('SetsFaseGrupos'), tie = valor('PontosTieBreakGrupos');
+        var americano = pdzFormatoAtual() !== 'Padrao';
+        var time = document.getElementById('timeExclusivoId');
+        var recado = valor('RecadoAosInscritos'), grupo = valor('LinkGrupoWhatsApp');
+        var placar = { Organizacao: 'placar pela organização', JogadoresEmQuadra: 'placar por quem está jogando', Inscritos: 'placar por qualquer inscrito' };
+        var palpite = { Todas: 'palpitômetro', Masculina: 'palpitômetro só nas masculinas', Feminina: 'palpitômetro só nas femininas' };
+
+        var frases = {
+            pdzGavetaFormato: junta([
+                liga('pdzTreta') && 'treta',
+                sets + (sets === '1' ? ' set ' : ' sets ') + (liga('contagemSoma') ? 'com soma de ' : 'até ') + valor('GamesFaseGrupos') + ' games',
+                tie === '0' ? 'sem tie-break' : tie === '10' ? 'super tie-break de 10' : 'tie-break de 7',
+                !liga('formatoUnico') && 'muda por fase']),
+            pdzGavetaAcesso: junta([
+                liga('restritoSwitch') ? 'só com chave' : time && time.value ? '' : 'aberto a todos',
+                time && time.value && 'só do time ' + time.options[time.selectedIndex].text.trim(),
+                valor('LimiteDuplasTotal') ? 'até ' + valor('LimiteDuplasTotal') + ' duplas' : 'sem limite de duplas',
+                !liga('abrirInscricoes') && 'inscrições ainda fechadas',
+                liga('ocultoCheck') && 'oculto',
+                liga('createRankingRs') && 'confere no ranking']),
+            pdzGavetaAvisos: junta([recado && 'recado escrito', grupo && 'grupo do WhatsApp']) || 'Nenhum recado',
+            pdzGavetaDia: junta([
+                !americano && liga('checkInSwitch') && 'check-in',
+                !americano && liga('mvpSwitch') && 'MVP',
+                !americano && palpite[escolha('PalpitometroEm')],
+                !americano && placar[escolha('QuemMarcaPlacar')],
+                liga('registroSwitch') && 'equipe pedida pra lançar os resultados']) || 'Nada marcado',
+            pdzGavetaQuadras: junta([
+                liga('chkMaisDeUmClube') ? 'mais de um clube' : 'um clube só',
+                document.querySelector('[name="quadrasPreferidas"]:checked') ? 'com quadra preferida' : 'sem quadra preferida']),
+            cardCategoriaTimes: liga('chkCategoriaTimes') ? valor('quantidadeTimes') + ' times' : 'Não tem'
+        };
+        Object.keys(frases).forEach(function (id) {
+            var alvo = document.querySelector('[data-resumo="' + id + '"]');
+            if (alvo) alvo.textContent = frases[id];
+        });
+    }
+
+    // Por último de propósito (o `load` vem depois de todo DOMContentLoaded da página): o formulário
+    // copiado ou recusado já chega com caixas marcadas, e os blocos delas precisam aparecer.
+    window.addEventListener('load', function () {
+        toggleFases();
+        toggleImpedimentos();
+        toggleOculto();
+        if (document.getElementById('registroSwitch')) toggleRegistro();
+        var atualizar = function () { pdzVagas(); pdzResumos(); };
+        ['input', 'change'].forEach(function (e) {
+            document.getElementById('pdzFormCriacao').addEventListener(e, atualizar);
+        });
+        atualizar();
+    });
 
     // O turno de QUINTA só existe em torneio que começa na quinta (pedido do Chakra,
     // 06/08/2026: quinta a domingo). Some quando a data muda pra outro dia — e desmarca
@@ -2065,8 +2137,7 @@
         var sedes = pdzMaisDeUmClube() ? pdzSedesEscolhidas() : [];
         var categorias = Array.from(document.querySelectorAll('input[name="categoriasSelecionadas"]:checked'))
             .map(function (c) {
-                var rotulo = document.querySelector('label[for="' + c.id + '"]');
-                return { id: c.value, nome: rotulo ? rotulo.textContent.trim() : c.value };
+                return { id: c.value, nome: c.dataset.nome };
             });
 
         if (sedes.length < 2 || categorias.length === 0) {
@@ -2113,6 +2184,9 @@
     // nem a categoria do torneio nem a quadra existem ainda: as duas nascem neste mesmo POST.
     // Quem traduz posição em Id é o servidor, logo depois de criá-las (ver
     // TorneiosController.Criacao e Services/PreferenciaDeQuadra.Ler).
+    // As que voltaram de uma recusa.
+    var pdzPreferidas = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(ViewBag.QuadrasPreferidas as string[] ?? []));
+
     function montarPreferenciaDeQuadra() {
         var alvo = document.getElementById('pdzPreferenciaQuadraTabela');
         if (!alvo) return;
@@ -2121,14 +2195,14 @@
         // corrigiu o nome de uma quadra ou marcou mais uma categoria.
         var marcadas = {};
         alvo.querySelectorAll('input:checked').forEach(function (c) { marcadas[c.value] = true; });
+        pdzPreferidas.forEach(function (v) { marcadas[v] = true; });
 
         var quadras = Array.from(document.querySelectorAll('#camposNomesQuadras input'))
             .map(function (i, pos) { return (i.value || '').trim() || i.placeholder || ('Quadra ' + (pos + 1)); });
 
         var categorias = Array.from(document.querySelectorAll('input[name="categoriasSelecionadas"]:checked'))
             .map(function (c) {
-                var rotulo = document.querySelector('label[for="' + c.id + '"]');
-                return { id: c.value, nome: rotulo ? rotulo.textContent.trim() : c.value };
+                return { id: c.value, nome: c.dataset.nome };
             });
 
         if (quadras.length === 0 || categorias.length === 0) {
@@ -2138,6 +2212,7 @@
             return;
         }
 
+        pdzPreferidas = [];   // já estão na tabela: daqui pra frente vale o que a pessoa marcar
         var html = '<table class="table table-sm align-middle mb-0"><thead><tr><th class="small">Categoria</th>';
         quadras.forEach(function (nome) {
             html += '<th class="small text-center">' + pdzEscapar(nome) + '</th>';
@@ -2361,6 +2436,8 @@
         // desmarcados também, pra não submeter uma flag ligada que a tela escondeu.
         mostrar('blocoCheckIn', !algumAmericano);
         mostrar('blocoImpedimentos', !algumAmericano);
+        // Sem o pedido de equipe, no Americano esta gaveta abriria vazia.
+        mostrar('pdzGavetaDia', !algumAmericano || !!document.getElementById('registroSwitch'));
         mostrar('blocoRankingRs', !algumAmericano);
         if (algumAmericano) {
             ['checkInSwitch', 'impSwitch', 'createRankingRs'].forEach(function (id) {
@@ -2771,6 +2848,7 @@
             var falta = document.getElementById('pdzFaltaPreencher');
             function nomeDoCampo(el) {
                 var rotulo = el.id ? document.querySelector('label[for="' + el.id + '"]') : null;
+                if (!rotulo && el.previousElementSibling && el.previousElementSibling.tagName === 'LABEL') rotulo = el.previousElementSibling;
                 if (!rotulo) {
                     var bloco = el.closest('[class*="col-"], .mb-3, .card, .form-check');
                     rotulo = bloco ? bloco.querySelector('label') : null;

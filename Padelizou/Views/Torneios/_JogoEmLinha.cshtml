@@ -454,40 +454,29 @@
                 }
             </span>
         }
-        else if (podeMarcarSemSerDaMesa)
+        else if (podeMarcarSemSerDaMesa && !Model.Finalizada)
         {
             <span class="pdz-jl-acoes">
-                @if (!Model.Finalizada)
-                {
-                    @* O mesmo play do organizador: dar a largada no próprio jogo faz parte
-                       de marcar o placar quando o torneio abriu essa porta. *@
-                    <form asp-controller="Partidas" asp-action="ColocarNoAr" asp-route-id="@jogo.Id" asp-route-voltarPara="@ViewData["TargetAction"]" method="post">
+                @* O mesmo play do organizador: dar a largada no próprio jogo faz parte
+                   de marcar o placar quando o torneio abriu essa porta. Encerrado o jogo, o
+                   lápis some daqui: corrigir é da organização (Services/QuemMarcaOPlacar). *@
+                <form asp-controller="Partidas" asp-action="ColocarNoAr" asp-route-id="@jogo.Id" asp-route-voltarPara="@ViewData["TargetAction"]" method="post">
                     <partial name="_CampoDosFiltros" />
-                        @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-sm btn-success" title="Começar o jogo" aria-label="Começar o jogo">
-                            <i class="bi bi-play-fill"></i>
-                        </button>
-                    </form>
-                }
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-sm btn-success" title="Começar o jogo" aria-label="Começar o jogo">
+                        <i class="bi bi-play-fill"></i>
+                    </button>
+                </form>
                 <a asp-controller="Partidas" asp-action="ControlePlacar" asp-route-id="@jogo.Id" asp-route-voltarPara="@(ViewData["TargetAction"] as string)"
-                   class="btn btn-sm btn-outline-secondary"
-                   title="@(Model.Finalizada ? "Corrigir placar" : "Marcar placar")"
-                   aria-label="@(Model.Finalizada ? "Corrigir placar" : "Marcar placar")">
+                   class="btn btn-sm btn-outline-secondary" title="Marcar placar" aria-label="Marcar placar">
                     <i class="bi bi-pencil"></i>
                 </a>
-                @if (Model.Finalizada && !string.IsNullOrEmpty(jogo.LinkTransmissao))
-                {
-                    <a href="@jogo.LinkTransmissao" target="_blank" rel="noopener"
-                       class="btn btn-sm btn-outline-secondary" title="Assistir" aria-label="Assistir">
-                        <i class="bi bi-play-btn"></i>
-                    </a>
-                }
             </span>
         }
-        else if (Model.Finalizada && !string.IsNullOrEmpty(jogo.LinkTransmissao))
+        else if (Model.Finalizada && TransmissaoDaQuadra.Endereco(jogo.LinkTransmissao) is { } transmissao)
         {
             <span class="pdz-jl-acoes">
-                <a href="@jogo.LinkTransmissao" target="_blank" rel="noopener"
+                <a href="@transmissao" target="_blank" rel="noopener"
                    class="btn btn-sm btn-outline-secondary" title="Assistir" aria-label="Assistir">
                     <i class="bi bi-play-btn"></i>
                 </a>

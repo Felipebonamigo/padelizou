@@ -12,7 +12,7 @@
     {
         1 => "<span class=\"badge bg-warning text-dark\">1º</span>",
         2 => "<span class=\"badge bg-secondary\">2º</span>",
-        3 => "<span class=\"badge\" style=\"background:#cd7f32;color:#fff;\">3º</span>",
+        3 => "<span class=\"badge\" style=\"background:#cd7f32;color:#1C2742;\">3º</span>",
         _ => $"<span class=\"text-muted\">{pos}º</span>"
     };
 
@@ -83,7 +83,7 @@
 <div class="container mt-3 mb-5">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
         <div>
-            <h2 class="pdz-section-title mb-1"><i class="bi bi-award-fill text-warning"></i> Ranking</h2>
+            <h1 class="h2 pdz-section-title mb-1"><i class="bi bi-award-fill text-warning"></i> Ranking</h1>
             @* ⚠️ Esta frase é uma PROMESSA, e ela tem que continuar verdadeira pra quem está
                lendo. A aba Desafios não sai de torneio — então a exceção só aparece pra quem
                tem a aba. Pra quem não tem, a promessa é inteira, sem asterisco em nada. *@
@@ -114,7 +114,7 @@
         @if (torneiosList.Any())
         {
             <div class="d-flex gap-2 flex-wrap align-items-center">
-                <select class="form-select form-select-sm rounded-pill" style="max-width: 240px;"
+                <select class="form-select form-select-sm rounded-pill" style="max-width: 240px;" aria-label="Ver ranking de um torneio"
                         onchange="if(this.value) window.location.href='/Jogadores/Ranking?torneioId=' + this.value; else window.location.href='/Jogadores/Ranking';">
                     <option value="">Ver ranking de um torneio…</option>
                     @foreach (var t in torneiosList)
@@ -134,7 +134,7 @@
         <span class="text-muted small fw-semibold"><i class="bi bi-geo-alt-fill"></i> Local:</span>
 
         <!-- Estado: trocar o estado zera as cidades (elas são de outro estado) -->
-        <select id="filtroEstado" class="form-select form-select-sm" style="max-width: 160px;"
+        <select id="filtroEstado" class="form-select form-select-sm" style="max-width: 160px;" aria-label="Estado"
                 onchange="if(this.value !== undefined) window.location.href = this.value">
             <option value="@UrlLocal(Model, null, new string[0], Model.Periodo, Model.TorneioSelecionadoId)" selected="@(Model.Estado == null)">Brasil todo</option>
             @foreach (var uf in Model.EstadosDisponiveis)
@@ -156,7 +156,7 @@
         <!-- Adicionar mais uma cidade (some as já escolhidas) -->
         @if (cidadesRestantes.Any())
         {
-            <select class="form-select form-select-sm" style="max-width: 220px;"
+            <select class="form-select form-select-sm" style="max-width: 220px;" aria-label="Cidade"
                     onchange="if(this.value) window.location.href = this.value">
                 <option value="">@(Model.Cidades.Any() ? "+ Adicionar cidade" : "Todas as cidades")</option>
                 @foreach (var c in cidadesRestantes)
@@ -343,7 +343,7 @@
 
                 <!-- Dropdown de categorias: escolher uma vira chip ao lado e some do dropdown -->
                 <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
-                    <select id="pdzCatSelect" class="form-select form-select-sm" style="max-width: 280px;">
+                    <select id="pdzCatSelect" class="form-select form-select-sm" style="max-width: 280px;" aria-label="Filtrar por categoria">
                         <option value="">— filtrar por categoria —</option>
                         @foreach (var nome in Model.TodasCategorias)
                         {

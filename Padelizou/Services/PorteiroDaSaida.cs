@@ -20,6 +20,9 @@ public class PorteiroDaSaida
 {
     private readonly HashSet<string> _permitidos;
 
+    // Ambiente de teste sem lista: não sai nada pra ninguém.
+    private readonly bool _fechada;
+
     public PorteiroDaSaida(IOptions<EntregaSettings> settings, IOptions<BetaSettings> beta,
         ILogger<PorteiroDaSaida> logger)
     {
@@ -27,40 +30,39 @@ public class PorteiroDaSaida
             .Select(Normalizar)
             .OfType<string>()
             .ToHashSet();
+        _fechada = beta.Value.AmbienteDeTeste && _permitidos.Count == 0;
 
+        // ⚠️ LISTA VAZIA NO AMBIENTE DE TESTE FECHA A SAÍDA.
+        //
+        // 🐛 01/09/2026: o drop-in do dev tinha `Environment=" Entrega__SoPara__2=..."` — espaço
+        // à esquerda, barra no fim. O processo subiu sem a variável e ninguém soube de nada. Uma
+        // malformação que apagasse as linhas restantes deixaria a lista vazia, que até 25/12/2026
+        // queria dizer "libera tudo" — e o dev roda com cópia do banco de produção: o ensaio
+        // mandaria e-mail, WhatsApp e push pra gente de verdade. Um aviso no log não segurava nada.
+        //
+        // Só no ambiente que se declarou de teste: produção roda sem a lista todo santo dia.
+        if (_fechada)
+        {
+            logger.LogWarning(
+                "SAÍDA FECHADA neste ambiente de TESTE: `Entrega:SoPara` está vazia, então e-mail, WhatsApp e push " +
+                "não saem pra ninguém. Pra receber os avisos do ensaio, ponha os destinos na lista (drop-in do systemd: " +
+                "variável malformada some sem erro nenhum).");
+        }
         // No start, uma vez, e em Warning: ambiente que cala mensagem tem que dizer isso na
         // primeira tela do log. Descobrir a restrição depois, caçando por que o e-mail não
         // chegou, é caro; descobrir lendo o start é de graça.
-        if (Restringindo)
+        else if (Restringindo)
         {
             logger.LogWarning(
                 "SAÍDA RESTRITA neste ambiente: e-mail, WhatsApp e push só saem pros {Quantos} destinos de Entrega:SoPara. " +
                 "O resto é registrado no log e descartado.", _permitidos.Count);
-        }
-        // ⚠️ E O CONTRÁRIO, que é o estado silencioso e o perigoso.
-        //
-        // 🐛 01/09/2026: o drop-in do dev tinha `Environment=" Entrega__SoPara__2=..."` — espaço
-        // à esquerda, barra no fim. O processo subiu sem a variável e ninguém soube de nada.
-        // Ali a lista ficou com dois destinos e a falha foi fechada; o degrau seguinte não é:
-        // lista VAZIA quer dizer libera tudo, e o dev roda com cópia do banco de produção.
-        // Uma malformação que apagasse as linhas restantes faria o ambiente de teste mandar
-        // e-mail, WhatsApp e push pra gente de verdade, calado.
-        //
-        // Só no ambiente que se declarou de teste: produção roda sem a chave todo santo dia, e
-        // Warning permanente é Warning que ninguém lê.
-        else if (beta.Value.AmbienteDeTeste)
-        {
-            logger.LogWarning(
-                "SAÍDA LIBERADA num ambiente de TESTE: `Entrega:SoPara` está vazia, então e-mail, " +
-                "WhatsApp e push saem pra QUALQUER destino do banco — que aqui é cópia da produção. " +
-                "Confira o drop-in do systemd: variável malformada some sem erro nenhum.");
         }
     }
 
     // Produção roda com a lista vazia, e aqui isso significa "porteiro sem trabalho": o
     // `PodeSair` devolve true sem olhar nada. É o que torna esta classe segura de existir no
     // caminho de todo e-mail do sistema.
-    public bool Restringindo => _permitidos.Count > 0;
+    public bool Restringindo => _fechada || _permitidos.Count > 0;
 
     public bool PodeSair(string? destino)
     {

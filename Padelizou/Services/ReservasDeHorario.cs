@@ -52,10 +52,15 @@ public static class ReservasDeHorario
 
     // ATÉ ONDE O TORNEIO JÁ CHEGOU: o horário do último jogo que já aconteceu ou está em quadra.
     // Nulo = nada rolou ainda, e aí não há passado nenhum pra proteger.
+    //
+    // ⚠️ O RESOLVIDO ANTES DA HORA CONTA PELA HORA EM QUE FOI (25/12/2026): o jogo das 18h adiantado, ou
+    // com W.O., às 13h30 não leva o torneio até as 18h — e, levando, toda promessa entre um e outro
+    // deixava de valer. Atraso continua sem mexer em nada: vale a hora prevista.
     public static DateTime? RelogioDoTorneio(IEnumerable<Partida> jogos) =>
         jogos
             .Where(p => (p.Status == "Finalizada" || p.Status == "AoVivo") && p.HorarioPrevisto != null)
-            .Select(p => (DateTime?)p.HorarioPrevisto!.Value)
+            .Select(p => (p.HorarioFimReal ?? p.HorarioInicioReal) is { } real && real < p.HorarioPrevisto
+                ? real : p.HorarioPrevisto)
             .DefaultIfEmpty(null)
             .Max();
 

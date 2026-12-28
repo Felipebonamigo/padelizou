@@ -165,10 +165,11 @@ public class ColocarNoArTests
     }
 
     [Fact]
-    public async Task Partida_ja_finalizada_volta_pro_ar_sem_perder_o_inicio_original()
+    public async Task O_play_num_jogo_que_ja_acabou_nao_reabre_o_jogo()
     {
-        // Caso real: o organizador finaliza sem querer e precisa desfazer na hora, com os
-        // jogadores ainda na quadra. O horário de início não pode ser reescrito.
+        // Lista aberta há minutos: o jogo começou e acabou, e o play continuava na tela. O toque
+        // tirava o jogo de Finalizada e deixava vencedor, Padelímetro e fase seguinte de pé. Quem
+        // desfaz um resultado é o Reabrir (DesfazerDoJogoTests), que desfaz isso tudo junto.
         using var ctx = TestInfra.NovoContexto();
         var (partida, organizador, _) = MontarAgendada(ctx);
 
@@ -179,11 +180,13 @@ public class ColocarNoArTests
         emBanco.HorarioFimReal = new DateTime(2026, 9, 4, 19, 48, 0);
         await ctx.SaveChangesAsync();
 
-        await NovoController(ctx, organizador.Id).ColocarNoAr(partida.Id);
+        var controller = NovoController(ctx, organizador.Id);
+        await controller.ColocarNoAr(partida.Id);
 
-        var salva = await ctx.Partidas.FindAsync(partida.Id);
-        Assert.Equal("AoVivo", salva!.Status);
+        var salva = await ctx.Partidas.AsNoTracking().SingleAsync(p => p.Id == partida.Id);
+        Assert.Equal("Finalizada", salva.Status);
         Assert.Equal(inicioOriginal, salva.HorarioInicioReal);
-        Assert.Null(salva.HorarioFimReal);
+        Assert.NotNull(salva.HorarioFimReal);
+        Assert.Contains("Reabrir", controller.TempData["Erro"]?.ToString());
     }
 }

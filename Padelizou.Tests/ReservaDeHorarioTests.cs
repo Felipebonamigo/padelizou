@@ -113,6 +113,36 @@ public class ReservaDeHorarioTests
         return TestInfra.NovoTorneiosController(c.Ctx, c.Organizador.Id);
     }
 
+    // ATÉ ONDE O TORNEIO JÁ CHEGOU (25/12/2026): o jogo das 18:00 resolvido às 13:30 — W.O. ou jogo
+    // adiantado — levava o relógio pras 18:00, e toda promessa entre 14:00 e 18:00 deixava de valer. O que
+    // acaba na hora ou atrasado continua contando pela hora prevista.
+    [Theory]
+    [InlineData("13:30", "14:00", EncerramentoPorWo.Motivo)]
+    [InlineData("18:15", "18:00", EncerramentoPorWo.Motivo)]
+    [InlineData("13:30", "14:00", null)]
+    [InlineData("18:50", "18:00", null)]
+    public void Jogo_resolvido_antes_da_hora_nao_adianta_o_relogio(string acabouAs, string relogio, string? motivo)
+    {
+        var jogos = new[]
+        {
+            new Partida { Status = "AoVivo", HorarioPrevisto = As("14:00") },
+            new Partida
+            {
+                Status = "Finalizada", MotivoDoEncerramento = motivo,
+                HorarioPrevisto = As("18:00"), HorarioFimReal = As(acabouAs),
+            },
+        };
+
+        Assert.Equal(As(relogio), ReservasDeHorario.RelogioDoTorneio(jogos));
+    }
+
+    [Theory]
+    [InlineData("13:30", "13:30")]   // chamado antes da hora: o torneio está às 13:30
+    [InlineData("19:10", "18:00")]   // atrasado: vale a hora prevista
+    public void Jogo_em_quadra_antes_da_hora_nao_adianta_o_relogio(string entrouAs, string relogio) =>
+        Assert.Equal(As(relogio), ReservasDeHorario.RelogioDoTorneio(
+            [new Partida { Status = "AoVivo", HorarioPrevisto = As("18:00"), HorarioInicioReal = As(entrouAs) }]));
+
     // A prévia como a aba Jogos entrega — pelo mesmo caminho da tela.
     private static async Task<List<JogoQueVem>> PreviaAsync(Cenario c)
     {

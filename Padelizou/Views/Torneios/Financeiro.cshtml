@@ -275,8 +275,17 @@
 
                             @if (Model.PodeVerDinheiro)
                             {
-                                <span class="fw-bold text-nowrap @(c.Pago ? "text-success" : "text-danger")">
-                                    @c.Valor.ToString("C", ptBr)
+                                @* Metade paga mostra o que FALTA, com o total embaixo: é quanto cobrar. *@
+                                <span class="fw-bold text-nowrap text-end @(c.Pago ? "text-success" : "text-danger")">
+                                    @if (c.Entrou > 0m && c.Falta > 0m)
+                                    {
+                                        <text>falta @c.Falta.ToString("C", ptBr)</text>
+                                        <small class="d-block fw-normal text-muted">de @c.Valor.ToString("C", ptBr)</small>
+                                    }
+                                    else
+                                    {
+                                        @c.Valor.ToString("C", ptBr)
+                                    }
                                 </span>
                             }
                             else
@@ -287,12 +296,10 @@
                                    que o organizador decide de quem cobrar. Sem ele, a dupla que
                                    quitou só uma parte saía da cobrança como se não devesse nada —
                                    foi o que o Lucas relatou no NATA PADEL TOUR. *@
-                                var faltaNaLinha = Padelizou.Services.QuitacaoDaInscricao.Falta(c.Valor, c.JaPago);
-                                var parcial = Padelizou.Services.QuitacaoDaInscricao.Parcial(c.Valor, c.JaPago);
-                                @if (parcial)
+                                @if (c.Entrou > 0m && c.Falta > 0m)
                                 {
                                     <span class="badge rounded-pill text-nowrap bg-warning text-dark">
-                                        pagou @c.JaPago.ToString("C") — falta @faltaNaLinha.ToString("C")
+                                        pagou uma parte
                                     </span>
                                 }
                                 else
@@ -309,7 +316,7 @@
                             @if (Model.PodeVerDinheiro && !c.Pago && !string.IsNullOrWhiteSpace(c.Celular))
                             {
                                 var texto = $"Oi {c.PrimeiroNome}! Sua inscrição em {Model.Torneio.Nome} "
-                                          + $"({c.Categoria}) é {c.Valor.ToString("C", ptBr)}."
+                                          + $"({c.Categoria}) {(c.Entrou > 0m ? "ainda falta" : "é")} {c.Falta.ToString("C", ptBr)}."
                                           + (string.IsNullOrWhiteSpace(Model.Torneio.ChavePixOrganizador)
                                              ? ""
                                              : $" Pix: {Model.Torneio.ChavePixOrganizador}");
@@ -356,6 +363,15 @@
                     que o dinheiro entra, então não há nada pra marcar aqui.
                 </text>
             }
+        </div>
+    }
+
+    @if (Model.PodeVerDinheiro && Model.ADevolver > 0)
+    {
+        <div class="alert alert-danger">
+            <strong>@Model.ADevolver.ToString("C", ptBr) a devolver.</strong>
+            Alguém pagou quando já não dava pra se inscrever.
+            <a asp-controller="Pagamentos" asp-action="Meus" class="alert-link">Abrir Pagamentos</a>
         </div>
     }
 

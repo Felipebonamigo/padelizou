@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using padelizou.Models;
 using Padelizou.Models;
 
@@ -161,6 +162,44 @@ public static class FechamentoDoMes
             Vencimento = Vencimento(ano, mes, diaVencimento, agora),
             Status = Aberta,
         };
+
+    // A CONTA FOI PAGA, na mão ou pelo app, E AS AULAS DELA VÃO JUNTO. Sem isto a conta diz "paga" e cada aula
+    // do mês continua "a cobrar" no Financeiro. O carimbo é o MESMO instante da conta: é por ele que
+    // ReabrirFatura sabe quais aulas esta baixa marcou.
+    //
+    // ⚠️ SÓ AS QUE AINDA NÃO ESTAVAM PAGAS: a acertada por fora antes do fechamento nem entrou na conta
+    // (EntraNaConta), e a data dela é a do recebimento que o professor registrou. Quem chama salva.
+    public static async Task DarBaixaAsync(DbPadelContext ctx, FaturaDoAluno fatura, DateTime agora)
+    {
+        fatura.Status = Paga;
+        fatura.PagaEm = agora;
+        foreach (var aula in (await AulasDaContaAsync(ctx, fatura)).Where(a => a.PagaEm == null))
+            aula.PagaEm = agora;
+    }
+
+    // As aulas que esta conta cobra: mesmo professor, mesma competência, mesmo aluno.
+    //
+    // ⚠️ A identidade do aluno é a de `PrecoDaAula.Chave` (conta quando existe, nome anotado
+    // quando não) — a MESMA do cadastro e do acordo de preço. Comparar `AlunoId` na consulta
+    // deixaria de fora todo aluno avulso, que é a maioria de quem paga por mês.
+    //
+    // O filtro por chave roda em memória de propósito: são as aulas de UM mês de UM
+    // professor, e a alternativa seria repetir a régua de identidade dentro do SQL.
+    public static async Task<List<Aula>> AulasDaContaAsync(DbPadelContext ctx, FaturaDoAluno fatura)
+    {
+        var chave = PrecoDaAula.Chave(fatura.AlunoId, fatura.NomeAvulso);
+
+        var doMes = await ctx.Aulas
+            .Where(a => a.ProfessorId == fatura.ProfessorId
+                        && a.DataHora.Year == fatura.Ano
+                        && a.DataHora.Month == fatura.Mes)
+            .ToListAsync();
+
+        return doMes
+            .Where(a => PrecoDaAula.Chave(a) == chave && a.RecuperaAulaId == null
+                        && (a.Status == PoliticaAula.Realizada || a.CobrarMesmoFaltando))
+            .ToList();
+    }
 
     // O mês só fecha depois de acabar. Fechar março no dia 12 de março geraria uma conta pela
     // metade — e o professor só descobriria quando o aluno reclamasse do valor.

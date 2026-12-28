@@ -143,6 +143,29 @@ public class InserirHorarioNaGradeTests
         Assert.NotNull(controller.TempData["Erro"]);
     }
 
+    // DOIS TOQUES, OU DUAS PESSOAS DA ORGANIZAÇÃO (25/12/2026): o segundo pedido chega com o espaço já
+    // aberto e empurrava todo mundo outra vez.
+    [Theory]
+    [InlineData("esticar")]
+    [InlineData("proximoDia")]
+    public async Task Pedir_de_novo_o_horario_que_ja_foi_aberto_nao_empurra_outra_vez(string seNaoCouber)
+    {
+        var (ctx, torneio, org) = await AprovadoAsync();
+        var corte = new TimeSpan(18, 50, 0);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).InserirHorario(torneio.Id, Quinta, corte, "meio", seNaoCouber);
+        ctx.ChangeTracker.Clear();
+        var aberto = Horarios(ctx, torneio.Id);
+        Assert.DoesNotContain(Quinta.Add(corte), aberto.Values);
+
+        var controller = TestInfra.NovoTorneiosController(ctx, org.Id);
+        await controller.InserirHorario(torneio.Id, Quinta, corte, "meio", seNaoCouber);
+
+        ctx.ChangeTracker.Clear();
+        Assert.Equal(aberto, Horarios(ctx, torneio.Id));
+        Assert.Contains("19:40", controller.TempData["Erro"] as string);
+        Assert.Null(controller.TempData["Sucesso"]);
+    }
+
     [Fact]
     public async Task So_quem_organiza()
     {

@@ -217,4 +217,143 @@ public class PlacarDaMesaTests
         Assert.Equal(6, depois!.GamesDupla1);
         Assert.Equal(2, depois.GamesDupla2);
     }
+
+    // ═══ A MESA E AS OUTRAS TELAS (25/12/2026) ══════════════════════════════════════════════
+    //
+    // Só a Mesa carimbava a hora do placar. O celular sem sinal guardava 3 x 2 das 10h00, a
+    // organização chegava a 5 x 4 pelo card da lista às 10h10, e o celular, ao voltar às 10h11,
+    // punha 3 x 2 de novo no jogo.
+
+    private static async Task<(DbPadelContext Ctx, Torneio Torneio, Jogador Org, Partida Jogo)> JogoEmQuadraAsync()
+    {
+        var ctx = TestInfra.NovoContexto();
+        var (torneio, _, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 8);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+        var jogo = await ctx.Partidas.Where(p => p.TorneioId == torneio.Id).OrderBy(p => p.Id).FirstAsync();
+        await TestInfra.NovoPartidasController(ctx, org.Id).ColocarNoAr(jogo.Id);
+        return (ctx, torneio, org, jogo);
+    }
+
+    private static Task ToqueDeOnzeMinutosAtrasAsync(DbPadelContext ctx, Jogador org, int partidaId) =>
+        TestInfra.NovoTorneiosController(ctx, org.Id).SincronizarPlacar(partidaId, 3, 2, 0, 0,
+            marcadoEm: DateTimeOffset.Now.AddMinutes(-11).ToUnixTimeMilliseconds(), idadeMs: 11 * 60_000);
+
+    [Theory]
+    [InlineData("a lista ao vivo")]
+    [InlineData("o lápis")]
+    [InlineData("finalizar pelo card e reabrir")]
+    public async Task Toque_antigo_do_celular_sem_sinal_nao_volta_o_placar_marcado_em_outra_tela(string onde)
+    {
+        var (ctx, torneio, org, jogo) = await JogoEmQuadraAsync();
+        using var _ = ctx;
+        var torneios = TestInfra.NovoTorneiosController(ctx, org.Id);
+        if (onde == "a lista ao vivo")
+            await torneios.SalvarPlacaresAoVivo(torneio.Id, new[] { jogo.Id }, new[] { 5 }, new[] { 4 });
+        else if (onde == "o lápis")
+            await TestInfra.NovoPartidasController(ctx, org.Id).ControlePlacar(jogo.Id, "AoVivo", 5, 4, null, null);
+        else
+        {
+            await torneios.FinalizarPartida(jogo.Id, games1: 5, games2: 4);
+            await TestInfra.NovoPartidasController(ctx, org.Id).ReabrirPartida(jogo.Id);
+        }
+
+        await ToqueDeOnzeMinutosAtrasAsync(ctx, org, jogo.Id);
+
+        var depois = (await ctx.Partidas.FindAsync(jogo.Id))!;
+        Assert.Equal((5, 4), (depois.GamesDupla1, depois.GamesDupla2));
+    }
+
+    [Fact]
+    public async Task Corrigir_um_jogo_encerrado_nao_muda_a_data_dele()
+    {
+        // O recálculo do Padelímetro põe os jogos em ordem por esta hora: a correção de amanhã não
+        // pode levar o jogo de hoje pra amanhã.
+        var (ctx, _, org, jogo) = await JogoEmQuadraAsync();
+        using var _ctx = ctx;
+        await TestInfra.NovoTorneiosController(ctx, org.Id).FinalizarPartida(jogo.Id, games1: 9, games2: 4);
+        var gravado = (await ctx.Partidas.FindAsync(jogo.Id))!;
+        gravado.PlacarMarcadoEm = Meiodia;
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoPartidasController(ctx, org.Id).ControlePlacar(jogo.Id, "Finalizada", 9, 5, null, null);
+
+        Assert.Equal(5, gravado.GamesDupla2);
+        Assert.Equal(Meiodia, gravado.PlacarMarcadoEm);
+    }
+
+    [Fact]
+    public async Task Jogo_que_saiu_de_quadra_nao_recebe_placar_da_fila()
+    {
+        var (ctx, _, org, jogo) = await JogoEmQuadraAsync();
+        using var _ctx = ctx;
+        var gravado = (await ctx.Partidas.FindAsync(jogo.Id))!;
+        gravado.Status = "Agendada";
+        await ctx.SaveChangesAsync();
+
+        await ToqueDeOnzeMinutosAtrasAsync(ctx, org, jogo.Id);
+
+        Assert.Null(gravado.GamesDupla1);
+    }
+
+    // ═══ O QUE A MESA GUARDA ════════════════════════════════════════════════════════════════
+
+    [Fact]
+    public async Task Os_pontos_do_super_tie_break_sao_guardados_mesmo_sem_tie_break_no_set()
+    {
+        // A Mesa mostra a contagem no 1 x 1 em sets e o servidor respondia "aplicado" sem gravar
+        // ponto nenhum: "Fechar set" e Finalizar recusavam em seguida.
+        var (ctx, torneio, org, jogo) = await JogoEmQuadraAsync();
+        using var _ = ctx;
+        torneio.SetsFaseGrupos = 2;
+        torneio.PontosTieBreakGrupos = 0;
+        var gravado = (await ctx.Partidas.FindAsync(jogo.Id))!;
+        gravado.SetsDupla1 = gravado.SetsDupla2 = 1;
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).SincronizarPlacar(jogo.Id, -1, -1, -1, -1,
+            marcadoEm: 0, idadeMs: 0, pontosTieBreak1: 10, pontosTieBreak2: 7);
+
+        Assert.Equal((10, 7), (gravado.PontosTieBreak1, gravado.PontosTieBreak2));
+    }
+
+    [Theory]
+    [InlineData(15, 12, 11)]
+    [InlineData(10, 11, 9)]   // 9 x 9 num jogo até 10 vai a 11
+    public async Task Jogo_de_mais_de_9_games_e_guardado_inteiro(int ate, int games1, int games2)
+    {
+        var (ctx, torneio, org, jogo) = await JogoEmQuadraAsync();
+        using var _ = ctx;
+        torneio.GamesFaseGrupos = ate;
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id)
+            .SincronizarPlacar(jogo.Id, games1, games2, 0, 0, marcadoEm: 0, idadeMs: 0);
+
+        var gravado = (await ctx.Partidas.FindAsync(jogo.Id))!;
+        Assert.Equal((games1, games2), (gravado.GamesDupla1, gravado.GamesDupla2));
+    }
+
+    // ═══ FINALIZAR PELA MESA ════════════════════════════════════════════════════════════════
+
+    // A Mesa posta por fetch. O redirecionamento chegava lá como 200, com a recusa e tudo, e ela tirava
+    // o jogo da tela com "Placar sincronizado"; a explicação se perdia na página que ninguém viu.
+    [Theory]
+    [InlineData(6, 6, false)]
+    [InlineData(9, 6, true)]
+    public async Task Finalizar_pela_Mesa_responde_se_encerrou_e_por_que_nao(int games1, int games2, bool encerra)
+    {
+        var (ctx, _, org, jogo) = await JogoEmQuadraAsync();
+        using var _ctx = ctx;
+        var mesa = TestInfra.NovoTorneiosController(ctx, org.Id);
+        await mesa.SincronizarPlacar(jogo.Id, games1, games2, 0, 0, marcadoEm: 0, idadeMs: 0);
+        mesa.ControllerContext.HttpContext.Request.Headers["X-Requested-With"] = "XMLHttpRequest";
+
+        var resposta = Assert.IsType<Microsoft.AspNetCore.Mvc.JsonResult>(await mesa.FinalizarPartida(jogo.Id));
+
+        var corpo = System.Text.Json.JsonSerializer.Serialize(resposta.Value);
+        Assert.Contains($"\"finalizada\":{(encerra ? "true" : "false")}", corpo);
+        Assert.Equal(!encerra, corpo.Contains("empatado"));
+        Assert.Null(mesa.TempData["Erro"]);
+        Assert.Equal(encerra ? "Finalizada" : "AoVivo", (await ctx.Partidas.FindAsync(jogo.Id))!.Status);
+    }
 }

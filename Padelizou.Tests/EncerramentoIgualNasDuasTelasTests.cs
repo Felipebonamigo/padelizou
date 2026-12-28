@@ -194,6 +194,28 @@ public class EncerramentoIgualNasDuasTelasTests
         Assert.NotNull((await ctx.Partidas.FindAsync(seguinte.Id))!.AvisoProximoEnviadoEm);
     }
 
+    // A régua está em AvisosDoDiaDeJogoTests; aqui, que quem chama leva pra ela o jogo que está em quadra.
+    [Fact]
+    public async Task W_O_de_jogo_que_nem_comecou_nao_chama_o_proximo_com_a_quadra_ocupada()
+    {
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 6, status: "Em Andamento");
+        var duplas = ctx.Duplas.Where(d => d.CategoriaId == categoria.Id).OrderBy(d => d.Id).ToList();
+        var agora = DateTime.Now;
+        NovoJogo(ctx, torneio, categoria, duplas[0], duplas[1], "Grupo A", agora, "Quadra 1");
+        var faltaram = NovoJogo(ctx, torneio, categoria, duplas[2], duplas[3], "Grupo A",
+            agora.AddMinutes(20), "Quadra 1", status: "Agendada");
+        var seguinte = NovoJogo(ctx, torneio, categoria, duplas[4], duplas[5], "Grupo A",
+            agora.AddMinutes(40), "Quadra 1", status: "Agendada");
+        ctx.SaveChanges();
+
+        await TestInfra.NovoPartidasController(ctx, org.Id).RegistrarWo(faltaram.Id, faltaram.Dupla1Id);
+
+        Assert.Equal("Finalizada", (await ctx.Partidas.FindAsync(faltaram.Id))!.Status);
+        Assert.Null((await ctx.Partidas.FindAsync(faltaram.Id))!.HorarioInicioReal);
+        Assert.Null((await ctx.Partidas.FindAsync(seguinte.Id))!.AvisoProximoEnviadoEm);
+    }
+
     // ---- 4. A HORA EM QUE O JOGO ACABOU ----
 
     [Theory]

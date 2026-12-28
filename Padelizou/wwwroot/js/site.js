@@ -16,6 +16,14 @@ function cabecalhoAntifalsificacao(outros) {
     return cabecalhos;
 }
 
+// Texto que veio de GENTE (nome, apelido, time, endereço da foto) pronto pra entrar num innerHTML.
+// Quando a tela é só o texto, prefira `textContent`; isto é pra frase que tem negrito ou ícone no meio.
+function pdzTexto(valor) {
+    return String(valor == null ? '' : valor)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 // `adicionarClube(...)` morava aqui e foi REMOVIDA em 11/08/2026: zero chamadores em todo o
 // projeto — o comentário dela ainda dizia "usado em Cadastro, Preferências e Criar Aviso",
 // telas que há tempos mandam o clube junto com o formulário. Ficava sendo uma quinta cópia do

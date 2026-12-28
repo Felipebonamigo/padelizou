@@ -145,6 +145,25 @@ public class PainelDeRefazerSoApareceQuandoPrecisaTests
         Assert.False(await PainelApareceAsync(ctx, torneio.Id, categoria.Id, orgId));
     }
 
+    // 25/12/2026: a ação recusa a categoria cuja folga sai da campanha, e a de todos contra todos não tem
+    // mata-mata nenhum — e o painel aparecia, oferecendo o que o clique não entrega.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Categoria_sem_chave_prevista_por_grupo_nao_mostra_o_painel(bool pelaCampanha)
+    {
+        var ctx = TestInfra.NovoContexto();
+        using var _ctx = ctx;
+        var (torneio, categoria, org) = TestInfra.MontarTorneio(ctx, qtdDuplas: 6);
+        categoria.CruzamentoDoMataMata = pelaCampanha ? AberturaPelaCampanha.Marca : null;
+        categoria.TodosContraTodos = !pelaCampanha;
+        await ctx.SaveChangesAsync();
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+        await TestInfra.NovoTorneiosController(ctx, org.Id).AprovarChaves(torneio.Id);
+
+        Assert.False(await PainelApareceAsync(ctx, torneio.Id, categoria.Id, org.Id));
+    }
+
     // ── A RÉGUA, DIRETO ────────────────────────────────────────────────────────────────
 
     [Fact]

@@ -44,10 +44,12 @@ public class PorteiroDesligadoNoDevGritaTests
 
     private static BetaSettings Beta(bool ambienteDeTeste) => new() { AmbienteDeTeste = ambienteDeTeste };
 
+    // 🔁 REVISTO 25/12/2026. Até aqui a lista vazia no ambiente de teste liberava tudo e só
+    // avisava no log — e ninguém lê o log do dev antes de disparar um ensaio com o banco copiado
+    // da produção. Quem se declara cópia não escreve pra ninguém sem lista.
     [Fact]
-    public void Saida_sem_lista_num_ambiente_de_teste_avisa()
+    public void Saida_sem_lista_num_ambiente_de_teste_FECHA_e_avisa()
     {
-        // O estado perigoso: o dev acha que está protegido e não está.
         var logger = new LoggerQueAnota<PorteiroDaSaida>();
 
         var porteiro = new PorteiroDaSaida(
@@ -55,8 +57,10 @@ public class PorteiroDesligadoNoDevGritaTests
             Options.Create(Beta(ambienteDeTeste: true)),
             logger);
 
-        Assert.False(porteiro.Restringindo);
-        Assert.Contains(logger.Avisos, a => a.Contains("SAÍDA LIBERADA"));
+        Assert.True(porteiro.Restringindo);
+        Assert.False(porteiro.PodeSair("fulano@exemplo.com"));
+        Assert.False(porteiro.PodeSairParaAlgum("fulano@exemplo.com", "51999998888"));
+        Assert.Contains(logger.Avisos, a => a.Contains("SAÍDA FECHADA"));
     }
 
     [Fact]

@@ -36,6 +36,14 @@
 <div class="container mt-4">
     <div class="row justify-content-center">
         <div class="col-md-8">
+            @if (TempData["Sucesso"] != null)
+            {
+                <div class="alert alert-success">@TempData["Sucesso"]</div>
+            }
+            @if (TempData["Erro"] != null)
+            {
+                <div class="alert alert-danger">@TempData["Erro"]</div>
+            }
             <div class="card shadow-lg border-0">
                 <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
                     <h5 class="mb-0">⚙️ Controle da Partida</h5>
@@ -49,6 +57,19 @@
                            despejava o organizador em /Torneios/Jogos — e quem estava na
                            página do torneio via as abas mãe sumirem. *@
                         <input type="hidden" name="voltarPara" value="@(Context.Request.Query["voltarPara"])" />
+
+                        @* O QUE A TELA MOSTRA AGORA (ViewModels/PlacarVisto): vai junto no salvar pra o
+                           servidor gravar só o que a pessoa mudou. Os valores são os dos CAMPOS — o tie-break
+                           mostra 0 quando não há contagem —, menos o do link, que é o gravado: link herdado
+                           da quadra aparece no campo e salvar tem que gravá-lo. *@
+                        <input type="hidden" name="visto.Status" value="@Model.Status" />
+                        <input type="hidden" name="visto.Games1" value="@Model.GamesDupla1" />
+                        <input type="hidden" name="visto.Games2" value="@Model.GamesDupla2" />
+                        <input type="hidden" name="visto.Pontos1" value="@(Model.PontosTieBreak1 ?? 0)" />
+                        <input type="hidden" name="visto.Pontos2" value="@(Model.PontosTieBreak2 ?? 0)" />
+                        <input type="hidden" name="visto.Sacando" value="@Model.DuplaSacandoId" />
+                        <input type="hidden" name="visto.Quadra" value="@Model.NomeQuadra" />
+                        <input type="hidden" name="visto.Link" value="@Model.LinkTransmissao" />
 
                         <!-- Linha 1: Status e Quadra -->
                         <div class="row mb-4">

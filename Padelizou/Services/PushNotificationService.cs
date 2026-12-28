@@ -103,12 +103,15 @@ public class PushNotificationService : IPushNotificationService
 
         if (mudo) return;
 
+        // O push ANTES do e-mail: a fila entrega um aviso por vez, e o e-mail é o canal que pode
+        // ficar esperando o provedor (ver EmailSettings.TempoLimiteSegundos). "Seu jogo é o
+        // próximo" não espera SMTP.
+        await EnviarPushAsync(aviso.JogadorId, aviso.Titulo, aviso.Corpo, aviso.Url);
+
         // O e-mail é o único canal que um aviso pode dispensar (ver AlcanceDoAviso.AppSemEmail):
         // bilhete social não vale uma entrada na caixa de e-mail de ninguém.
         if (aviso.Alcance.VaiNoEmail())
             await EnviarEmailAsync(aviso.JogadorId, aviso.Titulo, aviso.Corpo, aviso.Url);
-
-        await EnviarPushAsync(aviso.JogadorId, aviso.Titulo, aviso.Corpo, aviso.Url);
     }
 
     // Guarda o aviso na tela de Notificações do jogador.

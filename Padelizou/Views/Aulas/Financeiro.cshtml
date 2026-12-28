@@ -142,7 +142,7 @@
                            a dia pra achar. E é aqui que a turma se resolve aluno por aluno:
                            cada um da turma tem a própria linha nesta lista. *@
                         <form asp-action="MarcarRecebidas" method="post" class="flex-shrink-0"
-                              onsubmit="return confirm('Marcar @d.AulasEmAberto aula(s) de @d.Nome como recebida(s)?');">
+                              data-confirmar="Marcar @d.AulasEmAberto aula(s) de @d.Nome como recebida(s)?" data-confirmar-ok="Marcar como recebida">
                             <input type="hidden" name="periodo" value="@Model.Periodo" />
                             @* Sem isso, dar baixa numa faixa personalizada voltaria pro "Este mês" padrão — a
                                action MarcarRecebidas precisa das duas datas pra devolver o mesmo recorte

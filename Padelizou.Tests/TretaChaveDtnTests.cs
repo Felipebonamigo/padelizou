@@ -286,4 +286,59 @@ public class TretaChaveDtnTests
         // E o módulo não foi tocado: os quartos originais seguem "Grupos".
         Assert.Equal("Grupos", (await c.Ctx.Duplas.FindAsync(c.Duplas["4B"].Id))!.UltimaFase);
     }
+
+    [Fact]
+    public async Task Placar_de_grupo_corrigido_troca_quem_esta_no_DTN()
+    {
+        // O 4º do B vence o 3º do B depois da correção: quem vai pro DTN é o outro.
+        var c = Montar(new[] { 4, 4 });
+        using var _ = c.Ctx;
+        var org = new Jogador { Nome = "Organizador", Cpf = "99900000099" };
+        c.Ctx.Jogadores.Add(org);
+        c.Ctx.SaveChanges();
+        c.Ctx.TorneioOrganizadores.Add(new TorneioOrganizador { TorneioId = c.Torneio.Id, JogadorId = org.Id });
+        c.Ctx.SaveChanges();
+        await c.Robo().MontarMataMataDosGruposAsync(c.Modulo.Id, c.Torneio.Id);
+        c.Ctx.ChangeTracker.Clear();
+        var dtn = (await c.DtnAsync())!;
+        var final = Assert.Single(await c.JogosDaAsync(dtn));
+        Assert.NotNull(await c.CopiaAsync(dtn, "4B"));
+
+        var jogo = await c.Ctx.Partidas.AsNoTracking().SingleAsync(p =>
+            p.Dupla1Id == c.Duplas["3B"].Id && p.Dupla2Id == c.Duplas["4B"].Id);
+        await TestInfra.NovoPartidasController(c.Ctx, org.Id).ControlePlacar(jogo.Id, "Finalizada", 1, 6, null, null);
+        c.Ctx.ChangeTracker.Clear();
+
+        Assert.Null(await c.CopiaAsync(dtn, "4B"));
+        var quemEntrou = await c.CopiaAsync(dtn, "3B");
+        Assert.NotNull(quemEntrou);
+        var depois = Assert.Single(await c.JogosDaAsync(dtn));
+        Assert.Equal((final.Id, final.HorarioPrevisto, final.NomeQuadra), (depois.Id, depois.HorarioPrevisto, depois.NomeQuadra));
+        Assert.Contains(quemEntrou!.Id, new[] { depois.Dupla1Id, depois.Dupla2Id });
+    }
+
+    // As cópias entram uma a uma e os jogos depois: caindo no meio, a DTN ficava com dupla e sem jogo
+    // pra sempre, porque "já tem dupla" contava como montada (25/12/2026).
+    [Fact]
+    public async Task Montagem_do_DTN_que_parou_no_meio_e_completada_pela_varredura()
+    {
+        var c = Montar(new[] { 3, 3, 3 });
+        using var _ = c.Ctx;
+        await c.Robo().MontarMataMataDosGruposAsync(c.Modulo.Id, c.Torneio.Id);
+        c.Ctx.ChangeTracker.Clear();
+        var dtn = (await c.DtnAsync())!;
+        int copias = await c.Ctx.Duplas.CountAsync(d => d.CategoriaId == dtn.Id);
+        int jogos = (await c.JogosDaAsync(dtn)).Count;
+        Assert.Equal((3, 1), (copias, jogos));
+        c.Ctx.Partidas.RemoveRange(await c.Ctx.Partidas.Where(p => p.CategoriaId == dtn.Id).ToListAsync());
+        c.Ctx.Duplas.Remove(await c.Ctx.Duplas.OrderBy(d => d.Id).LastAsync(d => d.CategoriaId == dtn.Id));
+        await c.Ctx.SaveChangesAsync();
+        c.Ctx.ChangeTracker.Clear();
+
+        await TestInfra.NovaVarreduraDaChave(c.Ctx).PassarAsync(default);
+
+        Assert.Equal((copias, jogos),
+            (await c.Ctx.Duplas.CountAsync(d => d.CategoriaId == dtn.Id), (await c.JogosDaAsync(dtn)).Count));
+        foreach (var nome in new[] { "3A", "3B", "3C" }) Assert.NotNull(await c.CopiaAsync(dtn, nome));
+    }
 }

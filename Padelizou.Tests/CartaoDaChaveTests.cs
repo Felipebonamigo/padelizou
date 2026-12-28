@@ -73,6 +73,23 @@ public class CartaoDaChaveTests
         await ctx.SaveChangesAsync();
     }
 
+    // A chave em aprovação ainda é rascunho de quem organiza (25/12/2026): a tela já escondia, e o
+    // card montava a mesma chave por outro caminho.
+    [Fact]
+    public async Task Chave_em_aprovacao_ainda_nao_vira_card()
+    {
+        var (ctx, torneio, categoria) = await MontarAsync();
+        using var _ = ctx;
+        await JogoAsync(ctx, torneio, categoria, "Final",
+            await DuplaAsync(ctx, categoria, "Ana", "Bia"), await DuplaAsync(ctx, categoria, "Carla", "Duda"));
+        Assert.NotNull(await ChaveParaCard.DaCategoriaAsync(ctx, torneio.Id, categoria.Id));
+
+        torneio.Status = AprovacaoDeChaves.Pendente;
+        await ctx.SaveChangesAsync();
+
+        Assert.Null(await ChaveParaCard.DaCategoriaAsync(ctx, torneio.Id, categoria.Id));
+    }
+
     [Fact]
     public async Task Monta_as_fases_da_mais_antiga_pra_final()
     {

@@ -64,14 +64,15 @@ namespace Padelizou.Controllers
             if (partida == null) return NotFound();
             if (partida.TorneioId == null || !await PodeOperarODiaDeJogoAsync(partida.TorneioId.Value, ObterJogadorIdLogado() ?? 0)) return Forbid();
 
-            // O formato da FASE só é buscado quando o aparelho mandou ponto de tie-break: a Mesa
-            // chama esta rota a cada toque, e uma consulta a mais por game é latência na quadra
-            // — que é justamente o que o caminho offline-first existe pra não pagar.
+            // O formato da FASE só é buscado quando o aparelho mandou ponto de tie-break ou mais games
+            // do que um jogo comum tem: a Mesa chama esta rota a cada toque, e uma consulta a mais por
+            // game é latência na quadra — que é justamente o que o caminho offline-first existe pra
+            // não pagar.
             // ⚠️ `>= 0` e não `!= null` (12/09/2026): desde que a Mesa manda -1 no lado que
             // ninguém tocou, os dois campos chegam SEMPRE preenchidos — e a condição antiga
             // faria a consulta a cada toque, que é exatamente a latência que este caminho
             // existe pra não pagar.
-            var formatoDaMesa = pontosTieBreak1 >= 0 || pontosTieBreak2 >= 0
+            var formatoDaMesa = pontosTieBreak1 >= 0 || pontosTieBreak2 >= 0 || Math.Max(games1, games2) > PlacarDaMesa.LimiteDeGames
                 ? FormatoDaPartida.De(await _context.Torneios.FindAsync(partida.TorneioId.Value), partida)
                 : null;
 
@@ -250,6 +251,9 @@ namespace Padelizou.Controllers
 
                 partida.GamesDupla1 = g1;
                 partida.GamesDupla2 = g2;
+                // A hora do placar é uma só pra todas as telas: é por ela que a Mesa recusa o toque
+                // velho de um celular que estava sem sinal (Services/PlacarDaMesa).
+                partida.PlacarMarcadoEm = DateTime.Now;
                 mexidos++;
                 partidasMudadas.Add(partida.Id);
             }
@@ -360,10 +364,19 @@ namespace Padelizou.Controllers
         // Pra onde ir depois de encerrar. Quem finaliza pela MESA continua na Mesa; quem
         // finaliza pelo card da lista volta pra lista — mandá-lo pra Mesa seria despejá-lo
         // numa tela que ele não pediu, e ele teria que voltar pra chamar o próximo jogo.
-        private IActionResult DepoisDeFinalizar(string? voltarPara, int? torneioId) =>
-            string.IsNullOrEmpty(voltarPara) || torneioId == null
-                ? RedirectToAction("MesaControle", new { id = torneioId })
-                : VoltarPara(voltarPara, torneioId.Value);
+        //
+        // ⚠️ A MESA POSTA POR FETCH E PRECISA SABER SE ENCERROU (25/12/2026): o redirecionamento
+        // chegava lá como 200 mesmo na recusa, e ela tirava da tela um jogo que seguia ao vivo.
+        private IActionResult DepoisDeFinalizar(string? voltarPara, Partida? partida, string? recusa = null)
+        {
+            if (Request.Headers.XRequestedWith == "XMLHttpRequest")
+                return Json(new { finalizada = partida?.Status == "Finalizada", motivo = recusa });
+
+            if (recusa != null) TempData["Erro"] = $"Jogo {partida?.Codigo}: {recusa}";
+            return string.IsNullOrEmpty(voltarPara) || partida?.TorneioId is not int torneioId
+                ? RedirectToAction("MesaControle", new { id = partida?.TorneioId })
+                : VoltarPara(voltarPara, torneioId);
+        }
 
         // `voltarPara` existe pra quem finaliza DE FORA da Mesa — o botão no card do Ao Vivo.
         // ⚠️ `games1`/`games2` são O PLACAR QUE ESTÁ NA TELA, e não decoração.
@@ -417,7 +430,7 @@ namespace Padelizou.Controllers
             // rodar isto duas vezes redispararia robôs de mata-mata e avisos.
             if (partida != null && partida.Status == "Finalizada")
             {
-                return DepoisDeFinalizar(voltarPara, partida.TorneioId);
+                return DepoisDeFinalizar(voltarPara, partida);
             }
 
             // O placar da TELA entra antes de qualquer decisão — inclusive antes da recusa por
@@ -434,6 +447,7 @@ namespace Padelizou.Controllers
                     games1 ?? partida.GamesDupla1 ?? 0,
                     games2 ?? partida.GamesDupla2 ?? 0);
 
+                if (partida.GamesDupla1 != g1 || partida.GamesDupla2 != g2) partida.PlacarMarcadoEm = DateTime.Now;
                 partida.GamesDupla1 = g1;
                 partida.GamesDupla2 = g2;
             }
@@ -446,14 +460,12 @@ namespace Padelizou.Controllers
                 && SetsDoJogo.MotivoParaNaoFinalizar(
                        FormatoDaPartida.De(await _context.Torneios.FindAsync(torneioDosSets), partida), partida) is { } motivoDosSets)
             {
-                TempData["Erro"] = $"Jogo {partida.Codigo}: {motivoDosSets}";
-                return DepoisDeFinalizar(voltarPara, partida.TorneioId);
+                return DepoisDeFinalizar(voltarPara, partida, motivoDosSets);
             }
 
             if (partida != null && QuemVenceu.MotivoParaNaoFinalizar(partida) is { } motivo)
             {
-                TempData["Erro"] = $"Jogo {partida.Codigo}: {motivo}";
-                return DepoisDeFinalizar(voltarPara, partida.TorneioId);
+                return DepoisDeFinalizar(voltarPara, partida, motivo);
             }
 
             if (partida != null)
@@ -488,7 +500,7 @@ namespace Padelizou.Controllers
                 // que mais importa, disparado da tela que se usa no dia do torneio.
                 await _encerramento.AplicarAsync(partida, acabouDeTerminar: true, LinksDoAviso(partida.TorneioId));
             }
-            return DepoisDeFinalizar(voltarPara, partida?.TorneioId);
+            return DepoisDeFinalizar(voltarPara, partida);
         }
 
         [HttpPost]
@@ -646,51 +658,6 @@ namespace Padelizou.Controllers
                 Contexto: contexto), fontes);
 
             return EntregaDeCard.Png(Response, png, $"placar-{partida.Id}.png");
-        }
-
-        // ===================== FINANCEIRO DO TORNEIO =====================
-
-        // 3. API PARA O PÚBLICO LER O PLACAR AO VIVO (Atualiza a tela de quem tá assistindo)
-        [HttpGet]
-        public async Task<IActionResult> ObterPlacaresAoVivo(int torneioId)
-        {
-            // Títulos históricos por jogador nas categorias deste torneio (exceto este torneio).
-            var nomes = await _context.Categorias
-                .Where(c => c.TorneioId == torneioId)
-                .Select(c => c.Nome).Distinct().ToListAsync();
-            var hist = await _estatisticas.ObterTitulosPorCategoriaAsync(nomes, excluirTorneioId: torneioId);
-            // Aceita nulo (dupla ainda sem parceiro) devolvendo 0 — a transmissão não pode
-            // quebrar por causa de uma inscrição incompleta.
-            int Titulos(int? jogadorId) => jogadorId != null && hist.TryGetValue(jogadorId.Value, out var porCategoria)
-                ? porCategoria.Values.Sum(v => v.Titulos) : 0;
-
-            var partidas = await _context.Partidas
-                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador1)
-                .Include(p => p.Dupla1).ThenInclude(d => d.Jogador2)
-                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador1)
-                .Include(p => p.Dupla2).ThenInclude(d => d.Jogador2)
-                .Where(p => p.TorneioId == torneioId && p.SendoTransmitida == true)
-                .ToListAsync();
-
-            var resultado = partidas.Select(p => new {
-                id = p.Id,
-                jogador1IdD1 = p.Dupla1.Jogador1Id,
-                jogador1NomeD1 = p.Dupla1.Jogador1.Nome,
-                jogador2IdD1 = p.Dupla1.Jogador2Id,
-                jogador2NomeD1 = p.Dupla1.Jogador2 != null ? p.Dupla1.Jogador2.Nome : "A definir",
-                jogador1IdD2 = p.Dupla2.Jogador1Id,
-                jogador1NomeD2 = p.Dupla2.Jogador1.Nome,
-                jogador2IdD2 = p.Dupla2.Jogador2Id,
-                jogador2NomeD2 = p.Dupla2.Jogador2 != null ? p.Dupla2.Jogador2.Nome : "A definir",
-                setsD1 = p.SetsDupla1,
-                gamesD1 = p.GamesDupla1,
-                setsD2 = p.SetsDupla2,
-                gamesD2 = p.GamesDupla2,
-                titulosD1 = Titulos(p.Dupla1.Jogador1Id) + Titulos(p.Dupla1.Jogador2Id),
-                titulosD2 = Titulos(p.Dupla2.Jogador1Id) + Titulos(p.Dupla2.Jogador2Id)
-            }).ToList();
-
-            return Json(resultado);
         }
     }
 }

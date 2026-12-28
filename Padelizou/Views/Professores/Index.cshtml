@@ -11,14 +11,14 @@
 
 <div class="container mt-4 mb-5">
     <div class="mb-4">
-        <h2 class="fw-bold mb-0" style="color: var(--pdz-ink);"><i class="bi bi-mortarboard-fill"></i> Professores</h2>
+        <h1 class="h2 fw-bold mb-0" style="color: var(--pdz-ink);"><i class="bi bi-mortarboard-fill"></i> Professores</h1>
         <p class="text-muted small mb-0">Escolha por preço, nota e cidade — e marque a aula direto.</p>
     </div>
 
     <form method="get" class="mb-4">
         <div class="input-group" style="max-width: 420px;">
             <span class="input-group-text bg-white border-end-0"><i class="bi bi-geo-alt"></i></span>
-            <select name="cidadeId" class="form-select border-start-0" onchange="this.form.submit()">
+            <select name="cidadeId" class="form-select border-start-0" aria-label="Cidade" onchange="this.form.submit()">
                 <option value="">Todas as cidades</option>
             @* `Ids.Contains` e não `== c.Id`: link antigo pode trazer a OUTRA linha de catálogo
                da mesma cidade, e a opção precisa aparecer marcada do mesmo jeito. *@
@@ -80,7 +80,7 @@
                                 </small>
                                 @if (temPreco)
                                 {
-                                    <small class="d-block fw-bold" style="color: var(--padel-green);">
+                                    <small class="d-block fw-bold" style="color: var(--pdz-verde-texto);">
                                         a partir de @preco.ToString("C0", ptBr)
                                     </small>
                                 }

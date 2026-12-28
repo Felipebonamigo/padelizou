@@ -50,8 +50,10 @@ public static class ClassificacaoParaCard
             .Select(t => new { t.Id, t.Nome, t.Status, t.ClubeId, t.DataInicio })
             .FirstOrDefaultAsync();
 
-        // Mesma régua dos outros cards de torneio: cancelado não anuncia nada.
-        if (torneio == null || !CampeoesDoTorneio.PodeAnunciar(torneio.Status)) return vazio;
+        // Mesma régua dos outros cards de torneio: cancelado não anuncia nada. E grupo que a
+        // organização ainda não publicou também não vira arte.
+        if (torneio == null || !CampeoesDoTorneio.PodeAnunciar(torneio.Status)
+            || torneio.Status == AprovacaoDeChaves.Pendente) return vazio;
 
         var categoria = await contexto.Categorias
             .AsNoTracking()

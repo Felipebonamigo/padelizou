@@ -35,6 +35,14 @@
                 <a asp-action="Comprovante" asp-route-id="@Model.Id"
                    class="btn btn-padel rounded-pill fw-bold">Ver o comprovante</a>
             }
+            else if (Model.Status == "AguardandoEstorno")
+            {
+                <div class="alert alert-warning">
+                    Seu pagamento entrou, mas não deu pra concluir. Quem recebeu já foi avisado pra
+                    devolver @Model.Valor.ToString("C").
+                </div>
+                <a asp-action="Meus" class="btn btn-outline-secondary rounded-pill">Meus pagamentos</a>
+            }
             else if (!aberto)
             {
                 @* Cancelada, estornada ou expirada: não há QR pra mostrar, e insistir num
@@ -118,7 +126,7 @@
                     fetch(url, { headers: { 'Accept': 'application/json' } })
                         .then(function (r) { return r.ok ? r.json() : null; })
                         .then(function (d) {
-                            if (d && d.confirmado) { clearInterval(relogio); location.reload(); }
+                            if (d && d.status !== 'Pendente') { clearInterval(relogio); location.reload(); }
                         })
                         .catch(function () { /* rede oscilando: tenta de novo no próximo tique */ });
                 }, 5000);

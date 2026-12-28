@@ -140,7 +140,7 @@
                 @if (aFechar.Any() && Model.PodeFechar)
                 {
                     <form asp-action="FecharMes" method="post" class="row g-2 align-items-end"
-                          onsubmit="return confirm('@confirmacao');">
+                          data-confirmar="@confirmacao" data-confirmar-ok="Fechar o mês">
                         <input type="hidden" name="ano" value="@Model.Ano" />
                         <input type="hidden" name="mes" value="@Model.Mes" />
                         <div class="col-6 col-md-3">
@@ -214,7 +214,7 @@
                                    professor (split), e a nossa comissão é a do plano dele.
                                    Sem CPF do pagador o gateway recusa — então o botão nem
                                    aparece, e o aviso de "sem CPF" já saiu lá em cima. *@
-                                @if (fatura.Pagamento?.InvoiceUrl != null)
+                                @if (fatura.Pagamento is { Status: "Pendente", InvoiceUrl: not null })
                                 {
                                     <a href="@fatura.Pagamento.InvoiceUrl" target="_blank"
                                        class="btn btn-sm btn-outline-primary rounded-pill">

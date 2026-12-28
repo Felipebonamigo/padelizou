@@ -48,6 +48,15 @@ public class RenovadorDeAulaFixaBackgroundService : BackgroundService
             {
                 _logger.LogInformation("Aulas fixas sem prazo renovadas: {Criadas} aula(s) criada(s).", criadas);
             }
+
+            // Fora do `if`: também pega a semana que o Google recusou numa passada anterior.
+            var noGoogle = await SincronizacaoComOGoogle.CompletarSeriesAsync(context,
+                scope.ServiceProvider.GetRequiredService<IGoogleCalendarService>(), _logger, DateTime.Now, stoppingToken);
+
+            if (noGoogle > 0)
+            {
+                _logger.LogInformation("Aulas fixas mandadas pra Google Agenda: {Total}.", noGoogle);
+            }
         }
         catch (Exception ex)
         {

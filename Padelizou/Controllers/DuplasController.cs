@@ -619,27 +619,40 @@ namespace Padelizou.Controllers
                 ValorInscricao = PrecoDaInscricao.Total(torneio, quemPaga, impedimentosMarcados),
             };
 
+            // Depois do sorteio, a chave da categoria sai quando entra gente nela — ou quando a inscrição
+            // sozinha que esta substitui já estava lá: apagar a sozinha com jogo marcado dava erro, e a
+            // dupla não entrava (25/12/2026).
+            bool refazAChave = jaSorteou && (!emListaDeEspera || idsQueSaem.Count > 0);
+            if (refazAChave) await chaveDaCategoria.LimparAsync(categoria);
+
             _context.Duplas.Add(dupla);
 
             JuntarInscricoes.ImpedimentoAoJuntar? impedimentoAoJuntar = null;
+            var solosParaSair = new List<Dupla>();
 
             // As inscrições sozinhas que esta veio substituir saem JUNTO, no mesmo
             // SaveChanges: apagar antes deixaria a pessoa sem vaga nenhuma se a criação
             // falhasse no meio.
             if (idsQueSaem.Count > 0)
             {
-                var solosParaSair = await _context.Duplas.Where(d => idsQueSaem.Contains(d.Id)).ToListAsync();
+                solosParaSair = await _context.Duplas.Where(d => idsQueSaem.Contains(d.Id)).ToListAsync();
 
                 // O impedimento da sozinha entra aqui quando o formulário não marcou nenhum —
                 // com a taxa somada ao valor que acabou de ser calculado (Felipe, 13/10/2026).
                 // Regra em Services/JuntarInscricoes.
                 impedimentoAoJuntar = JuntarInscricoes.LevarOImpedimento(dupla, solosParaSair, torneio);
 
-                // ⚠️ QUEM JÁ PAGOU CONTINUA PAGO (Felipe, 19/08/2026): a inscrição nova nasce
-                // paga quando a sozinha que ela substitui estava paga. Sem isto, quem pagou
-                // sozinho e depois foi inscrito em dupla virava devedor de um dinheiro que já
-                // estava na conta. Regra em Services/JuntarInscricoes.
-                JuntarInscricoes.LevarOPagamento(dupla, solosParaSair);
+                // ⚠️ QUEM JÁ PAGOU CONTINUA PAGO (Felipe, 19/08/2026), pela parte dele e no preço
+                // que combinou. Sem isto, quem pagou sozinho e depois foi inscrito em dupla virava
+                // devedor de um dinheiro que já estava na conta. Regra em Services/JuntarInscricoes.
+                var acertaram = new List<int>();
+                foreach (var solo in solosParaSair)
+                {
+                    acertaram.AddRange((await JuntarInscricoes.DinheiroDeAsync(_context, torneio, solo)).PorFora);
+                    if (JuntarInscricoes.PrecoCombinado(torneio, solosParaSair, solo.Jogador1Id, ImpedimentosDa) is decimal combinado)
+                        dupla.ValorInscricao += combinado - PrecoDaInscricao.PorPessoa(torneio, jaNoTorneio.Contains(solo.Jogador1Id));
+                }
+                await JuntarInscricoes.MarcarAsync(_context, dupla, acertaram);
 
                 _context.Duplas.RemoveRange(solosParaSair);
             }
@@ -648,19 +661,20 @@ namespace Padelizou.Controllers
 
             // As cobranças de "pagar depois" só podem ser repontadas AQUI: antes do
             // SaveChanges esta inscrição ainda não tem Id pra elas apontarem.
+            string fraseDoPagamento = "";
             if (idsQueSaem.Count > 0)
             {
                 await JuntarInscricoes.ReapontarCobrancasDoPagarDepoisAsync(
                     _context, torneioId, idsQueSaem, dupla.Id);
                 await _context.SaveChangesAsync();
+                fraseDoPagamento = await JuntarInscricoes.FecharAContaAsync(_context, torneio, dupla, solosParaSair);
             }
 
             await AvisarImpedimentoQueNaoEntrouAsync(torneio, dupla, impedimentoAoJuntar);
 
             string chaveRefeita = "";
-            if (jaSorteou && !emListaDeEspera)
+            if (refazAChave)
             {
-                await chaveDaCategoria.LimparAsync(categoria);
                 chaveRefeita = await chaveDaCategoria.SortearDeNovoAsync(torneioId, categoria.Id) is { } erroDaChave
                     ? $" ⚠️ A chave não foi sorteada de novo: {erroDaChave}"
                     : " A chave da categoria foi sorteada de novo — confira os grupos e os horários.";
@@ -717,7 +731,9 @@ namespace Padelizou.Controllers
                     torneio, recebedor!, jogador1, inscricaoDeDupla: true,
                     impedimentos: impedimentosMarcados,
                     new DadosPagamentoDeInscricao(torneioId, dupla.Id, null),
-                    formaPagamentoEscolhida);
+                    formaPagamentoEscolhida,
+                    // Juntou uma sozinha já paga: cobra só o que falta.
+                    idsQueSaem.Count > 0 ? (await ContaDaDupla.DeAsync(_context, torneio, dupla)).Falta : null);
 
                 if (checkoutAgora != null) return Redirect(checkoutAgora);
 
@@ -730,7 +746,7 @@ namespace Padelizou.Controllers
 
             var juntadas = juntaveis.Count > 0
                 ? $" {(juntaveis.Count > 1 ? "As inscrições sozinhas saíram" : "A inscrição sozinha saiu")} — agora é uma só."
-                  + (dupla.Pago ? " Ela já estava paga, e esta inscrição continua como paga." : "")
+                  + fraseDoPagamento
                 : "";
 
             TempData["Sucesso"] = (emListaDeEspera
@@ -980,7 +996,7 @@ namespace Padelizou.Controllers
                     await InscricaoRepetida.ProcurarAsync(_context, dupla.CategoriaId, new[] { novo.Id }, ignorarDuplaId: dupla.Id))
                 : new List<InscricaoRepetida.Achado>();
 
-            var jaEstavaPaga = dupla.Pago;
+            var dinheiroAntes = await JuntarInscricoes.DinheiroDeAsync(_context, torneio, dupla);
 
             // ⚠️ A conta do parceiro é feita ANTES de gravá-lo na dupla. Depois, esta própria
             // inscrição já o coloca "no torneio", e ele ganharia o preço de segunda inscrição
@@ -1032,18 +1048,21 @@ namespace Padelizou.Controllers
             if (precisaCobrarOSegundo && dupla.ValorInscricao is decimal valorAntes)
             {
                 dupla.ValorInscricao = PrecoDaInscricao.AoEntrarOParceiro(
-                    torneio, valorAntes, segundoRepete, ImpedimentosDa(dupla));
+                    torneio, valorAntes, segundoRepete, ImpedimentosDa(dupla),
+                    JuntarInscricoes.PrecoCombinado(torneio, solosParaSair, novo.Id, ImpedimentosDa));
             }
 
-            // ⚠️ `|| Veio`: a dupla JÁ COMPLETA que troca o parceiro por quem trazia
-            // impedimento também ficou mais cara — sem isto seguiria "paga" devendo a taxa.
-            if (precisaCobrarOSegundo || impedimentoAoJuntar.Veio)
-                await DeixaDeEstarQuitadaSePrecisarAsync(dupla);
+            // A dupla que ficou mais cara (o segundo nome, ou o impedimento que veio com ele) deixa de
+            // estar quitada, e o dinheiro de cada um segue com ele (Services/ContaDaDupla). Dupla
+            // quitada que só troca de parceiro continua quitada: a marca de quem saiu passa pra quem entra.
+            var tambemAcertaram = new List<int>();
+            if (dupla.Pago && antigo != null && dinheiroAntes.PorFora.Contains(antigo.Id)) tambemAcertaram.Add(novo.Id);
+            foreach (var solo in solosParaSair)
+                tambemAcertaram.AddRange((await JuntarInscricoes.DinheiroDeAsync(_context, torneio, solo)).PorFora);
+            await JuntarInscricoes.LevarODinheiroAsync(_context, torneio, dupla, dinheiroAntes, tambemAcertaram);
 
             if (ids.Count > 0)
             {
-                // Mesma régua do aceite: a linha sai, o pagamento fica (Felipe, 19/08/2026).
-                JuntarInscricoes.LevarOPagamento(dupla, solosParaSair);
                 await JuntarInscricoes.ReapontarCobrancasDoPagarDepoisAsync(
                     _context, torneio.Id, ids, dupla.Id);
 
@@ -1073,12 +1092,14 @@ namespace Padelizou.Controllers
                 dupla.Id, novo.Id, null, ObterJogadorIdLogado(), DateTime.Now));
             await _context.SaveChangesAsync();
 
+            var fraseDoPagamento = await JuntarInscricoes.FecharAContaAsync(_context, torneio, dupla, solosParaSair);
+
             await AvisarTrocaDeParceiroAsync(dupla, torneio, antigo, novo);
             await AvisarImpedimentoQueNaoEntrouAsync(torneio, dupla, impedimentoAoJuntar);
 
             var juntou = absorvidas.Count > 0
                 ? " A inscrição sozinha dele saiu — agora é uma só."
-                  + (dupla.Pago && !jaEstavaPaga ? " Ela já estava paga, e a dupla continua como paga." : "")
+                  + fraseDoPagamento
                 : "";
             TempData["Sucesso"] = (antigo == null
                 ? $"Parceiro definido: {novo.Nome}. Sua dupla está completa!"
@@ -1104,30 +1125,6 @@ namespace Padelizou.Controllers
                     JuntarInscricoes.CorpoDoImpedimentoQueNaoEntrou(torneio.Nome, deFora.Turno, daDupla),
                     url, alcance: AlcanceDoAviso.AppSemEmail);
             }
-        }
-
-        // A INSCRIÇÃO ACABOU DE FICAR MAIS CARA: O QUE ENTROU AINDA COBRE?
-        //
-        // 🗣️ Lucas Almeida, organizador do NATA PADEL TOUR (06/10/2026): *"eu me inscrevi
-        // sozinho... paguei... quando eu puxei o Greg como minha dupla, já ficou marcado como
-        // pago a dupla"*. Ele tinha pago por UMA pessoa (desde 08/08 é o que a inscrição
-        // sozinha custa) e a dupla seguiu `Pago` devendo metade — o parceiro sumia da lista de
-        // cobrança do organizador, e a tela dizia que estava tudo certo.
-        //
-        // ⚠️ SEM PAGAMENTO NENHUM NO GATEWAY, NÃO MEXE: ali "pago" é a palavra do organizador,
-        // que acertou por fora e sabe o que o sistema não sabe. Desmarcar seria contradizer
-        // quem tem a informação.
-        private async Task DeixaDeEstarQuitadaSePrecisarAsync(Dupla dupla)
-        {
-            if (!dupla.Pago || dupla.ValorInscricao is not decimal devido) return;
-
-            var jaPago = await CobrancaDaDupla.ConfirmadosDe(_context, dupla.Id).SumAsync(p => p.Valor);
-            if (jaPago <= 0m) return;
-
-            if (QuitacaoDaInscricao.Quitada(devido, jaPago)) return;
-
-            dupla.Pago = false;
-            dupla.PagoEm = null;
         }
 
         // As regras que impedem alguém de entrar nesta dupla, num lugar só: valem tanto pra
@@ -1376,11 +1373,11 @@ namespace Padelizou.Controllers
                 return RedirectToAction(nameof(Convite), new { token });
             }
 
-            var (juntou, pagamentoVeioJunto) = await FecharDuplaComAsync(dupla, torneio!, eu);
+            var (juntou, fraseDoPagamento) = await FecharDuplaComAsync(dupla, torneio!, eu);
 
             TempData["Sucesso"] = $"Pronto! Você é parceiro de {dupla.Jogador1.Nome} em {torneio!.Nome}."
                 + (juntou > 0 ? " Sua inscrição sozinha nesta categoria saiu — agora é uma só." : "")
-                + (pagamentoVeioJunto ? " Ela já estava paga, e a dupla continua como paga." : "");
+                + fraseDoPagamento;
 
             // Quem chega por aqui veio de um link — muitas vezes o link que o parceiro mandou
             // pelo WhatsApp — e acabou de entrar num torneio. Mesmo motivo da inscrição: o
@@ -1399,11 +1396,11 @@ namespace Padelizou.Controllers
         // ninguém perceber. As regras de QUEM pode entrar continuam no
         // MotivoParaNaoSerParceiroAsync; aqui é só o efeito.
         // Devolve QUANTAS inscrições sozinhas do parceiro foram absorvidas (na prática 0 ou 1)
-        // e se o "pago" delas veio junto — as duas coisas viram frase na mensagem de sucesso.
-        private async Task<(int Juntadas, bool PagamentoVeioJunto)> FecharDuplaComAsync(
+        // e a frase sobre o que já estava pago — as duas coisas vão pra mensagem de sucesso.
+        private async Task<(int Juntadas, string FraseDoPagamento)> FecharDuplaComAsync(
             Dupla dupla, Torneio torneio, Jogador novoParceiro)
         {
-            var jaEstavaPaga = dupla.Pago;
+            var dinheiroAntes = await JuntarInscricoes.DinheiroDeAsync(_context, torneio, dupla);
 
             // ── A INSCRIÇÃO SOZINHA DO PARCEIRO SAI JUNTO ────────────────────────────────
             //
@@ -1452,9 +1449,8 @@ namespace Padelizou.Controllers
             if (dupla.ValorInscricao is decimal valorAntes)
             {
                 dupla.ValorInscricao = PrecoDaInscricao.AoEntrarOParceiro(
-                    torneio, valorAntes, repete, ImpedimentosDa(dupla));
-
-                await DeixaDeEstarQuitadaSePrecisarAsync(dupla);
+                    torneio, valorAntes, repete, ImpedimentosDa(dupla),
+                    JuntarInscricoes.PrecoCombinado(torneio, absorvidas, novoParceiro.Id, ImpedimentosDa));
             }
 
             // Token usado não volta a valer: sem isto, o mesmo link fecharia a dupla de novo
@@ -1501,8 +1497,12 @@ namespace Padelizou.Controllers
             // ⚠️ QUEM JÁ PAGOU CONTINUA PAGO (Felipe, 19/08/2026). A linha some, o dinheiro
             // não: sem isto, quem tinha pago a própria inscrição sozinha virava devedor ao
             // fechar dupla — lembrete de pagamento e cobrança de novo na quadra por um
-            // dinheiro que já estava na conta. Regra em Services/JuntarInscricoes.
-            JuntarInscricoes.LevarOPagamento(dupla, absorvidas);
+            // dinheiro que já estava na conta. Só a parte dele, desde 26/12/2026: o que falta é do
+            // outro. Regra em Services/JuntarInscricoes.
+            var tambemAcertaram = new List<int>();
+            foreach (var solo in absorvidas)
+                tambemAcertaram.AddRange((await JuntarInscricoes.DinheiroDeAsync(_context, torneio, solo)).PorFora);
+            await JuntarInscricoes.LevarODinheiroAsync(_context, torneio, dupla, dinheiroAntes, tambemAcertaram);
 
             // E as cobranças de "pagar depois" apontam pra inscrição que ficou — senão o
             // pagamento que confirmasse DEPOIS do aceite procuraria uma linha apagada.
@@ -1515,6 +1515,7 @@ namespace Padelizou.Controllers
             if (absorvidas.Count > 0) _context.Duplas.RemoveRange(absorvidas);
 
             await _context.SaveChangesAsync();
+            var fraseDoPagamento = await JuntarInscricoes.FecharAContaAsync(_context, torneio, dupla, absorvidas);
 
             await AvisarTrocaDeParceiroAsync(dupla, torneio, null, novoParceiro);
             await AvisarImpedimentoQueNaoEntrouAsync(torneio, dupla, impedimentoAoJuntar);
@@ -1528,7 +1529,7 @@ namespace Padelizou.Controllers
                 await AvisarQueAVagaFoiPreenchidaAsync(torneio, dono ?? "A pessoa", candidatos);
             }
 
-            return (absorvidas.Count, dupla.Pago && !jaEstavaPaga);
+            return (absorvidas.Count, fraseDoPagamento);
         }
 
         // ── O chamado do mural ("quero jogar com você") ────────────────────────────────
@@ -1749,10 +1750,10 @@ namespace Padelizou.Controllers
             // leva o pagamento junto. A transação faz rollback e nada corrompe — mas sem este
             // catch o dono levaria um 500 no caminho do dinheiro.
             int juntou;
-            bool pagamentoVeioJunto;
+            string fraseDoPagamento;
             try
             {
-                (juntou, pagamentoVeioJunto) = await FecharDuplaComAsync(dupla!, torneio!, candidato);
+                (juntou, fraseDoPagamento) = await FecharDuplaComAsync(dupla!, torneio!, candidato);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -1762,7 +1763,7 @@ namespace Padelizou.Controllers
 
             TempData["Sucesso"] = $"Dupla fechada com {candidato.ComoChamar}!"
                 + (juntou > 0 ? " A inscrição sozinha dele(a) saiu — agora é uma só." : "")
-                + (pagamentoVeioJunto ? " Ela já estava paga, e a dupla continua como paga." : "");
+                + fraseDoPagamento;
             return RedirectToAction("Details", "Torneios", new { id = torneio!.Id });
         }
 

@@ -61,13 +61,18 @@ public static class RenovacaoDaAulaFixa
 
             // As aulas do professor perto do horizonte, pra não criar aula em cima de outra
             // coisa que ele marcou no meio (inclusive de outro aluno).
+            //
+            // ⚠️ E as da PRÓPRIA série em QUALQUER status: a data que o professor (ou o aluno)
+            // desmarcou é um "não" pra aquela semana. Sem ela na conta, cancelar a última data da
+            // série a fazia nascer de novo em até seis horas.
             var deOlho = ultima.DataHora;
             var vizinhas = await context.Aulas
                 .Where(a => a.ProfessorId == ultima.ProfessorId
                          && a.DataHora > deOlho
                          && a.DataHora <= deOlho.AddDays(7 * (faltam + 1))
-                         && (a.Status == PoliticaAula.Pendente || a.Status == PoliticaAula.Confirmada))
-                .Select(a => new { a.DataHora, a.DuracaoMinutos, a.TurmaId })
+                         && (a.Status == PoliticaAula.Pendente || a.Status == PoliticaAula.Confirmada
+                             || a.RecorrenciaId == serie.Key))
+                .Select(a => new { a.DataHora, a.DuracaoMinutos, a.TurmaId, a.RecorrenciaId })
                 .ToListAsync(cancellationToken);
 
             // Colega de TURMA não é conflito: são N séries independentes (uma RecorrenciaId
@@ -77,7 +82,7 @@ public static class RenovacaoDaAulaFixa
             // "já tem outra coisa marcada" e pularia a semana à toa — o que acontece toda vez
             // que um deles cancela uma aula sozinho e a série dele fica um passo atrás.
             var ocupados = vizinhas
-                .Where(v => ultima.TurmaId == null || v.TurmaId != ultima.TurmaId)
+                .Where(v => v.RecorrenciaId == serie.Key || ultima.TurmaId == null || v.TurmaId != ultima.TurmaId)
                 .Select(v => (v.DataHora, v.DuracaoMinutos))
                 .ToList();
 

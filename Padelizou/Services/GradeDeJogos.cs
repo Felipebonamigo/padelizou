@@ -220,7 +220,7 @@ public static class GradeDeJogos
         // em torneio de um clube só:
         //
         // O "refazer grade" do meio do torneio parte de `DateTime.Now` (ver
-        // TorneiosController.Chaves.AberturaDoRecalculo). Aperte às 20h13 e os jogos novos
+        // LevasDaGrade.AberturaDoRecalculo). Aperte às 20h13 e os jogos novos
         // nascem em 20:13, 21:03…, enquanto os que já estavam marcados seguem em 20:00, 20:50.
         // Duas grades desalinhadas — e o dicionário por instante NUNCA cruzava as duas. Dava
         // pra chamar a mesma pessoa pras 20:13 com o jogo dela das 20:00 ainda em quadra, e pra

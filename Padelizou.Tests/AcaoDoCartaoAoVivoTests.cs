@@ -66,6 +66,17 @@ public class AcaoDoCartaoAoVivoTests
     }
 
     [Fact]
+    public void Na_pagina_de_jogos_o_recado_aparece_uma_vez_so()
+    {
+        // 25/12/2026, visto na tela: a página de jogos põe o recado no topo, e a lista, colada nele,
+        // repetia. Na aba Jogos do torneio o da lista fica — ali o topo está longe.
+        var recados = Regex.Matches(Cartoes(), "@if \\(.*TempData\\[\"(Sucesso|Erro)\"\\] != null\\)");
+
+        Assert.Equal(2, recados.Count);
+        Assert.All(recados, r => Assert.Contains("Model.TargetAction != \"Jogos\"", r.Value));
+    }
+
+    [Fact]
     public void O_JS_procura_exatamente_o_que_o_Razor_escreve()
     {
         var js = Js();

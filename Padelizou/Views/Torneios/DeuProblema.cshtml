@@ -219,7 +219,7 @@
                             <summary><strong>@Nomes(j)</strong><small>@(EncerramentoPorWo.Foi(j) ? "W.O." : PlacarNoCard.Texto(j)) · @Quando(j)</small></summary>
                             <div class="d-flex flex-wrap gap-2 pt-2">
                                 <a class="btn btn-padel rounded-pill px-3" asp-controller="Partidas" asp-action="ControlePlacar" asp-route-id="@j.Id">Corrigir placar</a>
-                                @if (DesfazerDoJogo.MotivoParaNaoReabrir(j, Model.Jogos.Where(x => x.CategoriaId == j.CategoriaId)) == null)
+                                @if (DesfazerDoJogo.MotivoParaNaoReabrir(j, Model.Jogos.Where(x => x.CategoriaId == j.CategoriaId).ToList(), AberturaPelaCampanha.Ligada(j.Categoria)) == null)
                                 {
                                     <form asp-controller="Partidas" asp-action="ReabrirPartida" asp-route-id="@j.Id" method="post"
                                           data-confirmar="O jogo volta para o ao vivo e o resultado deixa de valer. A fase seguinte, se nasceu deste resultado, é apagada e montada de novo quando ele terminar."

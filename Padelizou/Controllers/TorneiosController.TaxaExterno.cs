@@ -53,11 +53,11 @@ namespace Padelizou.Controllers
             // só ajuda a organizar não entra: a conta é de quem recebeu as inscrições.
             //
             // ⚠️ Do lado da CASA, quem entra é só o raiz (18/08/2026): era o crachá `IsAdmin`,
-            // que inclui o administrador nomeado. Pelo crachá ainda, e não pelo banco, porque a
-            // pergunta é a mesma de sempre — quem sou eu — e `PodeVerDinheiro(User)` é a régua
-            // única (Services/PoderesNoSistema).
-            bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(User);
-            if (!ehAdmin && !await PodeVerDinheiroAsync(id, ObterJogadorIdLogado() ?? 0)) return Forbid();
+            // que inclui o administrador nomeado. E a resposta vem do banco, não do crachá
+            // (25/12/2026): o crachá é do dia em que a pessoa entrou, e dura semanas.
+            var meuId = ObterJogadorIdLogado() ?? 0;
+            bool ehAdmin = PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(meuId));
+            if (!ehAdmin && !await PodeVerDinheiroAsync(id, meuId)) return Forbid();
 
             if (!TaxaDoTorneioExterno.SeAplica(torneio)) return RedirectToAction("Details", new { id });
 
@@ -137,7 +137,7 @@ namespace Padelizou.Controllers
         {
             // Só o raiz (18/08/2026): registrar a negociação é abrir mão da nossa taxa, e
             // quem não enxerga o valor devido não tem como decidir isso.
-            if (!PoderesNoSistema.PodeVerDinheiro(User)) return Forbid();
+            if (!PoderesNoSistema.PodeVerDinheiro(await _context.Jogadores.FindAsync(ObterJogadorIdLogado()))) return Forbid();
 
             var torneio = await _context.Torneios.FindAsync(id);
             if (torneio == null) return NotFound();

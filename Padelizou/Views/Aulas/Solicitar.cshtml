@@ -253,8 +253,9 @@
 
                         <div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert">
                             <i class="bi bi-clock-history mt-1"></i>
-                            <span>Ao confirmar, essa vaga fica reservada só pra você — cancelamentos com menos de
-                                24h de antecedência são cobrados normalmente, como se a aula tivesse acontecido.</span>
+                            <span>Ao confirmar, essa vaga fica reservada só pra você.
+                                @* A regra é de cada professor (Services/PoliticaAula) e só dá pra dizer depois de escolhido. *@
+                                <span id="politica-cancelamento"></span></span>
                         </div>
 
                         <button type="submit" class="btn btn-padel btn-lg w-100 rounded-pill" id="btn-solicitar" disabled>
@@ -688,7 +689,7 @@
                     } else {
                         var html = '<option value="">' + rotuloVazio[nome] + '</option>';
                         $.each(chaves, function (i, chave) {
-                            html += '<option value="' + chave + '">' + rotuloDe(nome, chave, possiveis) + '</option>';
+                            html += '<option value="' + chave + '">' + pdzTexto(rotuloDe(nome, chave, possiveis)) + '</option>';
                         });
                         dim.seletor.html(html).val(escolhida).prop('disabled', false);
                     }
@@ -710,12 +711,14 @@
 
                 if (fechou) {
                     var o = sobraram[0];
+                    var local = locaisPorId[atual.local];
                     $('#hidden-professor-id').val(o.professorId);
                     $('#hidden-local-id').val(o.localId);
                     $('#hidden-data-hora').val(o.valor);
                     $('#resumo-texto').html('Tudo certo: <strong>' + rotuloDoDia(atual.dia) + '</strong> às <strong>'
-                        + atual.hora + '</strong> com <strong>' + rotuloDe('professor', atual.professor, sobraram)
-                        + '</strong>, em <strong>' + (locaisPorId[atual.local] || {}).nome + '</strong>.');
+                        + atual.hora + '</strong> com <strong>' + pdzTexto(rotuloDe('professor', atual.professor, sobraram))
+                        + '</strong>, em <strong>' + pdzTexto(local && local.nome) + '</strong>.');
+                    $('#politica-cancelamento').text((professoresPorId[atual.professor] || {}).politica || '');
                     prepararLocal(atual.local);
                     $btn.prop('disabled', false);
                     return;

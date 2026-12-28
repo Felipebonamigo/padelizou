@@ -21,4 +21,9 @@ public class EmailSettings
     // do remetente porque ela é uma caixa de verdade. Saindo de `nao-responda@`, sem isto a
     // resposta da pessoa some. Vazio = não manda o cabeçalho.
     public string ResponderPara { get; set; } = "";
+
+    // Quanto esperar o provedor antes de desistir de UM e-mail, em segundos. O padrão da
+    // biblioteca são 2 MINUTOS, e a fila de avisos entrega um por vez (EntregadorDeAvisos): com
+    // o SMTP fora do ar, cem avisos na fila viravam mais de três horas de atraso.
+    public int TempoLimiteSegundos { get; set; } = 10;
 }

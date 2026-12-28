@@ -36,6 +36,9 @@ function mesa(opcoes) {
         daTela(chave).innerText = String((opcoes.tela || {})[chave] || 0);
     }
     daTela('mesaStatus');
+    // O cartão do jogo e o botão de finalizar.
+    daTela('cartao_1').remove = () => { elementos.cartao_1.saiu = true; };
+    daTela('btnFim_1');
     // O bloco da contagem do tie-break e o atalho de fechar, que a view desenha escondidos.
     daTela('tieBreak_1').hidden = true;
     daTela('tieBreakFechar_1').hidden = true;
@@ -76,7 +79,7 @@ function mesa(opcoes) {
     const fetchFalso = (url, req) => {
         chamadas.push({ url, corpo: req.body });
         if (semRede) return Promise.reject(new Error('sem rede'));
-        return Promise.resolve({ ok: true, json: () => Promise.resolve(resposta()) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(resposta(url)) });
     };
 
     const MesaOffline = new Function(
@@ -245,6 +248,97 @@ function campoDoCorpo(corpo, nome) {
         conferir('tie no 5x5: o 5x5 abre a contagem', t.elementos.tieBreak_1.hidden === false);
         t.MesaOffline.fecharTieBreak(1);
         conferir('tie no 5x5: fechar escreve 6x5', t.elementos.gamesA_1.innerText === 6 && t.elementos.gamesB_1.innerText === 5);
+    }
+
+    // 8. TOQUE DADO ENQUANTO O ANTERIOR AINDA VIAJA (25/12/2026). A resposta do primeiro apagava da fila
+    //    o placar que estava lá — que já era o do segundo. O 9x8 ficava na tela, o servidor com 8x8.
+    {
+        const t = mesa({ tela: { gamesA_1: 7, gamesB_1: 8 } });
+        t.MesaOffline.iniciar({ torneioId: 9, limiteGames: 9, partidas: [1] });
+        t.chamadas.length = 0;
+        let responderOPrimeiro;
+        t.responder(() => t.chamadas.length > 1 ? { aplicado: true }
+            : new Promise((r) => { responderOPrimeiro = () => r({ aplicado: true }); }));
+
+        t.MesaOffline.tocar(1, 'games1', 1);   // 8x8
+        t.correrTimers();
+        await assentar();
+        t.MesaOffline.tocar(1, 'games1', 1);   // 9x8, com o 8x8 no ar
+        t.correrTimers();
+        responderOPrimeiro();
+        await assentar(); await assentar();
+
+        const ultimo = t.chamadas[t.chamadas.length - 1].corpo;
+        conferir('o toque dado durante o envio também vai', t.chamadas.length === 2 && campoDoCorpo(ultimo, 'games1') === '9');
+        conferir('e aí a fila está mesmo vazia', t.tarja() === 'Placar sincronizado');
+    }
+
+    // 9. E SE O PRIMEIRO FOR RECUSADO, a tela não volta pro número do servidor por cima do segundo.
+    {
+        const t = mesa({ tela: { gamesA_1: 3 } });
+        t.MesaOffline.iniciar({ torneioId: 9, limiteGames: 9, partidas: [1] });
+        t.chamadas.length = 0;
+        let recusarOPrimeiro;
+        t.responder(() => t.chamadas.length > 1 ? { aplicado: true }
+            : new Promise((r) => { recusarOPrimeiro = () => r({ aplicado: false, motivo: 'já existe um placar mais novo', games1: 1, games2: 0, sets1: 0, sets2: 0 }); }));
+        t.MesaOffline.tocar(1, 'games1', 1);
+        t.correrTimers();
+        await assentar();
+        t.MesaOffline.tocar(1, 'games1', 1);
+        recusarOPrimeiro();
+        await assentar(); await assentar();
+        conferir('a recusa do anterior não apaga o toque novo da tela', t.elementos.gamesA_1.innerText === 5);
+    }
+
+    // 10. FINALIZAR RECUSADO APARECE (25/12/2026). A recusa chegava como 200, o cartão saía da tela com
+    //     "Placar sincronizado" e o jogo seguia ao vivo.
+    {
+        const evento = { preventDefault() { } };
+        const t = mesa({ tela: { gamesA_1: 6, gamesB_1: 6 } });
+        t.MesaOffline.iniciar({ torneioId: 9, limiteGames: 9, partidas: [1] });
+        t.responder(() => ({ finalizada: false, motivo: 'o placar está empatado (6 x 6)' }));
+        t.MesaOffline.finalizar(evento, 1);
+        await assentar(); await assentar();
+        conferir('recusado: o cartão fica na tela', !t.elementos.cartao_1.saiu);
+        conferir('o botão volta a valer', t.elementos.btnFim_1.disabled === false);
+        conferir('e a tarja diz o motivo', t.tarja().indexOf('empatado') !== -1);
+
+        t.responder(() => ({ finalizada: true }));
+        t.MesaOffline.finalizar(evento, 1);
+        await assentar(); await assentar();
+        conferir('aceito: o cartão sai', t.elementos.cartao_1.saiu === true);
+        conferir('e a tarja fica verde', t.tarja() === 'Placar sincronizado');
+    }
+
+    // 11. RESPOSTA QUE NÃO É DO SERVIDOR DE PLACAR (a sessão venceu e veio a tela de entrar): nada foi
+    //     finalizado, então nada sai da tela nem da fila.
+    {
+        const t = mesa({});
+        t.MesaOffline.iniciar({ torneioId: 9, limiteGames: 9, partidas: [1] });
+        t.responder(() => Promise.reject(new Error('não é JSON')));
+        t.MesaOffline.finalizar({ preventDefault() { } }, 1);
+        await assentar(); await assentar();
+        conferir('sem resposta de verdade, o cartão fica', !t.elementos.cartao_1.saiu);
+        conferir('e o finalizar continua guardado', t.tarja().indexOf('1 mudança') !== -1);
+    }
+
+    // 12. O FINALIZAR ESPERA O PLACAR: com um toque novo na fila, ele não passa na frente.
+    {
+        const t = mesa({ tela: { gamesA_1: 8, gamesB_1: 8 } });
+        t.MesaOffline.iniciar({ torneioId: 9, limiteGames: 9, partidas: [1] });
+        t.chamadas.length = 0;
+        let responderOPrimeiro;
+        t.responder(() => t.chamadas.length > 1 ? { aplicado: true, finalizada: true }
+            : new Promise((r) => { responderOPrimeiro = () => r({ aplicado: true }); }));
+        t.MesaOffline.tocar(1, 'games2', -1);
+        t.correrTimers();
+        await assentar();
+        t.MesaOffline.tocar(1, 'games1', 1);
+        t.MesaOffline.finalizar({ preventDefault() { } }, 1);
+        responderOPrimeiro();
+        for (let i = 0; i < 4; i++) await assentar();
+        conferir('placar, placar, finalizar — nessa ordem', t.chamadas.map((c) => c.url.split('/').pop()).join()
+            === 'SincronizarPlacar,SincronizarPlacar,FinalizarPartida');
     }
 
     console.log('');

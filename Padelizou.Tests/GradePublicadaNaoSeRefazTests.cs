@@ -90,6 +90,29 @@ public class GradePublicadaNaoSeRefazTests
         Assert.Null(controller.TempData["Erro"]);
     }
 
+    [Fact]
+    public async Task Com_um_W_O_lancado_na_vespera_recalcular_nao_marca_jogo_antes_da_abertura()
+    {
+        // 25/12/2026: "já tem jogo encerrado" era lido como "o torneio está rolando", e o recálculo
+        // partia de agora — dias antes de o clube abrir.
+        using var ctx = TestInfra.NovoContexto();
+        var (torneio, _, org) = TestInfra.MontarTorneio(ctx, 9);
+        torneio.DataInicio = DateTime.Today.AddDays(3).AddHours(9);
+        await ctx.SaveChangesAsync();
+        await TestInfra.NovoTorneiosController(ctx, org.Id).GerarChaves(torneio.Id);
+        var desistiu = await ctx.Partidas.Where(p => p.TorneioId == torneio.Id).OrderBy(p => p.Id).FirstAsync();
+        (desistiu.Status, desistiu.MotivoDoEncerramento) = ("Finalizada", EncerramentoPorWo.Motivo);
+        await ctx.SaveChangesAsync();
+
+        await TestInfra.NovoTorneiosController(ctx, org.Id).RefazerGrade(torneio.Id);
+
+        var marcados = await ctx.Partidas.AsNoTracking()
+            .Where(p => p.TorneioId == torneio.Id && p.Status == "Agendada").ToListAsync();
+        Assert.Equal(8, marcados.Count);
+        Assert.All(marcados, p => Assert.True(p.HorarioPrevisto >= torneio.AberturaDaGrade,
+            $"{p.Codigo} foi marcado pra {p.HorarioPrevisto:dd/MM HH:mm}, e o torneio abre {torneio.AberturaDaGrade:dd/MM HH:mm}"));
+    }
+
     private static string Fonte(string arquivo)
     {
         var pasta = AppContext.BaseDirectory;

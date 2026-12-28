@@ -36,7 +36,9 @@ public static class RetrospectivaDoAno
     public static bool AnoValido(int ano, DateTime agora) =>
         ano >= PrimeiroAno && ano <= agora.Year;
 
-    public static int AnoPadrao(DateTime agora) => agora.Year;
+    // ⚠️ EM JANEIRO É O ANO QUE PASSOU. Trocando seco na virada, o selo de todo perfil abriria "ano
+    // ainda não tem história pra contar" justo nas semanas em que se compartilha o ano.
+    public static int AnoPadrao(DateTime agora) => agora.Month == 1 ? agora.Year - 1 : agora.Year;
 
     // Monta a retrospectiva a partir dos jogos já carregados.
     public static RetrospectivaVM Montar(DadosDaRetrospectiva d)

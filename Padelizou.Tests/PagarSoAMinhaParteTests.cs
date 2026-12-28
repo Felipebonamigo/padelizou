@@ -187,11 +187,11 @@ public class PagarSoAMinhaParteTests
     }
 
     [Fact]
-    public async Task Inscricao_marcada_na_MAO_pelo_organizador_continua_paga()
+    public async Task O_que_foi_marcado_na_MAO_continua_valendo_pela_parte_dele()
     {
-        // Sem pagamento nenhum no gateway, "pago" é a palavra do organizador — ele acertou por
-        // fora e sabe o que fez. Desmarcar sozinho seria o sistema contradizendo quem tem a
-        // informação que ele não tem.
+        // Sem pagamento nenhum no gateway, "pago" é a palavra do organizador, e ela continua valendo:
+        // vira a marca de quem estava na inscrição. Desde 26/12/2026 vale pela parte dele; o parceiro
+        // que entrou depois ainda deve a sua.
         var (ctx, torneio, categoria, eu) = Cenario();
         var dupla = new Dupla
         {
@@ -210,7 +210,9 @@ public class PagarSoAMinhaParteTests
         await controller.TrocarParceiro(dupla.Id, greg.Cpf, null);
 
         var depois = await ctx.Duplas.FindAsync(dupla.Id);
-        Assert.True(depois!.Pago);
+        Assert.False(depois!.Pago);
+        Assert.Equal(eu.Id, (await ctx.PagamentosManuaisDeJogador.SingleAsync()).JogadorId);
+        Assert.Equal(125m, (await ContaDaDupla.DeAsync(ctx, torneio, depois)).Falta);
     }
 
     // ── O webhook: meia inscrição paga NÃO quita a dupla ────────────────────────────

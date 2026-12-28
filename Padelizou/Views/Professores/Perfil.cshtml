@@ -34,7 +34,7 @@
                 <span class="badge rounded-pill mb-1" style="background: var(--padel-green); color: #14261a;">
                     <i class="bi bi-mortarboard-fill"></i> Professor
                 </span>
-                <h2 class="fw-bold mb-1">@Model.Professor.Nome</h2>
+                <h1 class="h2 fw-bold mb-1">@Model.Professor.Nome</h1>
 
                 @if (Model.MediaNota != null)
                 {
@@ -172,7 +172,7 @@
                             @foreach (var pacote in l.Pacotes.Where(p => p.Ativo && p.QuantidadeAulas > 1 && p.Preco > 0)
                                                              .OrderBy(p => p.QuantidadeAulas))
                             {
-                                <small class="d-block" style="color: var(--padel-green);">
+                                <small class="d-block" style="color: var(--pdz-verde-texto);">
                                     <i class="bi bi-tag-fill"></i>
                                     Pacote: @pacote.QuantidadeAulas aulas por @pacote.Preco.ToString("C", ptBr)
                                     <span class="text-muted">(@pacote.PrecoPorAula.ToString("C", ptBr) cada)</span>

@@ -40,7 +40,7 @@ namespace Padelizou.Services
         // ViaCEP, e pra isso 60 já é apertado o bastante.
         public const string PoliticaConsulta = "consulta-por-ip";
 
-        // Consulta que EXIGE login (hoje: achar jogador pelo CPF na inscrição). A janela é
+        // Consulta que EXIGE login (o parceiro da inscrição, o aluno do professor). A janela é
         // POR CONTA, e é esse o ponto: por IP, o Wi-Fi do clube em dia de torneio põe 30
         // pessoas atrás do mesmo endereço, cada uma consultando o CPF do parceiro — a trava
         // prenderia gente legítima exatamente na hora errada, que é o erro que o resto deste

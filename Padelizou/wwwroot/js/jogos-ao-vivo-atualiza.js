@@ -11,7 +11,7 @@
 // voltava pro estado parado. De quebra, a página renasce na aba AO VIVO sempre que existe jogo
 // em quadra, então quem estava em Agendadas era jogado pra outra tela a cada tique.
 //
-// Então a página não recarrega mais: ela BUSCA a versão nova do servidor e troca só os
+// Então a página não recarrega mais: ela BUSCA a lista nova do servidor e troca só os
 // pedaços — o cabeçalho de cada cartão (placar, cronômetro, botões) e as abas sem vídeo. O
 // <iframe> fica onde está, intocado. Mover ou reescrever um iframe é o mesmo que recarregá-lo,
 // então a regra é simples: nada que contenha vídeo é substituído.
@@ -365,6 +365,16 @@
         return true;
     };
 
+    // Só a lista de jogos, com os filtros que estão na URL desta tela. A página inteira passa de 1 MB,
+    // e o servidor entrega três vezes mais listas do que páginas no mesmo segundo (25/12/2026).
+    function enderecoDaLista() {
+        var lista = document.getElementById("jogosTabsContent");
+        var endereco = lista && lista.getAttribute("data-atualiza");
+        if (!endereco) return window.location.href;
+        var filtros = (window.location.search || "").replace(/^\?/, "");
+        return filtros ? endereco + "&" + filtros : endereco;
+    }
+
     var buscando = false;
     var ultimaBusca = 0;
 
@@ -376,7 +386,7 @@
 
         buscando = true;
         ultimaBusca = Date.now();
-        window.fetch(window.location.href, { credentials: "same-origin" })
+        window.fetch(enderecoDaLista(), { credentials: "same-origin" })
             .then(function (resposta) {
                 return resposta.ok ? resposta.text() : Promise.reject(resposta.status);
             })
@@ -422,10 +432,17 @@
     // plano, então o próximo tique pode demorar bem mais do que os 20s de um relógio que
     // continuou andando.
     //
-    // ⚠️ COM UM MÍNIMO ENTRE BUSCAS: cada busca é a PÁGINA INTEIRA (mais de 1MB no torneio
-    // grande). Alternar de aba no computador dispara `visibilitychange` a cada ida e volta, e
+    // ⚠️ COM UM MÍNIMO ENTRE BUSCAS: alternar de aba no computador dispara `visibilitychange` a cada ida e volta, e
     // sem esta trava viraria uma rajada.
     var MINIMO_ENTRE_BUSCAS = 3000;
+
+    // Sem jogo em quadra só há UMA novidade possível — o primeiro entrar —, e ela espera um minuto.
+    var ESPERA_SEM_JOGO = 55000;
+
+    function volta() {
+        if (!temJogoAoVivo() && Date.now() - ultimaBusca < ESPERA_SEM_JOGO) return;
+        tique();
+    }
 
     function aoVoltarProPrimeiroPlano() {
         if (document.hidden) return;
@@ -441,7 +458,7 @@
     if (window.fetch) window.pdzAtualizarAListaDeJogos = tique;
 
     if (torneioEmAndamento() && window.fetch) {
-        window.setInterval(tique, SEGUNDOS * 1000);
+        window.setInterval(volta, SEGUNDOS * 1000);
         document.addEventListener("visibilitychange", aoVoltarProPrimeiroPlano);
     }
 })();

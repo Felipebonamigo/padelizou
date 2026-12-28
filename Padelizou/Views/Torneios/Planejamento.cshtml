@@ -539,7 +539,7 @@
                                     <i class="bi bi-check2"></i> Salvar
                                 </button>
                                 <form method="post" asp-action="RemoverQuadraDoPlanejamento" asp-route-id="@Model.Torneio.Id" class="d-inline"
-                                      onsubmit="return confirm('Remover a quadra @quadra.Nome?');">
+                                      data-confirmar="Remover a quadra @quadra.Nome?" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                                     <input type="hidden" name="quadraId" value="@quadra.Id" />
                                     <input type="hidden" name="voltar" value="@Model.QueryDaSimulacao" />
                                     <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill px-3" title="Remover">

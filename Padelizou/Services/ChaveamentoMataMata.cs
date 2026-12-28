@@ -392,6 +392,16 @@ public static class ChaveamentoMataMata
         _ => null
     };
 
+    // Em grupos de 3 passam dois por grupo: 48 duplas dão 16 grupos e 32 classificados, o maior quadro que
+    // existe. Número de grupos escolhido (até 8) e todos contra todos não chegam lá.
+    public const int MaximoDeDuplasEmGrupos = 48;
+
+    public static string? ProblemaNosGrupos(int duplas, int? grupos, bool todosContraTodos) =>
+        duplas <= MaximoDeDuplasEmGrupos || todosContraTodos || (grupos is int g && SorteioDosGrupos.Valido(g, duplas))
+            ? null
+            : $"São {duplas} duplas, e uma categoria comporta até {MaximoDeDuplasEmGrupos} duplas. "
+              + "Divida em duas categorias e sorteie de novo.";
+
     public static int MenorPotenciaDe2APartirDe(int minimo)
     {
         int p = 1;

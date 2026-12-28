@@ -170,6 +170,35 @@ public static class LevasDaGrade
     }
 
     /// <summary>
+    /// De onde parte uma grade refeita com o torneio já sorteado — a inteira ("Refazer grade") ou a de uma
+    /// categoria só (Services/ChaveDaCategoria). <paramref name="iniciados"/> são os jogos em quadra ou
+    /// encerrados.
+    /// </summary>
+    /// <remarks>
+    /// Torneio que ainda não começou: a abertura da grade, como no sorteio. Torneio EM ANDAMENTO: agora — é
+    /// justamente porque o relógio andou mais que a grade que alguém apertou o botão. Nunca antes do fim de
+    /// quem está em quadra: a quadra só vaga quando o jogo dela acaba. E nunca antes da abertura (25/12/2026):
+    /// um W.O. lançado na véspera é jogo encerrado, e a grade partia de agora, com o clube fechado.
+    /// </remarks>
+    public static DateTime AberturaDoRecalculo(Torneio torneio, IReadOnlyCollection<Partida> iniciados)
+    {
+        if (iniciados.Count == 0) return torneio.AberturaDaGrade;
+
+        var agora = DateTime.Now;
+        // Cada jogo em quadra libera pelo tempo da FASE dele (Services/DuracaoDaPartida): a final de 80 min
+        // segura a quadra mais que o jogo de grupo de 50.
+        var calendario = HorarioDoDia.Do(torneio);
+        var liberaQuadra = iniciados
+            .Where(p => p.Status == "AoVivo")
+            .Select(p => calendario.DepoisDe(p.HorarioInicioReal ?? p.HorarioPrevisto ?? agora,
+                DuracaoDaPartida.Minutos(torneio, p.Fase)))
+            .DefaultIfEmpty(calendario.DepoisDe(agora, torneio.TempoPrevistoPartidaMinutos))
+            .Max();
+
+        return new[] { agora, liberaQuadra, torneio.AberturaDaGrade }.Max();
+    }
+
+    /// <summary>
     /// Quando uma rodada de posto <paramref name="posto"/> da categoria pode abrir: uma rodada
     /// depois do último jogo já marcado de posto menor DA MESMA CATEGORIA. Nulo = ela não tem fase
     /// anterior marcada, e aí não há o que esperar.

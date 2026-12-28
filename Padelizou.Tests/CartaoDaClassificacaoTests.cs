@@ -240,6 +240,22 @@ public class CartaoDaClassificacaoTests
         Assert.Empty(grupos);
     }
 
+    // Grupo em aprovação ainda é rascunho de quem organiza — a mesma régua do card da chave.
+    [Fact]
+    public async Task Grupo_em_aprovacao_ainda_nao_vira_card()
+    {
+        var (ctx, torneio, categoria) = await MontarAsync();
+        using var _ = ctx;
+        await JogoAsync(ctx, torneio, categoria, "A",
+            await DuplaAsync(ctx, categoria, "Ana Souza", "Bia Lima", "A"),
+            await DuplaAsync(ctx, categoria, "Carla Reis", "Dani Alves", "A"), 6, 2);
+        torneio.Status = AprovacaoDeChaves.Pendente;
+        await ctx.SaveChangesAsync();
+
+        Assert.Empty(await ClassificacaoParaCard.DaCategoriaAsync(ctx, torneio.Id, categoria.Id,
+            TestInfra.SemPontosDoRanking));
+    }
+
     [Fact]
     public async Task Torneio_cancelado_nao_gera_card()
     {

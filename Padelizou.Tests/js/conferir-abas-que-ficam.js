@@ -679,6 +679,7 @@ async function oFinalizarRemendaSemRecarregar() {
     await aAlturaDaListaVolta();
     await abrirOAppMostraOAgora();
     await aPortaDoCheckIn();
+    await aBuscaPedeSoALista();
 
     console.log(falhas === 0 ? '\nTUDO VERDE\n' : '\n' + falhas + ' FALHA(S)\n');
     process.exit(falhas === 0 ? 0 : 1);
@@ -936,4 +937,42 @@ async function aPortaDoCheckIn() {
     marcando.win.pdzMarcandoCheckIn = false;
     await marcando.tique();
     ok(marcando.buscas() === 1, 'baixada a bandeira, o relógio volta a trabalhar');
+}
+
+// ── A ATUALIZAÇÃO PEDE SÓ A LISTA (25/12/2026) ────────────────────────────────────────────
+//
+// Cada volta baixava a página do torneio inteira, com mais de 1 MB.
+async function aBuscaPedeSoALista() {
+    console.log('── A ATUALIZAÇÃO PEDE SÓ A LISTA ───────────────────────────────────────────');
+
+    async function endereco(search, atualiza) {
+        const p = appAberto(['10'], ['10'], 1, 1);
+        const lista = elemento(atualiza ? { 'data-atualiza': atualiza } : {});
+        const antes = p.win.document.getElementById;
+        p.win.document.getElementById = (id) => (id === 'jogosTabsContent' ? lista : antes(id));
+        p.win.location.search = search;
+        const buscar = p.win.fetch;
+        let pedido = null;
+        p.win.fetch = (url, opcoes) => { pedido = url; return buscar(url, opcoes); };
+        await p.tique();
+        return pedido;
+    }
+
+    ok(await endereco('', '/Torneios/Jogos/901?parcial=Details') === '/Torneios/Jogos/901?parcial=Details',
+        'a volta de 20s pede só a lista de jogos');
+    ok(await endereco('?soMeusJogos=true&faseFiltro=Final', '/Torneios/Jogos/901?parcial=Details')
+        === '/Torneios/Jogos/901?parcial=Details&soMeusJogos=true&faseFiltro=Final', 'e leva junto o filtro da tela');
+    ok(await endereco('', null) === 'http://x/Torneios/Details/901', 'tela antiga em cache segue pedindo a página');
+
+    // Sem jogo em quadra o relógio de 20s vira 1 minuto; voltar pro app e o check-in continuam na hora.
+    const parado = appAberto([], [], 1, 1);
+    await parado.tique();
+    await parado.tique();
+    ok(parado.buscas() === 1, 'sem jogo em quadra, a volta seguinte espera (buscou ' + parado.buscas() + 'x)');
+    ok(parado.win.pdzAtualizarAListaDeJogos() === true, 'mas quem acabou de gravar é atendido na hora');
+
+    const rolando = appAberto(['10'], ['10'], 1, 1);
+    await rolando.tique();
+    await rolando.tique();
+    ok(rolando.buscas() === 2, 'com jogo em quadra, busca em toda volta');
 }

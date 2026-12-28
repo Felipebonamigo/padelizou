@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Padelizou.Models;
 
 namespace Padelizou.Services;
@@ -182,6 +183,13 @@ public static class DuplicacaoDeTorneio
     // A raiz da série: duplicar uma duplicata herda a origem DELA, então toda edição aponta
     // pro mesmo torneio-raiz e "todas as edições" é uma consulta só.
     public static int RaizDaSerie(Torneio original) => original.TorneioOrigemId ?? original.Id;
+
+    // "Copa do Clube 2026" duplicada em janeiro é a "Copa do Clube 2027". Só troca o número que é
+    // mesmo o ano da edição copiada: o "Torneio dos 2026 pontos" não muda de nome.
+    public static string ComOAnoNovo(string nome, DateTime? dataDaOriginal, DateTime hoje) =>
+        dataDaOriginal is { } data && data.Year < hoje.Year
+            ? Regex.Replace(nome, $@"\b{data.Year}\b", hoje.Year.ToString())
+            : nome;
 
     // O nome da edição nova. O nome original serve quando está livre (o caso comum: a edição
     // anterior já acabou, e NomeDoTorneio libera nome de torneio finalizado). Preso, ganha

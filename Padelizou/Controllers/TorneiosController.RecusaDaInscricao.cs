@@ -108,7 +108,8 @@ namespace Padelizou.Controllers
             var euMesmo = await _context.Jogadores.FindAsync(meuId);
             var quemInscreveuId = pergunta!.InscritoPorId;
             bool eraConfirmada = !dupla.EmListaDeEspera;
-            bool eraPaga = dupla.Pago;
+            // Sobrando parceiro, a inscrição e o dinheiro continuam: vale o que sempre valeu.
+            bool eraPaga = dupla.Pago || (dupla.Jogador2Id == null && await TemDinheiroAsync(dupla));
             int categoriaId = dupla.CategoriaId;
 
             // ⚠️ `SoEu` SEMPRE: recusar é dizer "eu não vou", nunca "nós não vamos". Quem
@@ -197,6 +198,7 @@ namespace Padelizou.Controllers
         private async Task<int?> TirarDaInscricaoAsync(Dupla dupla, EscolhaDeQuemSai escolha, int quemSaiId)
         {
             var quemFica = DesistenciaDeInscricao.QuemFica(dupla, quemSaiId);
+            var torneioId = dupla.Categoria.TorneioId;
 
             if (DesistenciaDeInscricao.Efeito(dupla, escolha) == EfeitoDaDesistencia.SoSaiQuemDesistiu)
             {
@@ -227,6 +229,7 @@ namespace Padelizou.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await _pagamentos.CancelarFaturasSemMotivoAsync(torneioId);
             return quemFica;
         }
     }

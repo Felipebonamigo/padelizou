@@ -51,8 +51,8 @@
         {
             <form method="get" class="d-flex align-items-center gap-2">
                 <input type="hidden" name="id" value="@Model.Jogador.Id" />
-                <label class="form-label small text-muted mb-0">Ano</label>
-                <select name="ano" class="form-select form-select-sm rounded-pill w-auto"
+                <label class="form-label small text-muted mb-0" for="anoDaRetrospectiva">Ano</label>
+                <select name="ano" id="anoDaRetrospectiva" class="form-select form-select-sm rounded-pill w-auto"
                         onchange="this.form.submit()">
                     @for (var a = anoAtual; a >= Padelizou.Services.RetrospectivaDoAno.PrimeiroAno; a--)
                     {
@@ -99,9 +99,16 @@
                         </text>
                     }
                 </p>
+                @if (Model.Ano > Padelizou.Services.RetrospectivaDoAno.PrimeiroAno)
+                {
+                    <a asp-action="Ano" asp-route-id="@Model.Jogador.Id" asp-route-ano="@(Model.Ano - 1)"
+                       class="btn btn-outline-primary rounded-pill px-4 mb-2">
+                        <i class="bi bi-calendar-heart"></i> Ver @(Model.Ano - 1)
+                    </a>
+                }
                 @if (souEu)
                 {
-                    <a asp-controller="Torneios" asp-action="Index" class="btn btn-primary rounded-pill px-4">
+                    <a asp-controller="Torneios" asp-action="Index" class="btn btn-primary rounded-pill px-4 mb-2">
                         <i class="bi bi-trophy"></i> Ver torneios abertos
                     </a>
                 }

@@ -109,7 +109,7 @@ public class CheckInNaListaDeJogosTests
         //
         // ⚠️ A ARMADILHA É O NOME DO TOKEN, e é por isso que ela vale um teste: `--pdz-border`
         // parece "o cinza discreto do tema" e é o cinza de UMA LINHA de 1px. Cor de coisa que
-        // precisa ser vista sai de `--pdz-muted` (#6a7891 no claro, #9aa7c4 no escuro), que é o
+        // precisa ser vista sai de `--pdz-muted` (#5f6d86 no claro, #9aa7c4 no escuro), que é o
         // token contrastado dos dois lados — o mesmo raciocínio do `--pdz-linha-chave`, que
         // nasceu porque a borda de 9% sumia ao atravessar o quadro da chave.
         var regra = Regex.Match(Css(), @"\.pdz-jl-checkin\s*\{[^}]*\}", RegexOptions.Singleline);

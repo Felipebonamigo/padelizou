@@ -45,7 +45,7 @@
                 <div class="list-group-item d-flex justify-content-between align-items-center">
                     <span class="fw-bold">@admin.Nome</span>
                     <form asp-controller="Admin" asp-action="RemoverAdministrador" method="post"
-                          onsubmit="return confirm('Remover @admin.Nome como administrador?');">
+                          data-confirmar="Remover @admin.Nome como administrador?" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                         <input type="hidden" name="jogadorId" value="@admin.Id" />
                         <button type="submit" class="btn btn-sm btn-outline-danger">Remover</button>
                     </form>
@@ -99,7 +99,7 @@
                     <div class="list-group-item d-flex justify-content-between align-items-center">
                         <span class="fw-bold">@assistente.NomeComApelido</span>
                         <form asp-controller="Admin" asp-action="RemoverAssistente" method="post"
-                              onsubmit="return confirm('Remover @assistente.Nome como assistente do sistema?');">
+                              data-confirmar="Remover @assistente.Nome como assistente do sistema?" data-confirmar-ok="Remover" data-confirmar-tom="perigo">
                             <input type="hidden" name="jogadorId" value="@assistente.Id" />
                             <button type="submit" class="btn btn-sm btn-outline-danger">Remover</button>
                         </form>
@@ -213,7 +213,7 @@
                             }
                         </div>
                         <form asp-controller="Admin" asp-action="RemoverParceiroDoRanking" method="post"
-                              onsubmit="return confirm('Tirar o acesso de @parceiro.Nome ao relatório?');">
+                              data-confirmar="Tirar o acesso de @parceiro.Nome ao relatório?" data-confirmar-ok="Tirar acesso" data-confirmar-tom="perigo">
                             <input type="hidden" name="jogadorId" value="@parceiro.Id" />
                             <button type="submit" class="btn btn-sm btn-outline-danger">Remover</button>
                         </form>
@@ -227,10 +227,3 @@
         </div>
     </div>
 </div>
-
-<script>
-    document.addEventListener('submit', function (e) {
-        var texto = e.target.dataset ? e.target.dataset.confirmar : null;
-        if (texto && !confirm(texto)) e.preventDefault();
-    });
-</script>

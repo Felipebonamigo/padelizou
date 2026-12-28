@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using padelizou.Models;
 using Padelizou.Models;
 using Padelizou.Services;
+using System.Net;
 using System.Security.Claims;
 
 namespace padelizou.Controllers
@@ -104,9 +105,9 @@ namespace padelizou.Controllers
                 {
                     await _emailService.EnviarAsync(aviso.Criador.Email!, aviso.Criador.Nome,
                         "Alguém quer ser seu parceiro de torneio! - Padelizou",
-                        $@"<p>Olá {aviso.Criador.Nome},</p>
-                           <p><strong>{candidato!.Nome}</strong> se candidatou para ser seu parceiro no torneio
-                           <strong>{aviso.NomeTorneio}</strong> em <strong>{aviso.Local}</strong>
+                        $@"<p>Olá {WebUtility.HtmlEncode(aviso.Criador.Nome)},</p>
+                           <p><strong>{WebUtility.HtmlEncode(candidato!.Nome)}</strong> se candidatou para ser seu parceiro no torneio
+                           <strong>{WebUtility.HtmlEncode(aviso.NomeTorneio)}</strong> em <strong>{WebUtility.HtmlEncode(aviso.Local)}</strong>
                            no dia <strong>{aviso.DataHora:dd/MM/yyyy 'às' HH:mm}</strong>.</p>
                            <p>Acesse o Padelizou para ver os candidatos.</p>");
                 }
@@ -150,10 +151,10 @@ namespace padelizou.Controllers
             {
                 await _emailService.EnviarAsync(candidatura.Candidato.Email!, candidatura.Candidato.Nome,
                     "Você foi aceito como parceiro de torneio! - Padelizou",
-                    $@"<p>Olá {candidatura.Candidato.Nome},</p>
-                       <p><strong>{candidatura.AvisoParceiro.Criador.Nome}</strong> aceitou você como parceiro no
-                       torneio <strong>{candidatura.AvisoParceiro.NomeTorneio}</strong> em
-                       <strong>{candidatura.AvisoParceiro.Local}</strong> no dia
+                    $@"<p>Olá {WebUtility.HtmlEncode(candidatura.Candidato.Nome)},</p>
+                       <p><strong>{WebUtility.HtmlEncode(candidatura.AvisoParceiro.Criador.Nome)}</strong> aceitou você como parceiro no
+                       torneio <strong>{WebUtility.HtmlEncode(candidatura.AvisoParceiro.NomeTorneio)}</strong> em
+                       <strong>{WebUtility.HtmlEncode(candidatura.AvisoParceiro.Local)}</strong> no dia
                        <strong>{candidatura.AvisoParceiro.DataHora:dd/MM/yyyy 'às' HH:mm}</strong>.</p>");
             }
             catch (Exception ex)

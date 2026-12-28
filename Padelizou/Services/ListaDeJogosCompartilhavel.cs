@@ -255,7 +255,7 @@ public static class PlanilhaDaLista
     // aspas é ilegível pra quem abre o arquivo no bloco de notas.
     private static string Campo(string? valor)
     {
-        var texto = valor ?? "";
+        var texto = CelulaDePlanilha.ComoTexto(valor ?? "");
         if (!texto.Contains(Separador) && !texto.Contains('"')
             && !texto.Contains('\n') && !texto.Contains('\r'))
             return texto;
