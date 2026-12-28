@@ -164,10 +164,12 @@ public class RegistroResultadosSettings
     public decimal ValorMinimo { get; set; } = 500m;
 
     // Deslocamento da equipe (Felipe, 28/12/2026): sem custo até esta distância da base;
-    // acima disso, combinado à parte quando o pedido é confirmado. Só texto na tela — quem
+    // acima disso, DeslocamentoPorKm. Só texto na tela — quem
     // responde o pedido ajusta o valor final no painel, como já fazia com "clube longe".
     public int DeslocamentoGratisAteKm { get; set; } = 25;
     public string DeslocamentoAPartirDe { get; set; } = "Gravataí";
+    // Acima da distância grátis (Felipe, 28/12/2026: "acima de 25km cobra R$ 2 por km").
+    public decimal DeslocamentoPorKm { get; set; } = 2m;
 
     // Antecedência mínima pra conseguir montar equipe.
     public int AntecedenciaMinimaDias { get; set; } = 7;
