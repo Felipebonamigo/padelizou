@@ -14,6 +14,8 @@ public class DeslocamentoDaEquipeDoRegistroTests
         var cfg = new RegistroResultadosSettings();
         Assert.Equal(25, cfg.DeslocamentoGratisAteKm);
         Assert.Equal("Gravataí", cfg.DeslocamentoAPartirDe);
+        // 🗣️ Felipe, 28/12/2026: "acima de 25km cobra R$ 2 por km".
+        Assert.Equal(2m, cfg.DeslocamentoPorKm);
     }
 
     [Theory]
@@ -28,5 +30,7 @@ public class DeslocamentoDaEquipeDoRegistroTests
         var trecho = fonte.Substring(i, 2500);
         Assert.Contains("DeslocamentoGratisAteKm", trecho);
         Assert.Contains("DeslocamentoAPartirDe", trecho);
+        Assert.Contains("DeslocamentoPorKm", trecho);
+        Assert.DoesNotContain("combinado à parte", trecho);
     }
 }

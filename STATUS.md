@@ -1,6 +1,8 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
+> Última atualização: **28/12/2026** — 🚗 **DESLOCAMENTO DA EQUIPE: R$ 2 POR KM ACIMA DE 25 KM DE GRAVATAÍ.** ✅ **SEM MIGRATION.** 🗣️ Felipe: *"acima de 25km cobra R$ 2 por km"*. O card do registro de resultados troca o "combinado à parte" por `RegistroResultadosSettings.DeslocamentoPorKm` (R$ 2,00). Só texto — quem responde o pedido segue ajustando o valor final no painel. A página de venda da gestão completa (artifact) diz o mesmo.
+>
 > Última atualização: **28/12/2026** — 🚗 **"NÓS REGISTRAMOS OS RESULTADOS" AVISA O DESLOCAMENTO DA EQUIPE.** ✅ **SEM MIGRATION.** ✅ **PUBLICADO em dev e prod** (#551, `build-1953-fb4bcca`). 🗣️ Felipe, print do card na criação: *"aqui tem que pôr, porque tem o deslocamento da equipe também"*. Card da criação e da gestão: "sem custo até 25 km de Gravataí; acima disso, combinado à parte quando confirmarmos o pedido". Valores em `RegistroResultadosSettings.DeslocamentoGratisAteKm`/`DeslocamentoAPartirDe`. Sem valor por km acima de 25 — Felipe não fechou um.
 >
 > Última atualização: **28/12/2026** — 📝 **CRIAR TORNEIO COM MENOS DA METADE DA ALTURA, E COPIAR/RECUSAR SEM PERDER O QUE FOI ESCOLHIDO.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode fazer a tela como na maquete"*.
