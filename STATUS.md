@@ -1,7 +1,7 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **28/12/2026** — 🎓 **TURMA CHEIA NÃO COBRA, AULA CANCELADA MOSTRA O QUE DEVOLVER, E A CONTA DO MÊS TEM UMA VERDADE SÓ.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 5"*.
+> Última atualização: **28/12/2026** — 🎓 **TURMA CHEIA NÃO COBRA, AULA CANCELADA MOSTRA O QUE DEVOLVER, E A CONTA DO MÊS TEM UMA VERDADE SÓ.** 🚀 **PUBLICADO em dev e prod** (#549, `build-1949-d667aa9`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 5"*.
 > - **Aula em grupo paga pelo app:** com a turma cheia a pessoa entra na espera sem pagar. Abriu vaga, a fila inteira é avisada e a vaga é de quem pagar primeiro. Combinada por fora, o primeiro da fila entra como antes, e agora é avisado.
 > - **Dinheiro que chega tarde** (turma encheu, aula cancelada ou já dada, pessoa já inscrita) vai pra "A devolver", como no torneio (`Services/PagamentoAtrasado`).
 > - **Professor cancela a aula:** antes de confirmar vê quantos pagaram e quanto; as cobranças abertas são apagadas no Asaas, as pagas vão pra "A devolver" e a turma é avisada. Antes ninguém era avisado. Aluno que pagou e sai avisa o professor.
