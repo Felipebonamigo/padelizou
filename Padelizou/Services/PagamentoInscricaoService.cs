@@ -1301,33 +1301,8 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
     // não achar ninguém é seguro.
     private async Task ChamarDaListaDeEsperaAsync(int categoriaId, Torneio? torneio)
     {
-        var proxima = await _context.Duplas
-            .Where(d => d.CategoriaId == categoriaId && d.EmListaDeEspera)
-            .OrderBy(d => d.Id)
-            .FirstOrDefaultAsync();
-
-        List<int> promovidos;
-
-        if (proxima != null)
-        {
-            proxima.EmListaDeEspera = false;
-            await _context.SaveChangesAsync();
-            promovidos = new[] { proxima.Jogador1Id, proxima.Jogador2Id }
-                .Where(i => i != null).Select(i => i!.Value).ToList();
-        }
-        else
-        {
-            var proximaAmericana = await _context.InscricoesAmericanas
-                .Where(i => i.CategoriaId == categoriaId && i.EmListaDeEspera)
-                .OrderBy(i => i.Id)
-                .FirstOrDefaultAsync();
-
-            if (proximaAmericana == null) return;
-
-            proximaAmericana.EmListaDeEspera = false;
-            await _context.SaveChangesAsync();
-            promovidos = new List<int> { proximaAmericana.JogadorId };
-        }
+        if (torneio == null) return;
+        var promovidos = await FilaDeEspera.ChamarAsync(_context, torneio, categoriaId);
 
         foreach (var id in promovidos)
         {
@@ -1713,6 +1688,37 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             pagamento.Id, dados.Slots.Count);
     }
 
+    // O dinheiro entrou e a inscrição não cabe mais (Services/PagamentoAtrasado): ninguém é inscrito, e quem
+    // recebe devolve pelo botão em Pagamentos. Decisão do Felipe (28/12/2026): o sistema não devolve sozinho.
+    //
+    // ⚠️ `ReferenciaId` fica NULO: ele é o que o estorno usa pra achar a inscrição a desfazer, e aqui não há.
+    private async Task DeixarPraDevolverAsync(Pagamento pagamento, Torneio? torneio, string motivo)
+    {
+        pagamento.Status = "AguardandoEstorno";
+        await _context.SaveChangesAsync();
+        _logger.LogWarning("Pagamento {Id} confirmado sem inscrição ({Motivo}) — aguardando estorno.", pagamento.Id, motivo);
+
+        var onde = torneio?.Nome ?? "um torneio";
+        try
+        {
+            var quem = (await _context.Jogadores.FindAsync(pagamento.JogadorId))?.Nome ?? "Alguém";
+            await _push.EnviarParaJogadorAsync(pagamento.JogadorId, "Seu pagamento vai ser devolvido",
+                $"Você pagou {pagamento.Valor:C} em {onde}, mas não deu pra inscrever: {motivo}. "
+                + "Quem organiza já foi avisado pra devolver o valor.",
+                torneio != null ? $"/Torneios/Details/{torneio.Id}" : null);
+
+            if (pagamento.RecebedorId is int recebedor)
+                await _push.EnviarParaJogadorAsync(recebedor, "Pagamento a devolver",
+                    $"{quem} pagou {pagamento.Valor:C} em {onde}, mas não deu pra inscrever: {motivo}. "
+                    + "Toque em Devolver, em Pagamentos.",
+                    "/Pagamentos/Meus");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Falha ao avisar do pagamento {Id} a devolver.", pagamento.Id);
+        }
+    }
+
     private async Task EfetivarTorneioAsync(Pagamento pagamento)
     {
         var dados = Desserializar<DadosInscricaoTorneio>(pagamento);
@@ -1720,9 +1726,10 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
 
         var categoria = await _context.Categorias.FindAsync(dados.CategoriaId);
         var torneio = await _context.Torneios.FindAsync(dados.TorneioId);
-        if (categoria == null || torneio == null)
+        var motivo = await PagamentoAtrasado.MotivoAsync(_context, dados);
+        if (categoria == null || torneio == null || motivo != null)
         {
-            _logger.LogWarning("Pagamento {Id} confirmado, mas categoria/torneio sumiu.", pagamento.Id);
+            await DeixarPraDevolverAsync(pagamento, torneio, motivo ?? "o torneio não existe mais");
             return;
         }
 
@@ -1731,7 +1738,7 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
         // regra de quem se inscreve num torneio lotado.
         // O último parâmetro diz se a vaga é de dupla (ocupa 1 vaga de dupla) ou de
         // americano — a dupla sem parceiro conta como dupla, ela só está incompleta.
-        bool emListaDeEspera = await CategoriaOuTorneioEstaCheioAsync(
+        bool emListaDeEspera = await FilaDeEspera.EstaCheioAsync(_context,
             categoria, torneio, dados.Jogador2Id.HasValue || dados.SemParceiro);
 
         if (dados.Jogador2Id.HasValue || dados.SemParceiro)
@@ -1898,28 +1905,5 @@ public class PagamentoInscricaoService : IPagamentoInscricaoService
             _logger.LogError(ex, "DadosInscricao inválidos no pagamento {Id}.", pagamento.Id);
             return null;
         }
-    }
-
-    // Mesma regra de lotação usada na inscrição gratuita (DuplasController), aplicada agora
-    // no momento em que o pagamento confirma.
-    private async Task<bool> CategoriaOuTorneioEstaCheioAsync(Categoria categoria, Torneio torneio, bool ehDupla)
-    {
-        if (categoria.LimiteDuplas.HasValue)
-        {
-            int naCategoria = ehDupla
-                ? await _context.Duplas.CountAsync(d => d.CategoriaId == categoria.Id && !d.EmListaDeEspera)
-                : await _context.InscricoesAmericanas.CountAsync(i => i.CategoriaId == categoria.Id && !i.EmListaDeEspera);
-            if (naCategoria >= categoria.LimiteDuplas.Value) return true;
-        }
-
-        if (torneio.LimiteDuplasTotal.HasValue)
-        {
-            int noTorneio = ehDupla
-                ? await _context.Duplas.CountAsync(d => d.Categoria.TorneioId == torneio.Id && !d.EmListaDeEspera)
-                : await _context.InscricoesAmericanas.CountAsync(i => i.Categoria.TorneioId == torneio.Id && !i.EmListaDeEspera);
-            if (noTorneio >= torneio.LimiteDuplasTotal.Value) return true;
-        }
-
-        return false;
     }
 }

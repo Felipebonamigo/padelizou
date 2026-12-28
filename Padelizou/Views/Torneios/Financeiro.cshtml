@@ -366,6 +366,15 @@
         </div>
     }
 
+    @if (Model.PodeVerDinheiro && Model.ADevolver > 0)
+    {
+        <div class="alert alert-danger">
+            <strong>@Model.ADevolver.ToString("C", ptBr) a devolver.</strong>
+            Alguém pagou quando já não dava pra se inscrever.
+            <a asp-controller="Pagamentos" asp-action="Meus" class="alert-link">Abrir Pagamentos</a>
+        </div>
+    }
+
     @* Aguardando pagamento: cobranças do gateway, com valor e link da fatura. É dinheiro do
        começo ao fim, e quem paga aqui já paga pelo site — o ajudante não tem o que marcar. *@
     @if (Model.PodeVerDinheiro && Model.Pendentes.Any())

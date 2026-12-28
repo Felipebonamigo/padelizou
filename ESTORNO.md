@@ -101,6 +101,15 @@ valor a devolver: a inscrição já estava paga, faltava menos do que entrou, ou
 O sistema cancela no Asaas a fatura aberta que perdeu o motivo (`Services/FaturaAberta`), então isto só
 acontece se a pessoa pagar antes de o cancelamento chegar lá.
 
+### Pagou, mas não deu pra inscrever
+
+No torneio que cobra na inscrição, o dinheiro pode cair com as inscrições encerradas, a chave sorteada, o
+torneio cancelado ou a pessoa já inscrita (`Services/PagamentoAtrasado`). Ninguém é inscrito, e quem pagou e
+quem recebe são avisados com o motivo.
+
+Quem recebeu abre **Pagamentos**: a cobrança está no alto, em **A devolver**. O botão devolve o valor inteiro.
+Não há inscrição pra desfazer.
+
 ## O que esperar do dinheiro
 
 - **Pix:** a devolução costuma cair em minutos, direto na conta de quem pagou.

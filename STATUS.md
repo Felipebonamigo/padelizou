@@ -1,6 +1,16 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
+> Última atualização: **28/12/2026** — ⏰ **PAGAMENTO QUE CHEGA TARDE NÃO INSCREVE, E A VAGA DO TORNEIO CHAMA TODAS AS FILAS.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 4 com o botão"*.
+> - **`Services/PagamentoAtrasado`**: no torneio que cobra na inscrição, antes de inscrever o sistema confere se o torneio está aberto, se a chave da categoria não saiu e se ninguém da dupla já está nela. Se não cabe, ninguém é inscrito, o pagamento fica "Precisa devolver", e quem pagou e quem recebe são avisados com o motivo. Antes a pessoa lia "Inscrição confirmada!" e não estava na chave; com duas faturas, entrava duas vezes.
+> - **Quem devolve é quem recebeu, no botão.** As devoluções aparecem no alto de Pagamentos, em qualquer período, e o Financeiro do torneio mostra a soma. No celular o botão ficava fora da tela, no fim da tabela.
+> - Quem organiza continua inscrevendo com as inscrições fechadas, até o sorteio. Lotado continua indo pra lista de espera. Quem ainda não pagou não vê mais o Pix de uma inscrição que não cabe.
+> - Os dois avisos do Asaas (confirmado e recebido) são tratados um de cada vez, e o segundo não apaga a devolução.
+> - **`Services/FilaDeEspera`** (eram duas cópias): com limite no torneio inteiro, a vaga chama primeiro a fila da própria categoria e depois a de quem espera há mais tempo nas outras, se a categoria tem lugar e a chave não saiu. Trocar de categoria não passa mais do limite do torneio, e três que saem do Americano por falta de pagamento chamam três.
+> - Conferido no PostgreSQL local e no navegador, com um Asaas de mentira. Falta a parte 5.
+>
+> 9.186 testes e 16 conferidores.
+
 > Última atualização: **27/12/2026** — 🧾 **FATURA QUE PERDEU O MOTIVO É CANCELADA, E DINHEIRO A MAIS AVISA.** 🚀 **PUBLICADO em dev e prod** (#547, `build-1945-0f9405d`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Ok"* (parte 3 do desenho do dinheiro).
 > - **Cada jogador tem a própria fatura.** O parceiro caía na do outro e lia "acesso negado". Quem troca "minha parte" por "a dupla" fica só com a nova.
 > - **`Services/FaturaAberta`** é a regra única: a fatura vale enquanto a inscrição existe, a pessoa está nela e o valor é o que falta ou a parte dela. O sistema pergunta na confirmação do pagamento, nas saídas, na marca de pago, na troca de impedimento e a cada 15 minutos, e apaga no Asaas a que não vale. Link velho não mostra mais Pix, e quem não deve não recebe "pague pra garantir a vaga".

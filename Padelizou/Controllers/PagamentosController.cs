@@ -184,8 +184,14 @@ public class PagamentosController : Controller
         // uma chamada pra receber um código que ninguém deve usar.
         if (pagamento.Status == "Pendente")
         {
-            // Já foi paga pelo parceiro, mudou de preço ou a pessoa saiu: não mostrar um Pix que vai ter
-            // que ser devolvido. Ver Services/FaturaAberta.
+            // Não mostrar um Pix que vai ter que ser devolvido: o torneio fechou, sorteou, ou a pessoa já está nele.
+            if (await InscricaoQueNaoCabeMaisAsync(pagamento) is { } motivo)
+            {
+                TempData["Erro"] = $"Não dá mais pra pagar esta inscrição: {motivo}.";
+                return RedirectToAction(nameof(Meus));
+            }
+
+            // Ou já foi paga pelo parceiro, mudou de preço, a pessoa saiu. Ver Services/FaturaAberta.
             if ((await FaturaAberta.SemMotivoAsync(_context, pagamentoId: id)).Count > 0)
             {
                 await _inscricoes.CancelarFaturasSemMotivoAsync(pagamentoId: id);
@@ -212,6 +218,18 @@ public class PagamentosController : Controller
 
         ViewBag.Origem = await DescricaoDaOrigemAsync(pagamento);
         return View(pagamento);
+    }
+
+    // A cobrança que CRIA a inscrição: ela ainda caberia no torneio? (Services/PagamentoAtrasado)
+    private async Task<string?> InscricaoQueNaoCabeMaisAsync(Pagamento pagamento)
+    {
+        if (pagamento.Tipo is not ("TorneioDupla" or "TorneioAmericano") || string.IsNullOrWhiteSpace(pagamento.DadosInscricao)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<DadosInscricaoTorneio>(pagamento.DadosInscricao) is { } dados
+                ? await PagamentoAtrasado.MotivoAsync(_context, dados) : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     // O relógio da tela de pagamento: o webhook confirma sozinho, e sem isto a pessoa fica
@@ -291,6 +309,9 @@ public class PagamentosController : Controller
             .ToListAsync();
 
         vm.Movimentos = recebidos.Take(500).ToList();
+        vm.ADevolver = await _context.Pagamentos.Include(p => p.Jogador)
+            .Where(p => p.RecebedorId == meuId && p.Status == "AguardandoEstorno")
+            .OrderBy(p => p.Id).ToListAsync();
         vm.Recebido = recebidos.Where(p => p.Status == "Confirmado").Sum(p => p.ValorRepasse);
         vm.AReceber = recebidos.Where(p => p.Status == "Pendente").Sum(p => p.ValorRepasse);
         // Devolução PARCIAL não vira status "Estornado" (a cobrança segue paga, só que menor),
@@ -625,6 +646,8 @@ public class PagamentosController : Controller
         return RedirectToAction(nameof(Configurar));
     }
 
+    private static readonly SemaphoreSlim UmPagamentoPorVez = new(1, 1);
+
     // Único ponto público do controller: quem chama é o Asaas, sem cookie e sem antiforgery.
     [HttpPost]
     [AllowAnonymous]
@@ -660,19 +683,7 @@ public class PagamentosController : Controller
         {
             case "PAYMENT_CONFIRMED":
             case "PAYMENT_RECEIVED":
-                // Precisa ser idempotente: o Asaas reenvia até receber 200 e dispara os dois
-                // eventos para a mesma cobrança.
-                if (pagamento.Status != "Confirmado")
-                {
-                    pagamento.Status = "Confirmado";
-                    pagamento.ConfirmadoEm = DateTime.Now;
-                    await _context.SaveChangesAsync();
-                    _logger.LogInformation("Pagamento {Id} confirmado por {Evento}.", pagamento.Id, evento);
-                }
-
-                // Só agora a inscrição passa a existir de fato. Também é idempotente, porque
-                // CONFIRMED e RECEIVED chegam os dois para a mesma cobrança.
-                await _inscricoes.EfetivarAsync(pagamento);
+                await ConfirmarAsync(pagamento, evento);
                 break;
 
             case "PAYMENT_REFUNDED":
@@ -701,6 +712,39 @@ public class PagamentosController : Controller
         }
 
         return Ok();
+    }
+
+    // UM DE CADA VEZ: CONFIRMED e RECEIVED chegam quase juntos, e os dois veriam a inscrição ainda por
+    // fazer. O segundo espera e lê o que o primeiro gravou.
+    // atalho: trava deste processo, que é um só no servidor. Com mais de um, travar a linha no banco.
+    private async Task ConfirmarAsync(Pagamento pagamento, string evento)
+    {
+        await UmPagamentoPorVez.WaitAsync();
+        try
+        {
+            await _context.Entry(pagamento).ReloadAsync();
+
+            // Já resolvido como "não inscreveu": confirmar de novo apagaria a devolução a fazer (ou feita).
+            if (pagamento.Status is "AguardandoEstorno" or "Estornado") return;
+
+            // Precisa ser idempotente: o Asaas reenvia até receber 200 e dispara os dois
+            // eventos para a mesma cobrança.
+            if (pagamento.Status != "Confirmado")
+            {
+                pagamento.Status = "Confirmado";
+                pagamento.ConfirmadoEm = DateTime.Now;
+                await _context.SaveChangesAsync();
+                _logger.LogInformation("Pagamento {Id} confirmado por {Evento}.", pagamento.Id, evento);
+            }
+
+            // Só agora a inscrição passa a existir de fato. Também é idempotente, porque
+            // CONFIRMED e RECEIVED chegam os dois para a mesma cobrança.
+            await _inscricoes.EfetivarAsync(pagamento);
+        }
+        finally
+        {
+            UmPagamentoPorVez.Release();
+        }
     }
 
     // O quanto o gateway diz que já voltou pro jogador, reconciliado com o que temos gravado.

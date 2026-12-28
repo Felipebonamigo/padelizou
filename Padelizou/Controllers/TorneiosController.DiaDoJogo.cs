@@ -55,6 +55,7 @@ namespace Padelizou.Controllers
                 Arrecadado = confirmados.Sum(p => p.Valor),
                 Pendente = pendentes.Sum(p => p.Valor),
                 Estornado = estornados.Sum(p => p.Valor),
+                ADevolver = pagamentos.Where(p => p.Status == "AguardandoEstorno").Sum(p => p.Valor),
                 TaxaPlataforma = confirmados.Sum(p => p.Comissao),
                 Inscritos = duplas.Count + americanos.Count,
                 Pagantes = confirmados.Select(p => p.JogadorId).Distinct().Count(),

@@ -117,8 +117,8 @@ namespace Padelizou.Controllers
             {
                 var avisados = americanas.Select(i => i.JogadorId).ToList();
                 // As categorias afetadas, ANTES do remove — depois dele não dá mais pra
-                // perguntar "de qual categoria essa inscrição era".
-                var categoriasAfetadas = americanas.Select(i => i.CategoriaId).Distinct().ToList();
+                // perguntar "de qual categoria essa inscrição era". Com repetição: três que saem chamam três.
+                var categoriasAfetadas = americanas.Select(i => i.CategoriaId).ToList();
 
                 _context.InscricoesAmericanas.RemoveRange(americanas);
                 await _context.SaveChangesAsync();
