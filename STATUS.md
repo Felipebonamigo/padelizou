@@ -1,7 +1,7 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **28/12/2026** — 📝 **CRIAR TORNEIO COM MENOS DA METADE DA ALTURA, E COPIAR/RECUSAR SEM PERDER O QUE FOI ESCOLHIDO.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode fazer a tela como na maquete"*.
+> Última atualização: **28/12/2026** — 📝 **CRIAR TORNEIO COM MENOS DA METADE DA ALTURA, E COPIAR/RECUSAR SEM PERDER O QUE FOI ESCOLHIDO.** 🚀 **PUBLICADO em dev e produção em 28/12** (#550, `build-1951-54258be`). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode fazer a tela como na maquete"*.
 > - **Ordem nova:** O torneio, Categorias, Valor e pagamento, Inscrições e **Ajustes**: seis gavetas (`<details>`) que dizem o valor de agora na linha fechada. O critério foi o uso em produção (`infra/sql/leitura/uso-da-tela-de-criar-torneio.sql`, 11 torneios): o que metade ou mais mexe fica à vista.
 > - **Categorias em botões;** o campo de vagas só aparece na marcada. As explicações longas do pagamento viraram uma linha, e a condição do "por fora" (chaves só depois da taxa) continua escrita antes da escolha.
 > - 🕳️ **"Copiar configurações" perdia parte do que promete:** hora marcada, formato por fase, sets e games voltavam pro padrão, porque o valor escrito no HTML vencia o modelo. Os turnos de impedimento e a chave de acesso vinham ligados e escondidos.
