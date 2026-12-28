@@ -31,6 +31,15 @@ public static class CategoriaNaTela
         return texto.Trim();
     }
 
+    // O nome dentro de um grupo que já diz o tipo ("Masculinas"): "4ª Categoria Masculina" vira "4ª".
+    public static string NoGrupo(string? nome, string tipo)
+    {
+        // O radical, porque o catálogo escreve "Masculino" e "Masculina".
+        var palavras = Curto(nome).Split(' ').Where(p => !p.StartsWith(tipo.TrimEnd('a'), StringComparison.OrdinalIgnoreCase));
+        var resto = string.Join(' ', palavras);
+        return resto.Length > 0 ? resto : Curto(nome);
+    }
+
     // Os níveis que formam cada mista (Felipe, 20/10/2026): o nome diz a letra, e quem se
     // inscreve precisa saber que "Mista B" é 4ª Masc + 3ª Fem.
     //
