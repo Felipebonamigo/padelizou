@@ -669,8 +669,8 @@ namespace Padelizou.Controllers
             return RedirectToAction("Details", new { id = torneioId });
         }
 
-        // Mesma régua de DuplasController.CategoriaOuTorneioEstaCheioAsync (e do gêmeo em
-        // PagamentoInscricaoService), só a metade da CATEGORIA — a troca não muda o total do
+        // Mesma régua de DuplasController.CategoriaOuTorneioEstaCheioAsync (e de
+        // Services/FilaDeEspera), só a metade da CATEGORIA — a troca não muda o total do
         // torneio, então `LimiteDuplasTotal` não entra aqui.
         private async Task<bool> CategoriaEstaCheiaAsync(Categoria categoria)
         {
@@ -1554,42 +1554,11 @@ namespace Padelizou.Controllers
         // espera e só descobria olhando a página por conta própria. Quem entra na lista de
         // espera justamente não fica olhando.
         //
-        // ⚠️ CHECA InscricoesAmericanas TAMBÉM (achado de 21/08/2026). Até então só olhava
-        // Duplas — numa categoria de Americano a fila de espera nunca era chamada: quem
-        // esperava, esperava pra sempre, mesmo com vaga aberta. Uma categoria só tem um dos
-        // dois tipos (o Formato do torneio decide), então checar Duplas primeiro e cair pra
-        // InscricoesAmericanas quando não achar ninguém é seguro — nunca promove dos dois ao
-        // mesmo tempo por engano.
+        // Quem é o próximo mora em Services/FilaDeEspera.
         private async Task PromoverDaListaDeEsperaAsync(int categoriaId, Torneio torneio)
         {
-            var proximaDaFila = await _context.Duplas
-                .Where(d => d.CategoriaId == categoriaId && d.EmListaDeEspera)
-                .OrderBy(d => d.Id)
-                .FirstOrDefaultAsync();
-
-            if (proximaDaFila != null)
-            {
-                proximaDaFila.EmListaDeEspera = false;
-                await _context.SaveChangesAsync();
-
-                var promovidos = new[] { proximaDaFila.Jogador1Id, proximaDaFila.Jogador2Id }
-                    .Where(i => i != null).Select(i => i!.Value).ToList();
-
-                await AvisarPromocaoAsync(promovidos, torneio);
-                return;
-            }
-
-            var proximaAmericana = await _context.InscricoesAmericanas
-                .Where(i => i.CategoriaId == categoriaId && i.EmListaDeEspera)
-                .OrderBy(i => i.Id)
-                .FirstOrDefaultAsync();
-
-            if (proximaAmericana == null) return;
-
-            proximaAmericana.EmListaDeEspera = false;
-            await _context.SaveChangesAsync();
-
-            await AvisarPromocaoAsync(new[] { proximaAmericana.JogadorId }, torneio);
+            var promovidos = await FilaDeEspera.ChamarAsync(_context, torneio, categoriaId);
+            if (promovidos.Count > 0) await AvisarPromocaoAsync(promovidos, torneio);
         }
 
         // Mesmo evento que o da desistência com pagamento, e por isso o mesmo alcance: a

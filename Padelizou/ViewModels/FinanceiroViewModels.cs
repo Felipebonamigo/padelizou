@@ -23,6 +23,9 @@ public class ExtratoFinanceiroVM
     public decimal TaxaPaga { get; set; }        // comissão do Padelizou sobre o confirmado
     public int QtdRecebimentos { get; set; }
 
+    // Pago sem entregar (inscrição que não coube, quadra tomada): fora do período escolhido também, porque é dívida.
+    public List<Pagamento> ADevolver { get; set; } = new();
+
     // De onde veio o dinheiro (um torneio, as aulas, as quadras).
     public List<OrigemFinanceiraVM> PorOrigem { get; set; } = new();
 

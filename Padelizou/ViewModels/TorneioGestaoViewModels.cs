@@ -12,6 +12,8 @@ public class FinanceiroTorneioVM
     public decimal Arrecadado { get; set; }
     public decimal Pendente { get; set; }
     public decimal Estornado { get; set; }
+    // Pago, mas a inscrição não coube mais (Services/PagamentoAtrasado): falta devolver.
+    public decimal ADevolver { get; set; }
     public decimal TaxaPlataforma { get; set; }
 
     // Gestão Padelizou: quanto falta pra taxa confirmada chegar ao mínimo do plano (acertado
