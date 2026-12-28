@@ -1,6 +1,16 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
+> Última atualização: **28/12/2026** — 📝 **CRIAR TORNEIO COM MENOS DA METADE DA ALTURA, E COPIAR/RECUSAR SEM PERDER O QUE FOI ESCOLHIDO.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode fazer a tela como na maquete"*.
+> - **Ordem nova:** O torneio, Categorias, Valor e pagamento, Inscrições e **Ajustes**: seis gavetas (`<details>`) que dizem o valor de agora na linha fechada. O critério foi o uso em produção (`infra/sql/leitura/uso-da-tela-de-criar-torneio.sql`, 11 torneios): o que metade ou mais mexe fica à vista.
+> - **Categorias em botões;** o campo de vagas só aparece na marcada. As explicações longas do pagamento viraram uma linha, e a condição do "por fora" (chaves só depois da taxa) continua escrita antes da escolha.
+> - 🕳️ **"Copiar configurações" perdia parte do que promete:** hora marcada, formato por fase, sets e games voltavam pro padrão, porque o valor escrito no HTML vencia o modelo. Os turnos de impedimento e a chave de acesso vinham ligados e escondidos.
+> - 🕳️ **Criação recusada voltava com o Oficial travado e o Americano marcado,** mesmo pra organizador aprovado, e sem vagas, nomes de quadra, clube de cada categoria, times, Treta, regra da final, quadra preferida e pedido de equipe. `PrepararTelaDeCriarAsync` agora serve o GET e a recusa.
+> - 🕳️ As dicas dos três formatos apareciam juntas (`d-block` é `!important`).
+> - Uma recusa ainda perde a capa, que o navegador não deixa devolver, e os outros organizadores.
+>
+> 9.238 testes e 16 conferidores.
+
 > Última atualização: **28/12/2026** — 🎓 **TURMA CHEIA NÃO COBRA, AULA CANCELADA MOSTRA O QUE DEVOLVER, E A CONTA DO MÊS TEM UMA VERDADE SÓ.** 🚀 **PUBLICADO em dev e prod** (#549, `build-1949-d667aa9`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 5"*.
 > - **Aula em grupo paga pelo app:** com a turma cheia a pessoa entra na espera sem pagar. Abriu vaga, a fila inteira é avisada e a vaga é de quem pagar primeiro. Combinada por fora, o primeiro da fila entra como antes, e agora é avisado.
 > - **Dinheiro que chega tarde** (turma encheu, aula cancelada ou já dada, pessoa já inscrita) vai pra "A devolver", como no torneio (`Services/PagamentoAtrasado`).
