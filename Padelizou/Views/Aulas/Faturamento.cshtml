@@ -214,7 +214,7 @@
                                    professor (split), e a nossa comissão é a do plano dele.
                                    Sem CPF do pagador o gateway recusa — então o botão nem
                                    aparece, e o aviso de "sem CPF" já saiu lá em cima. *@
-                                @if (fatura.Pagamento?.InvoiceUrl != null)
+                                @if (fatura.Pagamento is { Status: "Pendente", InvoiceUrl: not null })
                                 {
                                     <a href="@fatura.Pagamento.InvoiceUrl" target="_blank"
                                        class="btn btn-sm btn-outline-primary rounded-pill">

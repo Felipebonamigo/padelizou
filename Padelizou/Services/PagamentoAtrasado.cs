@@ -37,4 +37,20 @@ public static class PagamentoAtrasado
 
         return null;
     }
+
+    // A aula em grupo. Aqui turma cheia É motivo: ela não cobra mais, então quem paga e acha cheio não ia
+    // comprar um lugar na fila.
+    public static async Task<string?> MotivoAsync(DbPadelContext ctx, DadosInscricaoAula dados)
+    {
+        var aula = await ctx.JogosAula.FindAsync(dados.JogoAulaId);
+        if (aula == null || aula.Status != "Ativo") return "a aula foi cancelada";
+        if (aula.DataHora < DateTime.Now) return "a aula já tinha acontecido";
+        if (await ctx.InscricoesJogoAula.AnyAsync(i => i.JogoAulaId == aula.Id && i.JogadorId == dados.JogadorId && !i.EmListaDeEspera))
+            return "a pessoa já está inscrita nesta aula";
+        return await TurmaCheiaAsync(ctx, aula) ? "a turma encheu antes de o pagamento cair" : null;
+    }
+
+    public static async Task<bool> TurmaCheiaAsync(DbPadelContext ctx, JogoAula aula) =>
+        aula.LimiteVagas is int limite
+        && await ctx.InscricoesJogoAula.CountAsync(i => i.JogoAulaId == aula.Id && !i.EmListaDeEspera) >= limite;
 }

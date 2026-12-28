@@ -62,7 +62,7 @@ public class CobrancaDaFaturaTests
             ProfessorId = professor.Id, NomeAvulso = "Pedrinho",
             Ano = 2026, Mes = 4, Valor = valor, QuantidadeAulas = 8,
             PagadorNome = "Marcia", PagadorCpf = cpf, PagadorCelular = "51988881111",
-            FechadaEm = DateTime.Now, Vencimento = new DateTime(2026, 5, 10),
+            FechadaEm = DateTime.Now, Vencimento = DateTime.Today.AddDays(9),
             Status = FechamentoDoMes.Aberta,
         };
         ctx.FaturasDeAlunos.Add(fatura);
@@ -92,7 +92,7 @@ public class CobrancaDaFaturaTests
         // não "amanhã", que quebraria o combinado com quem paga.
         await asaas.Received(1).CriarCobrancaAsync(
             Arg.Any<string>(), Arg.Any<RateioComissao>(), Arg.Any<string>(), Arg.Any<string>(),
-            new DateTime(2026, 5, 10), Carteira, Arg.Any<string>());
+            DateTime.Today.AddDays(9), Carteira, Arg.Any<string>());
     }
 
     [Fact]

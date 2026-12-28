@@ -1,7 +1,18 @@
 # Padelizou — Status e Roadmap
 
 > **Documento vivo.** Atualizar ao fim de cada bloco de trabalho: mover itens de "Próximos" para "Feito" e ajustar prioridades.
-> Última atualização: **28/12/2026** — ⏰ **PAGAMENTO QUE CHEGA TARDE NÃO INSCREVE, E A VAGA DO TORNEIO CHAMA TODAS AS FILAS.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 4 com o botão"*.
+> Última atualização: **28/12/2026** — 🎓 **TURMA CHEIA NÃO COBRA, AULA CANCELADA MOSTRA O QUE DEVOLVER, E A CONTA DO MÊS TEM UMA VERDADE SÓ.** ⏳ **NÃO PUBLICADO** (esperando o OK do Felipe). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 5"*.
+> - **Aula em grupo paga pelo app:** com a turma cheia a pessoa entra na espera sem pagar. Abriu vaga, a fila inteira é avisada e a vaga é de quem pagar primeiro. Combinada por fora, o primeiro da fila entra como antes, e agora é avisado.
+> - **Dinheiro que chega tarde** (turma encheu, aula cancelada ou já dada, pessoa já inscrita) vai pra "A devolver", como no torneio (`Services/PagamentoAtrasado`).
+> - **Professor cancela a aula:** antes de confirmar vê quantos pagaram e quanto; as cobranças abertas são apagadas no Asaas, as pagas vão pra "A devolver" e a turma é avisada. Antes ninguém era avisado. Aluno que pagou e sai avisa o professor.
+> - **Conta do mês paga pelo app dá baixa nas aulas dela** (`FechamentoDoMes.DarBaixaAsync`, a mesma da baixa na mão). **Marcada na mão, a cobrança do app é cancelada;** se o Asaas recusar, a tela diz. Conta já acertada que for paga no app vai pra "A devolver".
+> - Cobrança cancelada ou vencida não prende mais a conta, e cobrar de novo apaga a velha. Conta paga pelo app só se desfaz devolvendo o dinheiro.
+> - Produção não tinha nenhuma aula em grupo nem conta do mês em 28/12 (`infra/sql/leitura/pagamentos-de-aula.sql`): ninguém muda de situação ao publicar.
+> - Conferido no PostgreSQL local e no navegador, com um Asaas de mentira. É a última parte do desenho do dinheiro.
+>
+> 9.207 testes e 16 conferidores.
+
+> Última atualização: **28/12/2026** — ⏰ **PAGAMENTO QUE CHEGA TARDE NÃO INSCREVE, E A VAGA DO TORNEIO CHAMA TODAS AS FILAS.** 🚀 **PUBLICADO em dev e prod** (#548, `build-1947-77f2d9d`, 28/12). ✅ **SEM MIGRATION.** 🗣️ Felipe: *"Sim, pode começar a parte 4 com o botão"*.
 > - **`Services/PagamentoAtrasado`**: no torneio que cobra na inscrição, antes de inscrever o sistema confere se o torneio está aberto, se a chave da categoria não saiu e se ninguém da dupla já está nela. Se não cabe, ninguém é inscrito, o pagamento fica "Precisa devolver", e quem pagou e quem recebe são avisados com o motivo. Antes a pessoa lia "Inscrição confirmada!" e não estava na chave; com duas faturas, entrava duas vezes.
 > - **Quem devolve é quem recebeu, no botão.** As devoluções aparecem no alto de Pagamentos, em qualquer período, e o Financeiro do torneio mostra a soma. No celular o botão ficava fora da tela, no fim da tabela.
 > - Quem organiza continua inscrevendo com as inscrições fechadas, até o sorteio. Lotado continua indo pra lista de espera. Quem ainda não pagou não vê mais o Pix de uma inscrição que não cabe.

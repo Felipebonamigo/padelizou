@@ -110,6 +110,9 @@ quem recebe são avisados com o motivo.
 Quem recebeu abre **Pagamentos**: a cobrança está no alto, em **A devolver**. O botão devolve o valor inteiro.
 Não há inscrição pra desfazer.
 
+Vale também pra aula em grupo (turma que encheu, aula cancelada pelo professor) e pra conta do mês que já
+estava paga.
+
 ## O que esperar do dinheiro
 
 - **Pix:** a devolução costuma cair em minutos, direto na conta de quem pagou.
